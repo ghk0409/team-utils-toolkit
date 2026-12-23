@@ -2,13 +2,14 @@
 
 광고 없이 쓰는 사내용 파일 작업대예요. 팀 AI 툴킷의 형제 프로젝트예요.
 
-| 도구 | 하는 일 | 어디서 처리 |
+도구는 분류(문서·미디어·이미지·텍스트·데이터)별 카드로 고르고, 도구 안에서 세부 기능을 바꿔요.
+
+| 도구 | 세부 기능 | 어디서 처리 |
 | --- | --- | --- |
-| PDF 합치기 | 여러 PDF와 JPG·PNG를 순서대로 한 파일로. 파일마다 넣을 쪽 범위 지정 | 브라우저 |
-| PDF 나누기 | 범위로, 몇 쪽씩, 한 쪽씩. 고른 쪽만 한 파일로 모으기, ZIP으로 받기 | 브라우저 |
-| 페이지 편집 | 미리보기로 순서 바꾸기, 회전, 빼기, 선택한 쪽만 받기, 되돌리기 | 브라우저 |
-| PDF 자르기 | 여백·머리말 잘라 내기 (mm 또는 %), 전체·한 쪽·범위 | 브라우저 |
+| PDF 편집기 | 합치기 (PDF·JPG·PNG, 파일마다 쪽 범위), 나누기 (범위·몇 쪽씩·한 쪽씩, ZIP), 페이지 편집 (순서·회전·빼기·되돌리기), 자르기 (mm·%) | 브라우저 |
 | 유튜브 추출 | 영상 MP4, 오디오 MP3·M4A·WAV, 화질·음질·구간 선택 | 사내 서버 |
+
+준비 중인 도구(PDF를 이미지로, 워터마크, 개인정보 가리기, OCR, 받아쓰기 등)도 홈에 카드로 보여요.
 
 PDF 도구는 파일을 서버로 보내지 않아요. 브라우저 안에서 [pdf-lib](https://github.com/Hopding/pdf-lib)과 [PDF.js](https://github.com/mozilla/pdf.js)로 처리해요.
 
@@ -20,8 +21,9 @@ styles.css     디자인 (기준은 DESIGN.md)
 app.js         화면 동작
 pdfops.js      PDF 처리 함수 (합치기·나누기·회전·자르기·ZIP)
 server/        유튜브 추출 서버 (FastAPI + yt-dlp + ffmpeg)
+tools.js       도구 목록 (분류, 도구, 세부 기능, 상태)
 tools/         서버 코드를 페이지에 다시 넣는 스크립트
-DESIGN.md      디자인 기준
+DESIGN.md      디자인 기준 (Meta DESIGN.md 기반)
 ```
 
 ## 로컬에서 열기
@@ -31,6 +33,10 @@ python3 -m http.server 8000
 ```
 
 http://localhost:8000 을 열면 PDF 도구를 바로 쓸 수 있어요.
+
+## 새 도구 더하기
+
+`tools.js`에 한 줄 넣고 `index.html`에 화면 하나를 더하면 돼요. 순서는 DESIGN.md의 "새 도구 더하기"에 있어요.
 
 ## 유튜브 추출 서버
 
@@ -55,4 +61,4 @@ python3 tools/sync_server_code.py
 
 ## 라이선스
 
-pdf-lib (MIT), PDF.js (Apache-2.0), yt-dlp (Unlicense), FFmpeg (LGPL/GPL), FastAPI (MIT), IBM Plex (OFL).
+pdf-lib (MIT), PDF.js (Apache-2.0), yt-dlp (Unlicense), FFmpeg (LGPL/GPL), FastAPI (MIT), Pretendard (OFL).

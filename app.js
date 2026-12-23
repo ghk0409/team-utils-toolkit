@@ -1,4 +1,4 @@
-/* 팀 유틸 툴킷 화면 코드 (재단 매트 작업대). PDF 처리는 pdfops.js(pdf-lib), 미리보기는 PDF.js(필요할 때만 CDN에서 불러와요). */
+/* 팀 유틸 툴킷 화면 코드. 도구 목록은 tools.js, PDF 처리는 pdfops.js(pdf-lib), 미리보기는 PDF.js(필요할 때만 CDN에서 불러와요). */
 {
 'use strict';
 const $ = id => document.getElementById(id);
@@ -36,6 +36,11 @@ const I = {
   bench: sv('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M8 5v14"/>'),
   spark: sv('<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6"/>'),
   scissors: sv('<circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><path d="M8 7.5 20 17M8 16.5 20 7"/>'),
+  search: sv('<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>'),
+  gear: sv('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>'),
+  shield: sv('<path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/><path d="M9 12h6"/>'),
+  text: sv('<path d="M4 6h16M4 12h16M4 18h10"/>'),
+  qr: sv('<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v.01M14 20h.01M17 20h4v-3"/>'),
   play: sv('<path d="m9 7 8 5-8 5z" fill="currentColor"/>')
 };
 const fillIcons = (root = document) => root.querySelectorAll('[data-i]').forEach(e => { if (!e.firstChild) e.innerHTML = I[e.dataset.i] || ''; });
@@ -53,8 +58,8 @@ const R = [];
 function addRecent(name, blob) { R.unshift({ name, blob, size: blob.size, at: new Date() }); if (R.length > 12) R.pop(); renderRecent(); }
 function renderRecent() {
   const el = $('recent');
-  if (!R.length) { el.innerHTML = '<p class="empty">아직 없어요. 합치거나 나눈 파일이 여기 쌓여서 다시 받을 수 있어요.</p>'; return; }
-  el.innerHTML = R.map((r, i) => { const ext = r.name.split('.').pop().toLowerCase(); const cls = ext === 'pdf' || ext === 'zip' ? 'pdf' : 'yt'; return `<div class="rec"><span class="fi ${cls}">${ext === 'pdf' || ext === 'zip' ? I.doc : I.video}</span><div><b>${esc(r.name)}</b><span>${kb(r.size)}, ${r.at.toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' })}</span></div><button class="btn" data-rec="${i}">다시 받기</button></div>`; }).join('');
+  if (!R.length) { el.innerHTML = '<p class="empty">아직 없어요. 도구로 만든 파일이 여기 쌓여서 다시 받을 수 있어요.</p>'; return; }
+  el.innerHTML = R.map((r, i) => { const ext = r.name.split('.').pop().toLowerCase(); return `<div class="rec"><span class="ficon">${ext === 'pdf' || ext === 'zip' ? I.doc : I.video}</span><div><b>${esc(r.name)}</b><span>${kb(r.size)}, ${r.at.toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' })}</span></div><button class="btn ghost sm" data-rec="${i}">다시 받기</button></div>`; }).join('');
 }
 async function saveFile(name, data, again) {
   const ext = (name.split('.').pop() || '').toLowerCase();
@@ -116,24 +121,34 @@ async function renderPage(pdf, n, cssW, cv) {
   return { cv, w: vp1.width, h: vp1.height };
 }
 
-/* ---------- router ---------- */
-const VIEWS = ['home', 'merge', 'split', 'pages', 'crop', 'youtube', 'server', 'ideas'];
-const DOC_TOOLS = ['split', 'pages', 'crop'];
-let curTool = 'home';
+/* ---------- router ----------
+   주소: #home, #도구id, #도구id-세부id (예: #pdf-merge), #settings */
+const { CATS, TOOLS } = window.TOOLKIT;
+const VIEWS = ['home', 'pdf', 'youtube', 'settings'];
+const ALIAS = { merge: 'pdf-merge', split: 'pdf-split', pages: 'pdf-pages', crop: 'pdf-crop', server: 'settings', ideas: 'home' };
+let curTool = 'home', curSub = { pdf: 'merge' };
 function route() {
-  const h = location.hash.slice(1);
-  const view = VIEWS.includes(h) ? h : 'home';
+  let h = location.hash.slice(1) || 'home';
+  if (ALIAS[h]) h = ALIAS[h];
+  const [tool, sub] = h.split(/-(.+)/);
+  const view = VIEWS.includes(tool) ? tool : 'home';
   curTool = view;
   for (const v of VIEWS) $('v-' + v).hidden = v !== view;
-  document.querySelectorAll('#nav a[data-v]').forEach(a => a.dataset.v === view ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
-  const da = $('docArea');
-  if (DOC_TOOLS.includes(view)) { $('v-' + view).querySelector('[data-slot=doc]').append(da); da.hidden = false; }
-  else da.hidden = true;
-  if (view === 'pages') renderPages();
-  if (view === 'crop') cropRender();
-  if (view === 'split') splitPlan();
-  if (view === 'youtube') checkServer();
+  const t = TOOLS.find(x => x.id === view);
+  setCat(t ? t.cat : homeCat, true);
+  $('setBtn').toggleAttribute('aria-current', view === 'settings');
+  if (view === 'pdf') showSub(sub && ['merge', 'split', 'pages', 'crop'].includes(sub) ? sub : curSub.pdf);
+  if (view === 'youtube') { if (sub === 'audio') setKind('mp3'); else if (sub === 'video') setKind('video'); checkServer(); }
   window.scrollTo({ top: 0 });
+}
+function showSub(s) {
+  curSub.pdf = s;
+  for (const x of ['merge', 'split', 'pages', 'crop']) $('t-' + x).hidden = x !== s;
+  document.querySelectorAll('#pdfSubs a').forEach(a => a.setAttribute('aria-selected', a.dataset.s === s));
+  $('docArea').hidden = s === 'merge';
+  if (s === 'pages') renderPages();
+  if (s === 'crop') cropRender();
+  if (s === 'split') splitPlan();
 }
 const showTool = () => route();
 addEventListener('hashchange', route);
@@ -167,12 +182,12 @@ function renderMerge() {
   L.innerHTML = M.items.map((it, i) => `
     <div class="mrow" draggable="true" data-id="${it.id}">
       <span class="grip" title="끌어서 순서 바꾸기">${I.grip}${i + 1}</span>
-      <span class="nm"><span class="fi ${it.kind === 'pdf' ? 'pdf' : 'img'}">${it.kind === 'pdf' ? I.doc : I.img}</span><div><b>${esc(it.name)}</b><span>${it.bad ? `<span style="color:var(--err)">${esc(it.bad)}</span>` : it.kind === 'pdf' ? `${it.pages}쪽, ${kb(it.size)}` : `이미지 1쪽, ${kb(it.size)}`}</span></div></span>
+      <span class="nm"><span class="ficon">${it.kind === 'pdf' ? I.doc : I.img}</span><div><b>${esc(it.name)}</b><span>${it.bad ? `<span style="color:var(--err)">${esc(it.bad)}</span>` : it.kind === 'pdf' ? `${it.pages}쪽, ${kb(it.size)}` : `이미지 1쪽, ${kb(it.size)}`}</span></div></span>
       <span class="rng">${it.kind === 'pdf' && !it.bad ? `<label class="sr" for="rg${it.id}">${esc(it.name)} 넣을 쪽</label><input class="in" id="rg${it.id}" data-rg="${it.id}" placeholder="전체" value="${esc(it.range)}" autocomplete="off">` : ''}</span>
       <span class="btns">
-        <button class="ib" data-mv="-1" data-id="${it.id}" aria-label="위로" ${i ? '' : 'disabled'}>${I.up}</button>
-        <button class="ib" data-mv="1" data-id="${it.id}" aria-label="아래로" ${i < M.items.length - 1 ? '' : 'disabled'}>${I.down}</button>
-        <button class="ib del" data-rm="${it.id}" aria-label="빼기">${I.x}</button>
+        <button class="circle" data-mv="-1" data-id="${it.id}" aria-label="위로" ${i ? '' : 'disabled'}>${I.up}</button>
+        <button class="circle" data-mv="1" data-id="${it.id}" aria-label="아래로" ${i < M.items.length - 1 ? '' : 'disabled'}>${I.down}</button>
+        <button class="circle del" data-rm="${it.id}" aria-label="빼기">${I.x}</button>
       </span>
     </div>`).join('');
   const pages = M.items.filter(x => !x.bad).reduce((s, x) => s + (x.kind === 'pdf' ? x.pages : 1), 0);
@@ -261,13 +276,13 @@ function stripThumb(i) {
 function renderStrip(clusters) {
   const el = $('splitStrip');
   if (!clusters) { el.innerHTML = ''; return; }
-  const th = i => `<span class="th" data-pi="${i}"><i>${i + 1}</i></span>`;
-  const pages = ps => ps.length <= 8 ? ps.map(th).join('') : ps.slice(0, 3).map(th).join('') + `<span class="th">+${ps.length - 5}</span>` + ps.slice(-2).map(th).join('');
+  const th = i => `<span class="tn" data-pi="${i}"><i>${i + 1}</i></span>`;
+  const pages = ps => ps.length <= 8 ? ps.map(th).join('') : ps.slice(0, 3).map(th).join('') + `<span class="tn">+${ps.length - 5}</span>` + ps.slice(-2).map(th).join('');
   const shown = clusters.slice(0, 16);
   el.innerHTML = shown.map((c, k) => `${k && !c.off ? `<span class="cutmark" aria-hidden="true">${I.scissors}</span>` : ''}<div class="sg${c.off ? ' off' : ''}"><span class="lab">${esc(c.label)}</span><div class="pp">${pages(c.pages)}</div></div>`).join('') + (clusters.length > 16 ? `<div class="sg"><span class="lab">외 ${clusters.length - 16}개</span></div>` : '');
   const tok = ++ST.tok;
   (async () => {
-    for (const t of el.querySelectorAll('.th[data-pi]')) {
+    for (const t of el.querySelectorAll('.tn[data-pi]')) {
       if (tok !== ST.tok) return;
       try { const src = await stripThumb(+t.dataset.pi); const c = document.createElement('canvas'); c.width = src.width; c.height = src.height; c.getContext('2d').drawImage(src, 0, 0); t.prepend(c); } catch { return; }
     }
@@ -303,8 +318,8 @@ $('splitGo').addEventListener('click', async () => {
       files = [{ name: `${base}_추출.pdf`, pages: order.map(o => o.i), bytes: await PdfOps.build(D.bytes, order) }];
     } else files = await PdfOps.split(D.bytes, splitMode, splitMode === 'every' ? $('splitEvery').value : $('splitRange').value, base);
     S.files = files;
-    $('splitOut').innerHTML = `<div class="paper flush results"><div class="rhead"><b>나눈 파일 ${files.length}개</b>${files.length > 1 ? '<button class="btn pri" id="splitZip">ZIP으로 모두 받기</button>' : ''}</div>
-      ${files.map((f, i) => `<div class="rec"><span class="fi pdf">${I.doc}</span><div><b>${esc(f.name)}</b><span>${f.pages.length}쪽, ${kb(f.bytes.length)}</span></div><button class="btn" data-dl="${i}">받기</button></div>`).join('')}</div>`;
+    $('splitOut').innerHTML = `<div class="card list"><div class="rhead"><b>나눈 파일 ${files.length}개</b>${files.length > 1 ? '<button class="btn pri sm" id="splitZip">ZIP으로 모두 받기</button>' : ''}</div>
+      ${files.map((f, i) => `<div class="rec"><span class="ficon">${I.doc}</span><div><b>${esc(f.name)}</b><span>${f.pages.length}쪽, ${kb(f.bytes.length)}</span></div><button class="btn ghost sm" data-dl="${i}">받기</button></div>`).join('')}</div>`;
     say('splitMsg', `파일 ${files.length}개를 만들었어요.`, 'ok');
     if (files.length === 1) await saveFile(files[0].name, files[0].bytes);
   } catch (e) { say('splitMsg', e.message, 'err'); }
@@ -447,7 +462,7 @@ async function pagesSave(onlySel) {
 }
 $('pGo').addEventListener('click', () => pagesSave(false));
 $('pSelGo').addEventListener('click', () => pagesSave(true));
-let rsz; addEventListener('resize', () => { clearTimeout(rsz); rsz = setTimeout(() => { if (curTool === 'pages') P.items.forEach(it => { const el = P.nodes.get(it.k); el && fitThumb(el, it); }); if (curTool === 'crop') cropRender(); }, 150); });
+let rsz; addEventListener('resize', () => { clearTimeout(rsz); rsz = setTimeout(() => { if (curTool === 'pdf' && curSub.pdf === 'pages') P.items.forEach(it => { const el = P.nodes.get(it.k); el && fitThumb(el, it); }); if (curTool === 'pdf' && curSub.pdf === 'crop') cropRender(); }, 150); });
 
 /* ====================== CROP ====================== */
 const C = { i: 0, unit: 'mm', w: 0, h: 0, cssW: 0, cssH: 0, drawing: null, rendering: 0 };
@@ -560,33 +575,58 @@ $('cropGo').addEventListener('click', async () => {
   } catch (e) { say('cropMsg', e.message, 'err'); $('cropGo').disabled = false; }
 });
 
-/* ====================== HOME ====================== */
-const TILES = [
-  { h: 'merge', f: 'pdf', i: 'merge', t: '합치기', d: '여러 PDF와 이미지를 순서대로 한 파일로. 파일마다 필요한 쪽만 골라 넣어요.', w: '브라우저' },
-  { h: 'split', f: 'pdf', i: 'split', t: '나누기', d: '범위로, 몇 쪽씩, 한 쪽씩. 원하는 쪽만 뽑아 한 파일로 모을 수도 있어요.', w: '브라우저' },
-  { h: 'pages', f: 'pdf', i: 'pages', t: '페이지 편집', d: '미리보기를 보며 순서 바꾸기, 돌리기, 빼기. 되돌리기도 돼요.', w: '브라우저' },
-  { h: 'crop', f: 'pdf', i: 'crop', t: '자르기', d: '여백이나 머리말을 잘라 내요. 미리보기 모서리를 끌어 맞춰요.', w: '브라우저' },
-  { h: 'youtube', f: 'yt', i: 'video', t: '유튜브 영상 추출', d: '연구용 영상을 MP4로. 화질과 필요한 구간만 골라 받아요.', w: '사내 서버' },
-  { h: 'youtube', f: 'yt', i: 'audio', t: '유튜브 오디오 추출', d: '강연과 인터뷰를 MP3, M4A, WAV로. 받아쓰기 전에 쓰기 좋아요.', w: '사내 서버', k: 'mp3' }
-];
-$('tiles').innerHTML = TILES.map(x => `<a class="trow" href="#${x.h}" ${x.k ? `data-k="${x.k}"` : ''}><span class="fi ${x.f}">${I[x.i]}</span><span><b>${x.t}</b><p>${x.d}</p></span><em>${x.w}</em></a>`).join('');
-$('tiles').addEventListener('click', e => { const t = e.target.closest('.trow'); if (t && t.getAttribute('href') === '#youtube') setKind(t.dataset.k || 'video'); });
+/* ====================== HOME: 분류·검색·도구 카드 ====================== */
+let homeCat = 'all';
+const catName = id => CATS.find(c => c.id === id)?.name || '';
+$('cats').innerHTML = [{ id: 'all', name: '전체' }, ...CATS].map(c => `<button type="button" data-cat="${c.id}">${esc(c.name)}</button>`).join('');
+function setCat(id, fromRoute) {
+  if (!fromRoute) homeCat = id;
+  document.querySelectorAll('#cats button').forEach(b => b.setAttribute('aria-pressed', b.dataset.cat === id));
+  if (!fromRoute) renderTools();
+}
+$('cats').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  setCat(b.dataset.cat);
+  if (curTool !== 'home') location.hash = 'home';
+});
+document.addEventListener('click', e => {
+  const a = e.target.closest('.crumb a[data-cat]'); if (a) { homeCat = a.dataset.cat; renderTools(); }
+});
+function renderTools() {
+  const q = $('q').value.trim().toLowerCase();
+  const list = TOOLS.filter(t => (homeCat === 'all' || t.cat === homeCat) && (!q || [t.name, t.desc, t.keys, catName(t.cat), ...(t.subs || []).map(x => x[1])].join(' ').toLowerCase().includes(q)))
+    .sort((a, b) => (a.status === 'ready' ? 0 : 1) - (b.status === 'ready' ? 0 : 1));
+  const ready = list.filter(t => t.status === 'ready').length;
+  $('toolsTitle').textContent = q ? `"${$('q').value.trim()}" 찾은 도구` : homeCat === 'all' ? '모든 도구' : `${catName(homeCat)} 도구`;
+  $('toolsCount').textContent = list.length ? `사용 가능 ${ready}개, 준비 중 ${list.length - ready}개` : '';
+  $('toolsEmpty').hidden = !!list.length;
+  $('tools').innerHTML = list.map(t => {
+    const where = t.where === 'browser' ? '<span class="badge ok">브라우저</span>' : '<span class="badge srv">사내 서버</span>';
+    const head = `<div class="ti"><span class="tic">${I[t.icon] || I.doc}</span>${t.status === 'ready' ? where : '<span class="badge soon">준비 중</span>'}</div>
+      <div><p class="cat">${esc(catName(t.cat))}</p><h3>${esc(t.name)}</h3></div><p>${esc(t.desc)}</p>`;
+    const subs = t.subs ? `<div class="subl">${t.subs.map(x => `<span>${esc(x[1])}</span>`).join('')}</div>` : '';
+    return t.status === 'ready' ? `<a class="tool" href="#${t.id}">${head}${subs}</a>` : `<div class="tool soon">${head}</div>`;
+  }).join('');
+}
+$('q').addEventListener('input', () => { if (curTool !== 'home') location.hash = 'home'; renderTools(); });
+$('q').addEventListener('keydown', e => { if (e.key === 'Enter') { const a = $('tools').querySelector('a.tool'); if (a) location.hash = a.getAttribute('href').slice(1); } });
+addEventListener('keydown', e => { if (e.key === '/' && !/input|select|textarea/i.test(document.activeElement?.tagName)) { e.preventDefault(); $('q').focus(); } });
 document.addEventListener('click', e => { const b = e.target.closest('[data-rec]'); if (b) { const r = R[+b.dataset.rec]; r && saveFile(r.name, r.blob, true); } });
 
 let homeFile = null;
 dropZone($('homeDrop'), $('homeFile'), async files => {
   const ok = files.filter(f => isPdf(f) || isImg(f));
   if (!ok.length) { toast('PDF, JPG, PNG만 넣을 수 있어요'); return; }
-  if (ok.length > 1 || isImg(ok[0])) { await addToMerge(ok); location.hash = 'merge'; toast(`${ok.length}개 파일을 합치기에 넣었어요`); return; }
+  if (ok.length > 1 || isImg(ok[0])) { await addToMerge(ok); location.hash = 'pdf-merge'; toast(`${ok.length}개 파일을 합치기에 넣었어요`); return; }
   homeFile = ok[0];
   $('homeChoose').hidden = false;
   $('homeChooseTxt').textContent = `${homeFile.name}로 무엇을 할까요?`;
-  $('homeChips').innerHTML = [['pages', '페이지 편집'], ['split', '나누기'], ['crop', '자르기'], ['merge', '합치기에 넣기']].map(([h, t]) => `<button class="btn" data-go="${h}">${t}</button>`).join('');
+  $('homeChips').innerHTML = [['pages', '페이지 편집'], ['split', '나누기'], ['crop', '자르기'], ['merge', '합치기에 넣기']].map(([h, t]) => `<button class="btn ghost sm" data-go="${h}">${t}</button>`).join('');
 });
 $('homeChips').addEventListener('click', async e => {
   const b = e.target.closest('[data-go]'); if (!b || !homeFile) return;
   if (b.dataset.go === 'merge') await addToMerge([homeFile]); else await openDoc(homeFile);
-  $('homeChoose').hidden = true; location.hash = b.dataset.go;
+  $('homeChoose').hidden = true; location.hash = 'pdf-' + b.dataset.go;
 });
 
 /* ====================== YOUTUBE ====================== */
@@ -719,23 +759,9 @@ document.addEventListener('click', async e => {
   setTimeout(() => { b.textContent = '복사'; b.classList.remove('done'); }, 1600);
 });
 
-/* ====================== IDEAS ====================== */
-const IDEAS = [
-  { t: 'PDF를 이미지로', w: 'b', d: '쪽마다 PNG·JPG로 내보내기. 발표 자료나 메신저에 붙일 때 많이 찾아요.', h: '지금 쓰는 PDF.js로 바로 붙일 수 있어요.' },
-  { t: '쪽 번호·워터마크', w: 'b', d: '"대외비", "초안" 같은 워터마크와 쪽 번호를 한 번에 넣어요.', h: 'pdf-lib에 글자 그리기만 더하면 돼요.' },
-  { t: '개인정보 가리기', w: 'b', d: '주민번호·연락처 같은 부분을 검게 가리고, 가린 쪽을 이미지로 굳혀 원문이 남지 않게 해요.', h: '가리기만 하면 글자가 남아서, 굳히는 단계가 꼭 필요해요.' },
-  { t: '이미지 크기·형식 바꾸기', w: 'b', d: '여러 장을 한 번에 줄이고 WebP·JPG로 바꿔요. 블로그·문서용 용량 줄이기.', h: '브라우저 캔버스로 충분해요.' },
-  { t: 'QR 코드 만들기', w: 'b', d: '설문·행사 링크를 QR로. 로고를 가운데 넣는 옵션까지.', h: '작은 라이브러리 하나면 돼요.' },
-  { t: '받아쓰기 (자막 만들기)', w: 's', d: '유튜브 오디오나 회의 녹음을 SRT 자막·텍스트로. 추출한 영상 분석과 바로 이어져요.', h: '같은 서버에 Whisper를 붙이는 방식. GPU가 있으면 빨라요.' },
-  { t: 'PDF 용량 줄이기', w: 's', d: '스캔본처럼 무거운 PDF를 메일로 보낼 만한 크기로 줄여요.', h: 'Ghostscript를 서버에 더하면 돼요.' },
-  { t: '글자 인식 (OCR)', w: 's', d: '스캔 PDF에 글자 층을 넣어 검색·복사가 되게 해요. 한국어도 돼요.', h: 'OCRmyPDF와 한국어 Tesseract를 서버에.' },
-  { t: '문서를 PDF로', w: 's', d: 'Word·PowerPoint·Excel을 PDF로 바꿔요. HWP는 따로 확인이 필요해요.', h: 'LibreOffice를 서버에 두는 방식이에요.' },
-  { t: '영상 자르기·GIF', w: 's', d: '받은 영상에서 장면만 잘라 MP4나 GIF로. 리포트에 넣을 짧은 클립용.', h: '서버의 ffmpeg를 그대로 써요.' }
-];
-$('ideas').innerHTML = IDEAS.map(x => `<div class="idea"><b>${x.t}</b><span class="k ${x.w}">${x.w === 'b' ? '브라우저' : '사내 서버'}</span><p>${x.d}</p><small>${x.h}</small></div>`).join('');
-
 /* ---------- start ---------- */
 fillIcons();
+renderTools();
 renderRecent();
 setKind('video');
 renderMerge();

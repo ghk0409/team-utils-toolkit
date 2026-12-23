@@ -172,7 +172,7 @@ async def extract(req: ExtractReq, bg: BackgroundTasks):
 
 
 # 툴킷 페이지 파일만 골라서 내려줘요. 폴더 전체를 열면 .git 같은 파일까지 보이게 돼요.
-WEB_FILES = {"index.html", "styles.css", "app.js", "pdfops.js"}
+WEB_FILES = {"index.html", "styles.css", "app.js", "pdfops.js", "tools.js"}
 if WEB_DIR and Path(WEB_DIR).is_dir():
     web = Path(WEB_DIR).resolve()
 
