@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>팀 유틸 툴킷</title>
+<meta name="claude:search" content="광고 없이 쓰는 사내용 파일 작업대예요. PDF 합치기, 범위·쪽수로 나누기, 페이지 순서 바꾸기·회전·삭제, 여백 자르기를 브라우저 안에서 처리하고, 유튜브 영상(MP4)·오디오(MP3/M4A/WAV) 추출은 사내 yt-dlp 서버에 연결해 써요. 초록 재단 매트 위에 종이를 올려 둔 듯한 작업대 화면에 왼쪽 도구 레일이 있는, 아이러브PDF나 Smallpdf 같은 온라인 PDF 편집기와 유튜브 다운로더를 합친 도구예요.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="styles.css">
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<div class="app">
+
+<aside class="rail" aria-label="도구">
+ <a class="brand" href="#home" aria-label="팀 유틸 툴킷 작업대">
+  <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#f7c62f"/><path d="M9 7h10l5 5v13H9z" fill="#fff" stroke="#1e4a3b" stroke-width="1.6" stroke-linejoin="round"/><path d="M5 18h22" stroke="#1e4a3b" stroke-width="1.6" stroke-dasharray="2.4 2"/></svg>
+  <span>팀 유틸 툴킷</span>
+ </a>
+ <nav id="nav">
+  <a href="#home" data-v="home"><span data-i="bench"></span>작업대</a>
+  <p class="grp">PDF</p>
+  <a href="#merge" data-v="merge"><span data-i="merge"></span>합치기</a>
+  <a href="#split" data-v="split"><span data-i="split"></span>나누기</a>
+  <a href="#pages" data-v="pages"><span data-i="pages"></span>페이지 편집</a>
+  <a href="#crop" data-v="crop"><span data-i="crop"></span>자르기</a>
+  <p class="grp">미디어</p>
+  <a href="#youtube" data-v="youtube"><span data-i="video"></span>유튜브 추출</a>
+  <p class="grp">설정</p>
+  <a href="#server" data-v="server"><span data-i="server"></span>서버 연결</a>
+  <a href="#ideas" data-v="ideas"><span data-i="spark"></span>다음 도구</a>
+ </nav>
+ <div class="railfoot">
+  <p><span data-i="lock"></span>PDF는 이 브라우저 밖으로 나가지 않아요</p>
+  <a href="https://toolkit.weissflow.dev">팀 AI 툴킷으로</a>
+ </div>
+</aside>
+
+<main class="work" id="work">
+
+<!-- HOME -->
+<section class="view" id="v-home">
+ <header class="vh">
+  <div><h1>작업대</h1><p>파일을 올려놓고 필요한 만큼만 잘라 가세요. 광고도, 업로드도 없어요.</p></div>
+ </header>
+ <label class="drop big" id="homeDrop">
+  <input type="file" id="homeFile" multiple accept="application/pdf,.pdf,image/png,image/jpeg">
+  <span class="dico" data-i="upload"></span>
+  <b>PDF나 이미지를 여기 올려놓으세요</b>
+  <span class="dsub">PDF, JPG, PNG를 놓으면 무엇을 할지 고를 수 있어요</span>
+ </label>
+ <div class="choose" id="homeChoose" hidden>
+  <p id="homeChooseTxt"></p>
+  <div class="btnrow" id="homeChips"></div>
+ </div>
+
+ <div class="cols">
+  <section class="paper">
+   <h2>도구</h2>
+   <div class="tlist" id="tiles"></div>
+  </section>
+  <section class="paper">
+   <h2>이번에 만든 파일</h2>
+   <div id="recent"></div>
+   <p class="note">이 창을 닫으면 목록이 비워져요. 파일은 어디에도 저장되지 않아요.</p>
+  </section>
+ </div>
+</section>
+
+<!-- MERGE -->
+<section class="view" id="v-merge" hidden>
+ <header class="vh">
+  <div><h1>합치기</h1><p>여러 PDF와 이미지를 순서대로 한 파일로 묶어요. 파일마다 필요한 쪽만 고를 수 있어요.</p></div>
+  <span class="local"><span data-i="lock"></span>브라우저 안에서 처리</span>
+ </header>
+ <label class="drop" id="mergeDrop">
+  <input type="file" id="mergeFile" multiple accept="application/pdf,.pdf,image/png,image/jpeg">
+  <span class="dico" data-i="upload"></span>
+  <b>합칠 파일을 올려놓으세요</b>
+  <span class="dsub">여러 개를 한 번에 넣어도 되고, 이미지는 한 장이 한 쪽이 돼요</span>
+ </label>
+ <div class="paper flush" id="mergeWrap" hidden>
+  <div class="mhead"><span>순서</span><span>파일</span><span>넣을 쪽</span><span></span></div>
+  <div id="mergeList"></div>
+ </div>
+ <div class="paper">
+  <div class="grid2">
+   <label class="fld"><span>파일 이름</span><input class="in" id="mergeName" value="합친파일" autocomplete="off"></label>
+   <label class="fld"><span>이미지 쪽 크기</span><select class="in" id="mergeFit"><option value="a4">A4에 맞추기</option><option value="image">이미지 크기 그대로</option></select></label>
+  </div>
+  <p class="note">넣을 쪽을 비워 두면 전체가 들어가요. 줄을 끌거나 화살표로 순서를 바꿔요.</p>
+  <div class="act"><p class="msg" id="mergeMsg" aria-live="polite"></p><button class="btn pri" id="mergeGo" disabled>합쳐서 받기</button></div>
+ </div>
+</section>
+
+<!-- shared document (split / pages / crop) -->
+<div id="docArea" hidden>
+ <label class="drop" id="docDrop">
+  <input type="file" id="docFile" accept="application/pdf,.pdf">
+  <span class="dico" data-i="upload"></span>
+  <b>PDF 한 개를 올려놓으세요</b>
+  <span class="dsub">나누기, 페이지 편집, 자르기가 같은 파일을 이어서 써요</span>
+ </label>
+ <div class="docbar" id="docBar" hidden>
+  <span class="fi pdf" data-i="doc"></span>
+  <div class="nm"><b id="docName"></b><span id="docMeta"></span></div>
+  <label class="btn">다른 파일<input type="file" id="docSwap" accept="application/pdf,.pdf"></label>
+ </div>
+</div>
+
+<!-- SPLIT -->
+<section class="view" id="v-split" hidden>
+ <header class="vh">
+  <div><h1>나누기</h1><p>쪽 범위나 쪽수로 여러 파일로 나눠요. 원하는 쪽만 뽑아 한 파일로 모을 수도 있어요.</p></div>
+  <span class="local"><span data-i="lock"></span>브라우저 안에서 처리</span>
+ </header>
+ <div class="slot" data-slot="doc"></div>
+ <div class="paper">
+  <div class="seg" id="splitMode" role="group" aria-label="나누는 방식">
+   <button type="button" data-m="ranges" aria-pressed="true">범위로</button>
+   <button type="button" data-m="every">몇 쪽씩</button>
+   <button type="button" data-m="each">한 쪽씩 전부</button>
+  </div>
+  <div class="grid2" style="margin-top:16px">
+   <label class="fld" id="splitRangeF"><span>쪽 범위 (쉼표마다 파일 하나)</span><input class="in" id="splitRange" placeholder="예: 1-3, 4-10, 11-" autocomplete="off"></label>
+   <label class="fld" id="splitEveryF" hidden><span>몇 쪽씩 나눌까요</span><input class="in" id="splitEvery" type="number" min="1" value="2" inputmode="numeric"></label>
+  </div>
+  <label class="chk" id="splitJoinF"><input type="checkbox" id="splitJoin">나누지 않고 고른 쪽만 한 파일로 모으기</label>
+  <div class="strip" id="splitStrip" aria-label="나눌 위치 미리보기"></div>
+  <div class="act"><p class="msg" id="splitMsg" aria-live="polite"></p><button class="btn pri" id="splitGo" disabled>나누기</button></div>
+ </div>
+ <div id="splitOut"></div>
+</section>
+
+<!-- PAGES -->
+<section class="view" id="v-pages" hidden>
+ <header class="vh">
+  <div><h1>페이지 편집</h1><p>미리보기를 보며 순서를 바꾸고, 돌리고, 빼요. 되돌리기도 돼요.</p></div>
+  <span class="local"><span data-i="lock"></span>브라우저 안에서 처리</span>
+ </header>
+ <div class="slot" data-slot="doc"></div>
+ <div class="ptools" id="pTools">
+  <div class="tg"><button class="tb" data-a="all">모두 선택</button><button class="tb" data-a="none">선택 해제</button><button class="tb" data-a="odd">홀수 쪽</button><button class="tb" data-a="even">짝수 쪽</button></div>
+  <div class="tg"><button class="tb" data-a="rotl" data-need><span data-i="rotl"></span>왼쪽으로</button><button class="tb" data-a="rotr" data-need><span data-i="rotr"></span>오른쪽으로</button><button class="tb" data-a="del" data-need><span data-i="trash"></span>빼기</button><button class="tb" data-a="keep" data-need>선택만 남기기</button></div>
+  <div class="tg"><button class="tb" data-a="rev">역순</button><button class="tb" data-a="undo" id="pUndo"><span data-i="undo"></span>되돌리기</button><button class="tb" data-a="reset">처음 상태로</button></div>
+  <span class="cnt" id="pCount"></span>
+ </div>
+ <div class="pgrid" id="pGrid"></div>
+ <div class="pfoot">
+  <p class="msg" id="pMsg" aria-live="polite">쪽을 누르면 선택돼요. 끌어서 순서를 바꿔요. Shift를 누르고 고르면 범위로 선택돼요.</p>
+  <label class="fld"><span class="sr">파일 이름</span><input class="in" id="pName" placeholder="파일 이름" autocomplete="off"></label>
+  <button class="btn" id="pSelGo" disabled>선택한 쪽만 받기</button>
+  <button class="btn pri" id="pGo" disabled>편집한 PDF 받기</button>
+ </div>
+</section>
+
+<!-- CROP -->
+<section class="view" id="v-crop" hidden>
+ <header class="vh">
+  <div><h1>자르기</h1><p>여백이나 머리말을 잘라 내요. 미리보기의 모서리를 끌거나 숫자로 정해요.</p></div>
+  <span class="local"><span data-i="lock"></span>브라우저 안에서 처리</span>
+ </header>
+ <div class="slot" data-slot="doc"></div>
+ <div class="cropwrap">
+  <div class="stage">
+   <div class="pvwrap">
+    <div class="ruler rx" aria-hidden="true"></div><div class="ruler ry" aria-hidden="true"></div>
+    <div class="pv" id="cropPv"><canvas id="cropCv"></canvas><div class="shade" id="sh1"></div><div class="shade" id="sh2"></div><div class="shade" id="sh3"></div><div class="shade" id="sh4"></div>
+     <div class="box" id="cropBox"><i data-e="top" aria-label="위 여백"></i><i data-e="bottom" aria-label="아래 여백"></i><i data-e="left" aria-label="왼쪽 여백"></i><i data-e="right" aria-label="오른쪽 여백"></i></div>
+    </div>
+   </div>
+   <div class="pnav"><button class="ib" id="cropPrev" aria-label="이전 쪽"><span data-i="left"></span></button><span id="cropPno">-</span><button class="ib" id="cropNext" aria-label="다음 쪽"><span data-i="right"></span></button></div>
+  </div>
+  <div class="paper">
+   <h2>잘라 낼 여백</h2>
+   <div class="seg" id="cropUnit" role="group" aria-label="단위" style="margin-top:12px"><button type="button" data-u="mm" aria-pressed="true">mm</button><button type="button" data-u="pct">%</button></div>
+   <div class="grid2 m4">
+    <label class="fld"><span>위</span><input class="in num" id="cmT" type="number" min="0" step="0.5" value="0" inputmode="decimal"></label>
+    <label class="fld"><span>아래</span><input class="in num" id="cmB" type="number" min="0" step="0.5" value="0" inputmode="decimal"></label>
+    <label class="fld"><span>왼쪽</span><input class="in num" id="cmL" type="number" min="0" step="0.5" value="0" inputmode="decimal"></label>
+    <label class="fld"><span>오른쪽</span><input class="in num" id="cmR" type="number" min="0" step="0.5" value="0" inputmode="decimal"></label>
+   </div>
+   <div class="btnrow presets" style="margin-top:12px"><button class="tb" data-p="5">사방 5mm</button><button class="tb" data-p="10">사방 10mm</button><button class="tb" data-p="hf">머리말·꼬리말 빼기</button><button class="tb" data-p="0">초기화</button></div>
+   <div class="grid2" style="margin-top:16px">
+    <label class="fld"><span>적용할 쪽</span><select class="in" id="cropScope"><option value="all">전체 쪽</option><option value="this">지금 보는 쪽만</option><option value="range">범위 지정</option></select></label>
+    <label class="fld" id="cropRangeF" hidden><span>범위</span><input class="in" id="cropRange" placeholder="예: 2-5, 8" autocomplete="off"></label>
+   </div>
+   <div class="act"><p class="msg" id="cropMsg" aria-live="polite"></p><button class="btn pri" id="cropGo" disabled>잘라서 받기</button></div>
+  </div>
+ </div>
+</section>
+
+<!-- YOUTUBE -->
+<section class="view" id="v-youtube" hidden>
+ <header class="vh">
+  <div><h1>유튜브 추출</h1><p>주소를 넣고 형식을 고르면 사내 서버가 받아서 MP4나 MP3로 돌려줘요.</p></div>
+  <span class="local srv"><span data-i="server"></span>사내 서버에서 처리</span>
+ </header>
+ <div class="notice"><span data-i="warn"></span><p><b>연구·분석용 사내 전용이에요.</b> 유튜브 약관은 허가 없는 다운로드를 막고 있어요. 팀 연구 자료 분석에만 쓰고, 받은 파일을 다시 배포하거나 외부에 공개하지 말아 주세요. 권리자가 허락한 영상(내 채널, 크리에이티브 커먼즈 등)이면 가장 안전해요.</p></div>
+ <div class="ytgrid">
+  <div class="paper">
+   <label class="fld"><span>유튜브 주소</span>
+    <span class="urlrow"><input class="in" id="ytUrl" type="url" placeholder="https://www.youtube.com/watch?v=..." autocomplete="off" inputmode="url"><button class="btn" id="ytInfoGo">정보 불러오기</button></span>
+   </label>
+   <div id="ytInfo"></div>
+   <div class="fld" style="margin-top:18px"><span>받을 형식</span>
+    <div class="seg" id="ytKind" role="group" aria-label="형식">
+     <button type="button" data-k="video" aria-pressed="true"><span data-i="video"></span>영상 MP4</button>
+     <button type="button" data-k="mp3"><span data-i="audio"></span>오디오 MP3</button>
+     <button type="button" data-k="m4a">M4A</button>
+     <button type="button" data-k="wav">WAV</button>
+    </div>
+   </div>
+   <div class="grid2" style="margin-top:14px">
+    <label class="fld" id="ytHF"><span>화질 (이 값 이하에서 가장 높은 것)</span><select class="in" id="ytHeight"><option value="2160">2160p (4K)</option><option value="1440">1440p</option><option value="1080" selected>1080p</option><option value="720">720p</option><option value="480">480p</option><option value="360">360p</option></select></label>
+    <label class="fld" id="ytBF" hidden><span>MP3 음질</span><select class="in" id="ytBitrate"><option value="320">320 kbps</option><option value="192" selected>192 kbps</option><option value="128">128 kbps</option><option value="96">96 kbps (음성용)</option></select></label>
+   </div>
+   <div class="grid2" style="margin-top:14px">
+    <label class="fld"><span>시작 (선택)</span><input class="in" id="ytStart" placeholder="예: 1:30" autocomplete="off"></label>
+    <label class="fld"><span>끝 (선택)</span><input class="in" id="ytEnd" placeholder="예: 12:05" autocomplete="off"></label>
+   </div>
+   <div class="act"><p class="msg" id="ytMsg" aria-live="polite"></p><button class="btn pri" id="ytGo">추출해서 받기</button></div>
+   <div class="prog" id="ytBar" hidden><i></i></div>
+  </div>
+  <div class="side">
+   <div class="paper srvcard">
+    <p class="st" id="ytSt"><i></i><span>서버 확인 중</span></p>
+    <p class="note" id="ytStTxt"></p>
+    <div class="btnrow" style="margin-top:12px"><a class="btn" href="#server">서버 설정</a><button class="btn" id="ytDemo">예시 화면 보기</button></div>
+   </div>
+   <div class="paper">
+    <h2>이렇게 쓰면 좋아요</h2>
+    <ul class="tips">
+     <li><b>강연·인터뷰 분석</b>은 MP3 96~128kbps면 충분하고 파일도 작아요.</li>
+     <li><b>필요한 부분만</b> 시작과 끝을 적으면 그 구간만 받아요. 긴 세미나에서 질의응답만 뽑을 때 좋아요.</li>
+     <li><b>받기가 자꾸 실패하면</b> 서버의 yt-dlp를 최신으로 올리면 대부분 풀려요.</li>
+    </ul>
+   </div>
+  </div>
+ </div>
+</section>
+
+<!-- SERVER -->
+<section class="view" id="v-server" hidden>
+ <header class="vh">
+  <div><h1>서버 연결</h1><p>유튜브 추출은 브라우저만으로는 안 돼서 작은 사내 서버가 필요해요. 서버 하나에 이 페이지와 추출 기능을 같이 올리는 방식을 권해요.</p></div>
+ </header>
+ <div class="pipe">
+  <div><span class="fi" data-i="doc"></span><b>툴킷 페이지</b><p>주소와 형식을 받아 서버에 요청해요. PDF 도구는 여기서 끝나요.</p></div>
+  <div><span class="fi srv" data-i="server"></span><b>사내 서버</b><p>FastAPI 한 파일. yt-dlp로 받고 ffmpeg로 MP4·MP3로 바꿔요. 보내고 나면 임시 파일을 지워요.</p></div>
+  <div><span class="fi yt" data-i="video"></span><b>유튜브</b><p>서버가 직접 받아요. 쓰는 사람 브라우저는 유튜브에 붙지 않아요.</p></div>
+ </div>
+
+ <div class="paper">
+  <h2>이 브라우저의 연결 설정</h2>
+  <p class="note">서버 주소와 토큰은 이 브라우저에만 저장돼요. 페이지를 서버에서 같이 띄웠다면 주소는 비워 둬도 돼요.</p>
+  <div class="grid2" style="margin-top:14px">
+   <label class="fld"><span>서버 주소</span><input class="in" id="srvUrl" placeholder="비우면 이 페이지와 같은 주소" autocomplete="off" inputmode="url"></label>
+   <label class="fld"><span>토큰 (서버에 정했다면)</span><input class="in" id="srvToken" type="password" placeholder="X-Toolkit-Token" autocomplete="off"></label>
+  </div>
+  <div class="act"><p class="msg" id="srvMsg" aria-live="polite"></p><button class="btn" id="srvSave">저장</button><button class="btn pri" id="srvTest">연결 확인</button></div>
+ </div>
+
+ <div class="paper">
+  <h2>띄우는 방법</h2>
+  <ol class="steps">
+   <li><b>Docker로 띄우기 (권장)</b><p>저장소를 받은 뒤 실행해요. 페이지와 API가 같은 주소(예: http://util.사내도메인:8787)로 열려요.</p>
+    <div class="code"><button class="cpy" data-c="c1">복사</button><pre id="c1">git clone https://github.com/ghk0409/team-utils-toolkit.git
+cd team-utils-toolkit
+TOOLKIT_TOKEN=팀에서-정한-값 docker compose -f server/docker-compose.yml up -d --build</pre></div></li>
+   <li><b>Docker 없이 파이썬으로</b><p>ffmpeg가 설치돼 있어야 해요 (맥: brew install ffmpeg, 우분투: apt install ffmpeg).</p>
+    <div class="code"><button class="cpy" data-c="c2">복사</button><pre id="c2">cd team-utils-toolkit/server
+python3 -m venv .venv &amp;&amp; . .venv/bin/activate
+pip install -r requirements.txt
+TOOLKIT_TOKEN=팀에서-정한-값 WEB_DIR=.. uvicorn app:app --host 0.0.0.0 --port 8787</pre></div></li>
+   <li><b>yt-dlp는 자주 올려 주세요</b><p>유튜브가 바뀌면 받기가 막혀요. 한 달에 한 번쯤, 또는 실패가 잦을 때 올리면 돼요.</p>
+    <div class="code"><button class="cpy" data-c="c3">복사</button><pre id="c3">pip install -U yt-dlp      # 파이썬으로 띄운 경우
+docker compose -f server/docker-compose.yml build --no-cache &amp;&amp; docker compose -f server/docker-compose.yml up -d</pre></div></li>
+  </ol>
+ </div>
+
+ <div class="paper">
+  <h2>꼭 알아 둘 점</h2>
+  <ul class="tips">
+   <li><b>사내망 안에서만.</b> 인터넷에 열어 두면 누구나 우리 서버로 영상을 받게 돼요. 방화벽이나 VPN 안에 두고, 토큰도 정해 주세요.</li>
+   <li><b>GitHub Pages에서 부르려면 https가 필요해요.</b> https 페이지는 http 서버를 부를 수 없어서, 서버에 https를 붙이거나 페이지를 서버에서 같이 띄워야 해요. 같이 띄우는 쪽이 간단해요.</li>
+   <li><b>다른 주소에서 부르면</b> 서버의 ALLOWED_ORIGINS에 그 페이지 주소를 넣어 주세요.</li>
+   <li><b>길이 제한</b>은 기본 180분, 동시 작업은 2개예요. MAX_DURATION_MIN, MAX_JOBS로 바꿔요.</li>
+   <li><b>유튜브 주소만</b> 받아요. 다른 사이트 주소는 서버에서 거절해요.</li>
+  </ul>
+ </div>
+
+ <div class="paper">
+  <h2>API</h2>
+  <p class="note">토큰을 정했다면 모든 요청에 X-Toolkit-Token 헤더를 붙여요.</p>
+  <div class="scroll" style="margin-top:10px">
+   <table class="stack">
+    <thead><tr><th>요청</th><th>하는 일</th><th>주요 값</th></tr></thead>
+    <tbody>
+     <tr><td><code>GET /api/health</code></td><td>서버 상태, yt-dlp 버전, ffmpeg 여부</td><td></td></tr>
+     <tr><td><code>GET /api/info?url=</code></td><td>제목·채널·길이·받을 수 있는 화질</td><td><code>url</code></td></tr>
+     <tr><td><code>POST /api/extract</code></td><td>받아서 파일로 돌려줘요</td><td><code>url</code> <code>kind</code> <code>height</code> <code>audio_format</code> <code>bitrate</code> <code>start</code> <code>end</code></td></tr>
+    </tbody>
+   </table>
+  </div>
+  <details class="more"><summary>서버 코드 전체 보기 (server/app.py)</summary>
+   <div class="code"><button class="cpy" data-c="srcApp">복사</button><pre id="srcApp">"""팀 유틸 툴킷 - 유튜브 추출 서버.
+
+연구·분석용 사내 전용 서버예요. yt-dlp로 받고 ffmpeg로 변환해서 파일을 돌려줘요.
+외부에 공개하지 말고 사내망이나 VPN 안에서만 띄워 주세요.
+
+실행:
+    pip install -r requirements.txt   # ffmpeg는 따로 설치
+    TOOLKIT_TOKEN=팀에서-정한-값 uvicorn app:app --host 0.0.0.0 --port 8787
+
+환경 변수:
+    TOOLKIT_TOKEN      비워 두면 토큰 없이 열려요. 값을 넣으면 X-Toolkit-Token 헤더가 같아야 해요.
+    ALLOWED_ORIGINS    다른 주소에 둔 툴킷 페이지에서 부를 때 허용할 주소, 쉼표로 구분.
+    MAX_DURATION_MIN   이보다 긴 영상은 거절해요. 기본 180분.
+    MAX_JOBS           동시에 처리할 작업 수. 기본 2.
+    WEB_DIR            툴킷 페이지 파일(index.html 등)이 있는 폴더. 있으면 같은 주소에서 페이지도 내려줘요.
+"""
+from __future__ import annotations
+
+import asyncio
+import os
+import re
+import shutil
+import tempfile
+import unicodedata
+from pathlib import Path
+from typing import Literal, Optional
+from urllib.parse import quote, urlparse
+
+from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, Query
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from pydantic import BaseModel, Field
+from yt_dlp import YoutubeDL
+from yt_dlp.utils import DownloadError, download_range_func
+
+TOKEN = os.getenv("TOOLKIT_TOKEN", "")
+ORIGINS = [o.strip() for o in os.getenv("ALLOWED_ORIGINS", "").split(",") if o.strip()]
+MAX_DURATION = int(os.getenv("MAX_DURATION_MIN", "180")) * 60
+JOBS = asyncio.Semaphore(int(os.getenv("MAX_JOBS", "2")))
+WEB_DIR = os.getenv("WEB_DIR", "")
+YT_HOSTS = {"youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be", "www.youtu.be"}
+
+app = FastAPI(title="팀 유틸 툴킷 - 유튜브 추출", docs_url=None, redoc_url=None)
+if ORIGINS:
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=ORIGINS,
+        allow_methods=["GET", "POST"],
+        allow_headers=["Content-Type", "X-Toolkit-Token"],
+        expose_headers=["Content-Disposition", "X-File-Name"],
+    )
+
+
+def check_token(x_toolkit_token: Optional[str] = Header(default=None)) -&gt; None:
+    if TOKEN and x_toolkit_token != TOKEN:
+        raise HTTPException(401, "토큰이 맞지 않아요.")
+
+
+def check_url(url: str) -&gt; str:
+    url = url.strip()
+    host = (urlparse(url).hostname or "").lower()
+    if urlparse(url).scheme not in ("http", "https") or host not in YT_HOSTS:
+        raise HTTPException(400, "유튜브 주소만 받을 수 있어요.")
+    return url
+
+
+def safe_name(title: str) -&gt; str:
+    title = unicodedata.normalize("NFC", title or "youtube")
+    title = re.sub(r'[\\/:*?"&lt;&gt;|\x00-\x1f]+', " ", title)
+    return re.sub(r"\s+", " ", title).strip()[:120] or "youtube"
+
+
+def base_opts() -&gt; dict:
+    return {"quiet": True, "no_warnings": True, "noplaylist": True, "noprogress": True}
+
+
+@app.get("/api/health")
+def health():
+    from yt_dlp.version import __version__
+
+    return {"ok": True, "yt_dlp": __version__, "ffmpeg": bool(shutil.which("ffmpeg")), "token": bool(TOKEN)}
+
+
+@app.get("/api/info", dependencies=[Depends(check_token)])
+async def info(url: str = Query(...)):
+    url = check_url(url)
+
+    def run():
+        with YoutubeDL({**base_opts(), "skip_download": True}) as ydl:
+            return ydl.extract_info(url, download=False)
+
+    try:
+        data = await asyncio.to_thread(run)
+    except DownloadError as e:
+        raise HTTPException(422, f"영상 정보를 가져오지 못했어요: {e.msg if hasattr(e, 'msg') else e}")
+    heights = sorted({f.get("height") for f in data.get("formats", []) if f.get("height") and f.get("vcodec") != "none"}, reverse=True)
+    return {
+        "id": data.get("id"),
+        "title": data.get("title"),
+        "channel": data.get("channel") or data.get("uploader"),
+        "duration": data.get("duration"),
+        "thumbnail": data.get("thumbnail"),
+        "heights": heights,
+        "live": bool(data.get("is_live")),
+    }
+
+
+class ExtractReq(BaseModel):
+    url: str
+    kind: Literal["video", "audio"] = "video"
+    height: int = Field(1080, ge=144, le=4320)
+    audio_format: Literal["mp3", "m4a", "wav"] = "mp3"
+    bitrate: int = Field(192, ge=64, le=320)
+    start: Optional[float] = Field(None, ge=0)
+    end: Optional[float] = Field(None, ge=0)
+
+
+@app.post("/api/extract", dependencies=[Depends(check_token)])
+async def extract(req: ExtractReq, bg: BackgroundTasks):
+    url = check_url(req.url)
+    if req.start is not None and req.end is not None and req.end &lt;= req.start:
+        raise HTTPException(400, "끝 시간이 시작 시간보다 뒤여야 해요.")
+
+    work = Path(tempfile.mkdtemp(prefix="ytk_"))
+    bg.add_task(shutil.rmtree, work, ignore_errors=True)
+
+    def run():
+        opts = {**base_opts(), "outtmpl": str(work / "%(id)s.%(ext)s"), "restrictfilenames": True}
+        if req.kind == "video":
+            h = req.height
+            opts["format"] = f"bv*[height&lt;={h}][ext=mp4]+ba[ext=m4a]/bv*[height&lt;={h}]+ba/b[height&lt;={h}]/b"
+            opts["merge_output_format"] = "mp4"
+        else:
+            opts["format"] = "ba/b"
+            pp = {"key": "FFmpegExtractAudio", "preferredcodec": req.audio_format}
+            if req.audio_format == "mp3":
+                pp["preferredquality"] = str(req.bitrate)
+            opts["postprocessors"] = [pp]
+        if req.start is not None or req.end is not None:
+            opts["download_ranges"] = download_range_func(None, [(req.start or 0, req.end or float("inf"))])
+            opts["force_keyframes_at_cuts"] = True
+        with YoutubeDL({**base_opts(), "skip_download": True}) as probe:
+            meta = probe.extract_info(url, download=False)
+        if meta.get("is_live"):
+            raise HTTPException(400, "생방송은 받을 수 없어요.")
+        if (meta.get("duration") or 0) &gt; MAX_DURATION:
+            raise HTTPException(400, f"{MAX_DURATION // 60}분보다 긴 영상은 받지 않아요.")
+        with YoutubeDL(opts) as ydl:
+            ydl.extract_info(url, download=True)
+        files = [p for p in work.iterdir() if p.is_file() and not p.name.endswith((".part", ".ytdl"))]
+        if not files:
+            raise HTTPException(500, "파일을 만들지 못했어요.")
+        return meta, max(files, key=lambda p: p.stat().st_size)
+
+    async with JOBS:
+        try:
+            meta, path = await asyncio.to_thread(run)
+        except DownloadError as e:
+            raise HTTPException(422, f"받지 못했어요: {e}")
+
+    ext = path.suffix.lstrip(".")
+    name = f"{safe_name(meta.get('title'))}.{ext}"
+    media = {"mp4": "video/mp4", "mp3": "audio/mpeg", "m4a": "audio/mp4", "wav": "audio/wav", "webm": "video/webm"}.get(ext, "application/octet-stream")
+    return FileResponse(
+        path,
+        media_type=media,
+        headers={
+            "Content-Disposition": f"attachment; filename*=UTF-8''{quote(name)}",
+            "X-File-Name": quote(name),
+        },
+    )
+
+
+# 툴킷 페이지 파일만 골라서 내려줘요. 폴더 전체를 열면 .git 같은 파일까지 보이게 돼요.
+WEB_FILES = {"index.html", "styles.css", "app.js", "pdfops.js"}
+if WEB_DIR and Path(WEB_DIR).is_dir():
+    web = Path(WEB_DIR).resolve()
+
+    @app.get("/", include_in_schema=False)
+    def page_index():
+        return FileResponse(web / "index.html")
+
+    @app.get("/{name}", include_in_schema=False)
+    def page_file(name: str):
+        if name not in WEB_FILES or not (web / name).is_file():
+            raise HTTPException(404, "없는 파일이에요.")
+        return FileResponse(web / name)
+</pre></div>
+  </details>
+ </div>
+</section>
+
+<!-- IDEAS -->
+<section class="view" id="v-ideas" hidden>
+ <header class="vh">
+  <div><h1>다음 도구</h1><p>아직 만들지 않은 후보예요. 브라우저만으로 되는 건 지금 구조에 바로 붙일 수 있고, 서버가 필요한 건 유튜브 서버에 기능을 더하면 돼요.</p></div>
+ </header>
+ <div class="paper flush"><div id="ideas"></div></div>
+</section>
+
+<footer class="foot">
+ <p>오픈소스: pdf-lib (MIT), PDF.js (Apache-2.0), 서버 쪽 yt-dlp (Unlicense), FFmpeg (LGPL/GPL), FastAPI (MIT). 글꼴: IBM Plex (OFL).</p>
+</footer>
+</main>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
+<script>window.PDFLib||document.write('<script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"><\/script>')</script>
+<script src="pdfops.js"></script>
+<script src="app.js"></script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body>
+</html>

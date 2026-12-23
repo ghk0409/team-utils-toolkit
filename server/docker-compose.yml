@@ -1,0 +1,9 @@
+services:
+  util-toolkit:
+    build: { context: .., dockerfile: server/Dockerfile }
+    ports: ["8787:8787"]
+    environment:
+      TOOLKIT_TOKEN: ${TOOLKIT_TOKEN:-}
+      MAX_DURATION_MIN: "180"
+      MAX_JOBS: "2"
+    restart: unless-stopped
