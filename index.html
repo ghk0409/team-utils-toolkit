@@ -4,70 +4,84 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>팀 유틸 툴킷</title>
-<meta name="claude:search" content="광고 없이 쓰는 사내용 유틸리티 도구 모음이에요. 문서·미디어·이미지 같은 분류로 도구를 고르고, PDF 편집기(합치기, 나누기, 페이지 편집, 자르기)는 브라우저 안에서 처리하며, 유튜브 영상·오디오 추출은 사내 yt-dlp 서버에 연결해 써요. 흰 바탕에 알약 모양 버튼과 둥근 카드를 쓰는 깔끔한 제품 카탈로그형 화면으로, 아이러브PDF나 Smallpdf 같은 온라인 도구 모음과 비슷해요.">
+<meta name="claude:search" content="광고 없이 쓰는 사내용 유틸리티 도구 모음이에요. 왼쪽에서 문서·미디어·이미지 같은 분류를 열어 도구를 고르고, PDF 편집기(합치기, 나누기, 페이지 편집, 자르기)는 브라우저 안에서 처리하며, 유튜브 영상·오디오 추출은 사내 yt-dlp 서버에 연결해 써요. 왼쪽 사이드바에 분류와 도구가 나무처럼 늘어서고 분류마다 옅은 색 표지가 있는 노션 같은 작업공간형 화면이에요. 아이러브PDF나 Smallpdf 같은 온라인 도구 모음과 비슷한 일을 해요.">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="stylesheet" href="styles.css">
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
 <body>
 
-<header class="top">
- <div class="topin">
-  <a class="logo" href="#home" aria-label="팀 유틸 툴킷 홈">
-   <svg viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="14" fill="currentColor"/><path d="M9 10.5h10M9 14h10M9 17.5h6" stroke="var(--canvas)" stroke-width="2" stroke-linecap="round"/></svg>
-   <span>팀 유틸 툴킷</span>
-  </a>
-  <nav class="cats" id="cats" aria-label="도구 분류"></nav>
-  <div class="tright">
-   <label class="search"><span class="sr">도구 찾기</span><span data-i="search"></span><input id="q" type="search" placeholder="도구 찾기" autocomplete="off"></label>
-   <a class="circle" href="#settings" id="setBtn" aria-label="서버 연결 설정"><span data-i="gear"></span></a>
-  </div>
- </div>
-</header>
-
+<div class="ntop">
+ <button class="ibtn" id="navOpen" aria-label="메뉴 열기" aria-controls="nav" aria-expanded="false"><span data-i="menu"></span></button>
+ <a class="ws" href="#home"><i>유</i><span>팀 유틸 툴킷</span></a>
+ <button class="ibtn" id="navFind" aria-label="도구 찾기"><span data-i="search"></span></button>
+</div>
+<div class="shell">
+<aside class="nav" id="nav" aria-label="도구 목록">
+ <a class="ws" href="#home"><i>유</i><span>팀 유틸 툴킷</span></a>
+ <label class="nsearch"><span class="sr">도구나 할 일 찾기</span><span data-i="search"></span><input id="q" type="search" placeholder="도구나 할 일 찾기" autocomplete="off"><kbd>/</kbd></label>
+ <a class="sl" href="#home" data-nav="home"><span data-i="home"></span>홈</a>
+ <a class="sl" href="#files" data-nav="files"><span data-i="clock"></span>만든 파일<span class="n" id="filesN"></span></a>
+ <div id="navFav"></div>
+ <p class="sh">분류</p>
+ <div id="navTree"></div>
+ <div class="nfoot"><a class="sl" href="#settings" data-nav="settings"><span data-i="server"></span>서버 연결</a></div>
+</aside>
+<div class="scrim" id="scrim"></div>
 <main id="main">
 
 <!-- HOME -->
 <section class="view" id="v-home">
- <div class="hero">
-  <div class="hcopy">
-   <h1>필요한 파일 작업을<br>광고 없이 바로</h1>
-   <p>문서, 미디어, 이미지 도구를 한곳에 모았어요. 대부분 이 브라우저 안에서 처리해서 내부 자료도 밖으로 나가지 않아요.</p>
-   <div class="btns"><a class="btn dark" href="#pdf-merge">PDF 편집기 열기</a><a class="btn ghost" href="#youtube">유튜브 추출</a></div>
+ <div class="page">
+  <nav class="crumb" aria-label="위치"><b>홈</b></nav>
+  <div class="ph" style="margin-top:28px">
+   <h1>무엇을 할까요?</h1>
+   <p class="lead">할 일을 고르거나 분류에서 도구를 찾아보세요. 대부분 이 브라우저 안에서 처리해서 내부 자료도 밖으로 나가지 않아요.</p>
   </div>
-  <label class="drop hero-drop" id="homeDrop">
+  <label class="hdrop" id="homeDrop">
    <input type="file" id="homeFile" multiple accept="application/pdf,.pdf,image/png,image/jpeg">
-   <span class="dico" data-i="upload"></span>
-   <b>파일을 여기에 놓아 보세요</b>
-   <span class="dsub">PDF, JPG, PNG를 놓으면 알맞은 도구를 골라 드려요</span>
+   <span data-i="upload"></span><span><b>파일을 놓거나 골라 주세요.</b> 알맞은 도구로 바로 데려가요.</span><span>PDF, JPG, PNG</span>
   </label>
+  <div class="choose" id="homeChoose" hidden>
+   <p id="homeChooseTxt"></p>
+   <div class="row" id="homeChips"></div>
+  </div>
+  <section class="block"><div class="bh"><h2>바로 하기</h2></div><div class="qa" id="homeQa"></div></section>
+  <section class="block"><div class="bh"><h2>최근에 만든 파일</h2><a href="#files">모두 보기</a></div><div class="card list recent" data-recent="4"></div></section>
+  <section class="block"><div class="bh"><h2>분류</h2></div><div class="qa catgrid" id="homeCats"></div></section>
  </div>
- <div class="choose" id="homeChoose" hidden>
-  <p id="homeChooseTxt"></p>
-  <div class="row" id="homeChips"></div>
+</section>
+
+<!-- CATEGORY (분류마다 머리글과 내용이 바뀌어요) -->
+<section class="view" id="v-cat" hidden><div id="catPage"></div></section>
+
+<!-- SEARCH -->
+<section class="view" id="v-search" hidden>
+ <div class="page">
+  <nav class="crumb" aria-label="위치"><a href="#home">홈</a><span data-i="chev"></span><b>찾기</b></nav>
+  <div class="ph" style="margin-top:20px"><h1 id="searchTitle">찾기</h1><p class="lead" id="searchLead"></p></div>
+  <div class="block" id="searchOut"></div>
  </div>
+</section>
 
- <section class="block">
-  <div class="bh"><h2 id="toolsTitle">모든 도구</h2><p class="count" id="toolsCount"></p></div>
-  <div class="tools" id="tools"></div>
-  <p class="empty" id="toolsEmpty" hidden>찾는 도구가 없어요. 다른 말로 찾아보거나 분류를 바꿔 보세요.</p>
- </section>
-
- <section class="block">
-  <div class="bh"><h2>이번에 만든 파일</h2></div>
-  <div class="card list" id="recent"></div>
-  <p class="fine">이 창을 닫으면 목록이 비워져요. 파일은 어디에도 저장되지 않아요.</p>
- </section>
+<!-- FILES -->
+<section class="view" id="v-files" hidden>
+ <div class="page">
+  <nav class="crumb" aria-label="위치"><a href="#home">홈</a><span data-i="chev"></span><b>만든 파일</b></nav>
+  <div class="ph" style="margin-top:20px"><h1>만든 파일</h1><p class="lead">이 창에서 도구로 만든 파일이에요. 다시 받을 수 있어요.</p></div>
+  <div class="block"><div class="card list recent" data-recent="99"></div><p class="fine">이 창을 닫으면 목록이 비워져요. 파일은 어디에도 저장되지 않아요.</p></div>
+ </div>
 </section>
 
 <!-- PDF EDITOR -->
 <section class="view" id="v-pdf" hidden>
- <nav class="crumb" aria-label="위치"><a href="#home">홈</a><span>›</span><a href="#home" data-cat="doc">문서</a><span>›</span><b>PDF 편집기</b></nav>
- <div class="th">
-  <div><h1>PDF 편집기</h1><p>합치고, 나누고, 쪽을 정리하고, 여백을 잘라요. 파일은 이 브라우저 밖으로 나가지 않아요.</p></div>
-  <span class="badge ok"><span data-i="lock"></span>브라우저에서 처리</span>
+ <div class="page">
+ <nav class="crumb" aria-label="위치"><a href="#cat-doc">문서</a><span data-i="chev"></span><b>PDF 편집기</b></nav>
+ <div class="th cat-doc">
+  <div class="ph"><span class="pico" style="margin-top:20px"><span data-i="doc"></span></span><h1>PDF 편집기</h1><p class="lead">합치고, 나누고, 쪽을 정리하고, 여백을 잘라요. 파일은 이 브라우저 밖으로 나가지 않아요.</p></div>
+  <div class="acts"><span class="badge ok"><span data-i="lock"></span>브라우저에서 처리</span><button class="star" data-star="pdf" aria-pressed="false"><span data-i="star"></span>즐겨찾기</button></div>
  </div>
- <div class="subs" id="pdfSubs" role="tablist" aria-label="PDF 기능">
+ <div class="utabs" id="pdfSubs" role="tablist" aria-label="PDF 기능">
   <a href="#pdf-merge" data-s="merge" role="tab">합치기</a>
   <a href="#pdf-split" data-s="split" role="tab">나누기</a>
   <a href="#pdf-pages" data-s="pages" role="tab">페이지 편집</a>
@@ -133,7 +147,7 @@
  <!-- pages -->
  <div class="sub" id="t-pages" hidden>
   <div class="ptools" id="pTools">
-   <div class="tg"><button class="chip" data-a="all">모두 선택</button><button class="chip" data-a="none">선택 해제</button><button class="chip" data-a="odd">홀수 쪽</button><button class="chip" data-a="even">짝수 쪽</button></div>
+   <div class="tg"><button class="chip" data-a="all">모두 선택</button><button class="chip" data-a="none" data-need>선택 해제</button><button class="chip" data-a="odd">홀수 쪽</button><button class="chip" data-a="even">짝수 쪽</button></div>
    <div class="tg"><button class="chip" data-a="rotl" data-need><span data-i="rotl"></span>왼쪽으로</button><button class="chip" data-a="rotr" data-need><span data-i="rotr"></span>오른쪽으로</button><button class="chip" data-a="del" data-need><span data-i="trash"></span>빼기</button><button class="chip" data-a="keep" data-need>선택만 남기기</button></div>
    <div class="tg"><button class="chip" data-a="rev">역순</button><button class="chip" data-a="undo" id="pUndo"><span data-i="undo"></span>되돌리기</button><button class="chip" data-a="reset">처음 상태로</button></div>
    <span class="cnt" id="pCount"></span>
@@ -177,14 +191,20 @@
    </div>
   </div>
  </div>
+ </div>
 </section>
 
 <!-- YOUTUBE -->
 <section class="view" id="v-youtube" hidden>
- <nav class="crumb" aria-label="위치"><a href="#home">홈</a><span>›</span><a href="#home" data-cat="media">미디어</a><span>›</span><b>유튜브 추출</b></nav>
- <div class="th">
-  <div><h1>유튜브 추출</h1><p>주소를 넣고 형식을 고르면 사내 서버가 받아서 MP4나 MP3로 돌려줘요.</p></div>
-  <span class="badge srv"><span data-i="server"></span>사내 서버에서 처리</span>
+ <div class="page">
+ <nav class="crumb" aria-label="위치"><a href="#cat-media">미디어</a><span data-i="chev"></span><b>유튜브 추출</b></nav>
+ <div class="th cat-media">
+  <div class="ph"><span class="pico" style="margin-top:20px"><span data-i="video"></span></span><h1>유튜브 추출</h1><p class="lead">주소를 넣고 형식을 고르면 사내 서버가 받아서 MP4나 MP3로 돌려줘요.</p></div>
+  <div class="acts"><span class="badge srv"><span data-i="server"></span>사내 서버에서 처리</span><button class="star" data-star="youtube" aria-pressed="false"><span data-i="star"></span>즐겨찾기</button></div>
+ </div>
+ <div class="utabs" id="ytSubs" role="tablist" aria-label="유튜브 기능">
+  <a href="#youtube-video" data-s="video" role="tab">영상 받기</a>
+  <a href="#youtube-audio" data-s="audio" role="tab">오디오 받기</a>
  </div>
  <div class="notice"><span data-i="warn"></span><p><b>연구·분석용 사내 전용이에요.</b> 유튜브 약관은 허가 없는 다운로드를 막고 있어요. 팀 연구 자료 분석에만 쓰고, 받은 파일을 다시 배포하거나 외부에 공개하지 말아 주세요. 권리자가 허락한 영상(내 채널, 크리에이티브 커먼즈 등)이면 가장 안전해요.</p></div>
  <div class="ytgrid">
@@ -193,10 +213,10 @@
     <span class="urlrow"><input class="in" id="ytUrl" type="url" placeholder="https://www.youtube.com/watch?v=..." autocomplete="off" inputmode="url"><button class="btn ghost" id="ytInfoGo">정보 불러오기</button></span>
    </label>
    <div id="ytInfo"></div>
-   <div class="fld" style="margin-top:20px"><span>받을 형식</span>
+   <div class="fld" id="ytKindF" style="margin-top:20px"><span>받을 형식</span>
     <div class="pills" id="ytKind" role="group" aria-label="형식">
-     <button type="button" data-k="video" aria-pressed="true"><span data-i="video"></span>영상 MP4</button>
-     <button type="button" data-k="mp3"><span data-i="audio"></span>오디오 MP3</button>
+     <button type="button" data-k="video" aria-pressed="true" hidden>영상 MP4</button>
+     <button type="button" data-k="mp3">MP3</button>
      <button type="button" data-k="m4a">M4A</button>
      <button type="button" data-k="wav">WAV</button>
     </div>
@@ -212,7 +232,7 @@
    <div class="act"><p class="msg" id="ytMsg" aria-live="polite"></p><button class="btn pri" id="ytGo">추출해서 받기</button></div>
    <div class="prog" id="ytBar" hidden><i></i></div>
   </div>
-  <div class="side">
+  <div class="yside">
    <div class="card pad srvcard">
     <p class="st" id="ytSt"><i></i><span>서버 확인 중</span></p>
     <p class="fine" id="ytStTxt"></p>
@@ -228,14 +248,14 @@
    </div>
   </div>
  </div>
+ </div>
 </section>
 
 <!-- SETTINGS -->
 <section class="view" id="v-settings" hidden>
- <nav class="crumb" aria-label="위치"><a href="#home">홈</a><span>›</span><b>서버 연결</b></nav>
- <div class="th">
-  <div><h1>서버 연결</h1><p>유튜브 추출처럼 브라우저만으로 안 되는 도구는 작은 사내 서버가 필요해요. 서버 하나에 이 페이지와 서버 기능을 같이 올리는 방식을 권해요.</p></div>
- </div>
+ <div class="page">
+ <nav class="crumb" aria-label="위치"><a href="#home">홈</a><span data-i="chev"></span><b>서버 연결</b></nav>
+ <div class="ph" style="margin:20px 0 24px"><span class="pico"><span data-i="server"></span></span><h1>서버 연결</h1><p class="lead">유튜브 추출처럼 브라우저만으로 안 되는 도구는 작은 사내 서버가 필요해요. 서버 하나에 이 페이지와 서버 기능을 같이 올리는 방식을 권해요.</p></div>
  <div class="pipe">
   <div><span class="ficon" data-i="doc"></span><b>툴킷 페이지</b><p>도구 화면이에요. 브라우저 도구는 여기서 끝나요.</p></div>
   <div><span class="ficon" data-i="server"></span><b>사내 서버</b><p>FastAPI 한 파일. 지금은 yt-dlp와 ffmpeg로 유튜브를 받아 MP4·MP3로 바꿔요. 보내고 나면 임시 파일을 지워요.</p></div>
@@ -485,16 +505,15 @@ if WEB_DIR and Path(WEB_DIR).is_dir():
 </pre></div>
   </details>
  </div>
+</div>
 </section>
 
-</main>
-
-<footer class="foot">
- <div class="footin">
+<div class="page"><footer class="foot">
   <p><b>팀 유틸 툴킷</b>은 <a href="https://toolkit.weissflow.dev">팀 AI 툴킷</a>의 형제 도구예요.</p>
   <p>오픈소스: pdf-lib (MIT), PDF.js (Apache-2.0), 서버 쪽 yt-dlp (Unlicense), FFmpeg (LGPL/GPL), FastAPI (MIT), Pretendard (OFL).</p>
- </div>
-</footer>
+</footer></div>
+</main>
+</div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
