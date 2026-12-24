@@ -417,7 +417,7 @@ def job_cancel(job_id: str, request: Request):
 
 
 # 툴킷 페이지 파일만 골라서 내려줘요. 폴더 전체를 열면 .git 같은 파일까지 보이게 돼요.
-WEB_FILES = {"index.html", "styles.css", "app.js", "pdfops.js", "tools.js"}
+WEB_FILES = {"index.html", "styles.css", "app.js", "pdfops.js", "tools.js", "favicon.svg", "favicon-32.png", "apple-touch-icon.png"}
 if WEB_DIR and Path(WEB_DIR).is_dir():
     web = Path(WEB_DIR).resolve()
 
