@@ -4,8 +4,13 @@
 외부에 공개하지 말고 사내망이나 VPN 안에서만 띄워 주세요.
 
 실행:
-    pip install -r requirements.txt   # ffmpeg는 따로 설치
-    TOOLKIT_TOKEN=팀에서-정한-값 uvicorn app:app --host 0.0.0.0 --port 8787
+    pip install -r requirements.txt   # ffmpeg와 deno는 따로 설치
+    TOOLKIT_TOKEN=팀에서-정한-값 WEB_DIR=.. uvicorn app:app --host 0.0.0.0 --port 8787
+
+준비물:
+    ffmpeg   MP3·M4A·WAV 변환과 영상·소리 합치기에 써요.
+    deno     yt-dlp가 유튜브를 받을 때 쓰는 자바스크립트 실행기예요. 2025년 11월부터 없으면
+             유튜브 받기가 일부 막혀요. Docker 이미지에는 들어 있어요.
 
 환경 변수:
     TOOLKIT_TOKEN      비워 두면 토큰 없이 열려요. 값을 넣으면 X-Toolkit-Token 헤더가 같아야 해요.
@@ -78,7 +83,13 @@ def base_opts() -> dict:
 def health():
     from yt_dlp.version import __version__
 
-    return {"ok": True, "yt_dlp": __version__, "ffmpeg": bool(shutil.which("ffmpeg")), "token": bool(TOKEN)}
+    return {
+        "ok": True,
+        "yt_dlp": __version__,
+        "ffmpeg": bool(shutil.which("ffmpeg")),
+        "deno": bool(shutil.which("deno")),
+        "token": bool(TOKEN),
+    }
 
 
 @app.get("/api/info", dependencies=[Depends(check_token)])

@@ -42,14 +42,48 @@ http://localhost:8000 을 열면 PDF 도구를 바로 쓸 수 있어요.
 
 연구·분석용 사내 전용이에요. 유튜브 약관은 허가 없는 다운로드를 막고 있으니, 사내망이나 VPN 안에서만 띄우고 받은 파일을 다시 배포하지 말아 주세요.
 
+### Docker로 띄우기 (권장)
+
+서버 컴퓨터에 Docker만 있으면 돼요. ffmpeg와 deno가 이미지 안에 들어 있어요.
+
 ```bash
+git clone https://github.com/ghk0409/team-utils-toolkit.git
+cd team-utils-toolkit
 TOOLKIT_TOKEN=팀에서-정한-값 docker compose -f server/docker-compose.yml up -d --build
+curl http://localhost:8787/api/health   # "ok": true, "ffmpeg": true, "deno": true 이면 준비 끝
 ```
 
-서버가 이 페이지도 같이 내려줘서, `http://서버주소:8787` 하나로 PDF 도구와 유튜브 추출을 모두 써요. Docker 없이 띄우는 방법, 환경 변수, API는 페이지의 **서버 연결** 화면과 `server/app.py` 첫머리에 있어요.
+다 뜨면 `http://서버주소:8787` 하나로 PDF 도구와 유튜브 추출을 모두 써요. 서버가 이 페이지도 같이 내려줘요.
 
-- https인 GitHub Pages에서 http 서버를 부를 수는 없어요. 서버에 https를 붙이거나, 위처럼 서버에서 페이지를 같이 띄워 주세요.
-- 유튜브가 바뀌면 받기가 막혀요. `pip install -U yt-dlp`나 이미지 다시 빌드로 yt-dlp를 자주 올려 주세요.
+### Docker 없이 파이썬으로
+
+파이썬 3.10 이상, ffmpeg, deno가 있어야 해요. deno는 yt-dlp가 유튜브를 받을 때 쓰는 자바스크립트 실행기예요. 2025년 11월부터 없으면 유튜브 받기가 일부 막혀요.
+
+```bash
+# 맥: brew install ffmpeg deno
+# 우분투: sudo apt install ffmpeg unzip && curl -fsSL https://deno.land/install.sh | sh
+git clone https://github.com/ghk0409/team-utils-toolkit.git
+cd team-utils-toolkit/server
+python3 -m venv .venv && . .venv/bin/activate
+pip install -r requirements.txt
+TOOLKIT_TOKEN=팀에서-정한-값 WEB_DIR=.. uvicorn app:app --host 0.0.0.0 --port 8787
+```
+
+### 환경 변수
+
+| 이름 | 기본 | 하는 일 |
+| --- | --- | --- |
+| `TOOLKIT_TOKEN` | 비어 있음 | 값을 넣으면 페이지의 서버 연결 화면에 같은 토큰을 넣어야 써요 |
+| `ALLOWED_ORIGINS` | 비어 있음 | 다른 주소(예: GitHub Pages)에 둔 페이지에서 부를 때 그 주소 |
+| `MAX_DURATION_MIN` | 180 | 이보다 긴 영상은 거절 |
+| `MAX_JOBS` | 2 | 동시에 처리할 작업 수 |
+| `WEB_DIR` | Docker에서는 자동 | 툴킷 페이지 파일이 있는 폴더 |
+
+### 알아 둘 점
+
+- https인 GitHub Pages에서 http 서버를 부를 수는 없어요. 서버 주소(`http://서버주소:8787`)에서 페이지를 열거나, 서버에 https를 붙여 주세요.
+- 유튜브가 바뀌면 받기가 막혀요. `pip install -U "yt-dlp[default]"`나 `docker compose -f server/docker-compose.yml build --no-cache`로 yt-dlp를 자주 올려 주세요.
+- 받기가 안 되면 `/api/health`에서 `ffmpeg`와 `deno`가 `true`인지 먼저 봐 주세요.
 
 ## 서버 코드를 고쳤다면
 
