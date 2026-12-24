@@ -4,234 +4,242 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>팀 유틸 툴킷</title>
-<meta name="claude:search" content="광고 없이 쓰는 사내용 파일 작업대예요. PDF 합치기, 범위·쪽수로 나누기, 페이지 순서 바꾸기·회전·삭제, 여백 자르기를 브라우저 안에서 처리하고, 유튜브 영상(MP4)·오디오(MP3/M4A/WAV) 추출은 사내 yt-dlp 서버에 연결해 써요. 초록 재단 매트 위에 종이를 올려 둔 듯한 작업대 화면에 왼쪽 도구 레일이 있는, 아이러브PDF나 Smallpdf 같은 온라인 PDF 편집기와 유튜브 다운로더를 합친 도구예요.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap">
+<meta name="claude:search" content="광고 없이 쓰는 사내용 유틸리티 도구 모음이에요. 왼쪽에서 문서·미디어·이미지 같은 분류를 열어 도구를 고르고, PDF 편집기(합치기, 나누기, 페이지 편집, 자르기)는 브라우저 안에서 처리하며, 유튜브 영상·오디오 추출은 사내 yt-dlp 서버에 연결해 써요. 왼쪽 사이드바에 분류와 도구가 나무처럼 늘어서고 분류마다 옅은 색 표지가 있는 노션 같은 작업공간형 화면이에요. 아이러브PDF나 Smallpdf 같은 온라인 도구 모음과 비슷한 일을 해요.">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="stylesheet" href="styles.css">
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
 <body>
-<div class="app">
 
-<aside class="rail" aria-label="도구">
- <a class="brand" href="#home" aria-label="팀 유틸 툴킷 작업대">
-  <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#f7c62f"/><path d="M9 7h10l5 5v13H9z" fill="#fff" stroke="#1e4a3b" stroke-width="1.6" stroke-linejoin="round"/><path d="M5 18h22" stroke="#1e4a3b" stroke-width="1.6" stroke-dasharray="2.4 2"/></svg>
-  <span>팀 유틸 툴킷</span>
- </a>
- <nav id="nav">
-  <a href="#home" data-v="home"><span data-i="bench"></span>작업대</a>
-  <p class="grp">PDF</p>
-  <a href="#merge" data-v="merge"><span data-i="merge"></span>합치기</a>
-  <a href="#split" data-v="split"><span data-i="split"></span>나누기</a>
-  <a href="#pages" data-v="pages"><span data-i="pages"></span>페이지 편집</a>
-  <a href="#crop" data-v="crop"><span data-i="crop"></span>자르기</a>
-  <p class="grp">미디어</p>
-  <a href="#youtube" data-v="youtube"><span data-i="video"></span>유튜브 추출</a>
-  <p class="grp">설정</p>
-  <a href="#server" data-v="server"><span data-i="server"></span>서버 연결</a>
-  <a href="#ideas" data-v="ideas"><span data-i="spark"></span>다음 도구</a>
- </nav>
- <div class="railfoot">
-  <p><span data-i="lock"></span>PDF는 이 브라우저 밖으로 나가지 않아요</p>
-  <a href="https://toolkit.weissflow.dev">팀 AI 툴킷으로</a>
- </div>
+<div class="ntop">
+ <button class="ibtn" id="navOpen" aria-label="메뉴 열기" aria-controls="nav" aria-expanded="false"><span data-i="menu"></span></button>
+ <a class="ws" href="#home"><i>유</i><span>팀 유틸 툴킷</span></a>
+ <button class="ibtn" id="navFind" aria-label="도구 찾기"><span data-i="search"></span></button>
+</div>
+<div class="shell">
+<aside class="nav" id="nav" aria-label="도구 목록">
+ <a class="ws" href="#home"><i>유</i><span>팀 유틸 툴킷</span></a>
+ <label class="nsearch"><span class="sr">도구나 할 일 찾기</span><span data-i="search"></span><input id="q" type="search" placeholder="도구나 할 일 찾기" autocomplete="off"><kbd>/</kbd></label>
+ <a class="sl" href="#home" data-nav="home"><span data-i="home"></span>홈</a>
+ <a class="sl" href="#files" data-nav="files"><span data-i="clock"></span>만든 파일<span class="n" id="filesN"></span></a>
+ <div id="navFav"></div>
+ <p class="sh">분류</p>
+ <div id="navTree"></div>
+ <div class="nfoot"><a class="sl" href="#settings" data-nav="settings"><span data-i="server"></span>서버 연결</a></div>
 </aside>
-
-<main class="work" id="work">
+<div class="scrim" id="scrim"></div>
+<main id="main">
 
 <!-- HOME -->
 <section class="view" id="v-home">
- <header class="vh">
-  <div><h1>작업대</h1><p>파일을 올려놓고 필요한 만큼만 잘라 가세요. 광고도, 업로드도 없어요.</p></div>
- </header>
- <label class="drop big" id="homeDrop">
-  <input type="file" id="homeFile" multiple accept="application/pdf,.pdf,image/png,image/jpeg">
-  <span class="dico" data-i="upload"></span>
-  <b>PDF나 이미지를 여기 올려놓으세요</b>
-  <span class="dsub">PDF, JPG, PNG를 놓으면 무엇을 할지 고를 수 있어요</span>
- </label>
- <div class="choose" id="homeChoose" hidden>
-  <p id="homeChooseTxt"></p>
-  <div class="btnrow" id="homeChips"></div>
- </div>
-
- <div class="cols">
-  <section class="paper">
-   <h2>도구</h2>
-   <div class="tlist" id="tiles"></div>
-  </section>
-  <section class="paper">
-   <h2>이번에 만든 파일</h2>
-   <div id="recent"></div>
-   <p class="note">이 창을 닫으면 목록이 비워져요. 파일은 어디에도 저장되지 않아요.</p>
-  </section>
- </div>
-</section>
-
-<!-- MERGE -->
-<section class="view" id="v-merge" hidden>
- <header class="vh">
-  <div><h1>합치기</h1><p>여러 PDF와 이미지를 순서대로 한 파일로 묶어요. 파일마다 필요한 쪽만 고를 수 있어요.</p></div>
-  <span class="local"><span data-i="lock"></span>브라우저 안에서 처리</span>
- </header>
- <label class="drop" id="mergeDrop">
-  <input type="file" id="mergeFile" multiple accept="application/pdf,.pdf,image/png,image/jpeg">
-  <span class="dico" data-i="upload"></span>
-  <b>합칠 파일을 올려놓으세요</b>
-  <span class="dsub">여러 개를 한 번에 넣어도 되고, 이미지는 한 장이 한 쪽이 돼요</span>
- </label>
- <div class="paper flush" id="mergeWrap" hidden>
-  <div class="mhead"><span>순서</span><span>파일</span><span>넣을 쪽</span><span></span></div>
-  <div id="mergeList"></div>
- </div>
- <div class="paper">
-  <div class="grid2">
-   <label class="fld"><span>파일 이름</span><input class="in" id="mergeName" value="합친파일" autocomplete="off"></label>
-   <label class="fld"><span>이미지 쪽 크기</span><select class="in" id="mergeFit"><option value="a4">A4에 맞추기</option><option value="image">이미지 크기 그대로</option></select></label>
+ <div class="page">
+  <nav class="crumb" aria-label="위치"><b>홈</b></nav>
+  <div class="ph" style="margin-top:28px">
+   <h1>무엇을 할까요?</h1>
+   <p class="lead">할 일을 고르거나 분류에서 도구를 찾아보세요. 대부분 이 브라우저 안에서 처리해서 내부 자료도 밖으로 나가지 않아요.</p>
   </div>
-  <p class="note">넣을 쪽을 비워 두면 전체가 들어가요. 줄을 끌거나 화살표로 순서를 바꿔요.</p>
-  <div class="act"><p class="msg" id="mergeMsg" aria-live="polite"></p><button class="btn pri" id="mergeGo" disabled>합쳐서 받기</button></div>
- </div>
-</section>
-
-<!-- shared document (split / pages / crop) -->
-<div id="docArea" hidden>
- <label class="drop" id="docDrop">
-  <input type="file" id="docFile" accept="application/pdf,.pdf">
-  <span class="dico" data-i="upload"></span>
-  <b>PDF 한 개를 올려놓으세요</b>
-  <span class="dsub">나누기, 페이지 편집, 자르기가 같은 파일을 이어서 써요</span>
- </label>
- <div class="docbar" id="docBar" hidden>
-  <span class="fi pdf" data-i="doc"></span>
-  <div class="nm"><b id="docName"></b><span id="docMeta"></span></div>
-  <label class="btn">다른 파일<input type="file" id="docSwap" accept="application/pdf,.pdf"></label>
- </div>
-</div>
-
-<!-- SPLIT -->
-<section class="view" id="v-split" hidden>
- <header class="vh">
-  <div><h1>나누기</h1><p>쪽 범위나 쪽수로 여러 파일로 나눠요. 원하는 쪽만 뽑아 한 파일로 모을 수도 있어요.</p></div>
-  <span class="local"><span data-i="lock"></span>브라우저 안에서 처리</span>
- </header>
- <div class="slot" data-slot="doc"></div>
- <div class="paper">
-  <div class="seg" id="splitMode" role="group" aria-label="나누는 방식">
-   <button type="button" data-m="ranges" aria-pressed="true">범위로</button>
-   <button type="button" data-m="every">몇 쪽씩</button>
-   <button type="button" data-m="each">한 쪽씩 전부</button>
+  <label class="hdrop" id="homeDrop">
+   <input type="file" id="homeFile" multiple accept="application/pdf,.pdf,image/png,image/jpeg">
+   <span data-i="upload"></span><span><b>파일을 놓거나 골라 주세요.</b> 알맞은 도구로 바로 데려가요.</span><span>PDF, JPG, PNG</span>
+  </label>
+  <div class="choose" id="homeChoose" hidden>
+   <p id="homeChooseTxt"></p>
+   <div class="row" id="homeChips"></div>
   </div>
-  <div class="grid2" style="margin-top:16px">
-   <label class="fld" id="splitRangeF"><span>쪽 범위 (쉼표마다 파일 하나)</span><input class="in" id="splitRange" placeholder="예: 1-3, 4-10, 11-" autocomplete="off"></label>
-   <label class="fld" id="splitEveryF" hidden><span>몇 쪽씩 나눌까요</span><input class="in" id="splitEvery" type="number" min="1" value="2" inputmode="numeric"></label>
+  <section class="block"><div class="bh"><h2>바로 하기</h2></div><div class="qa" id="homeQa"></div></section>
+  <section class="block"><div class="bh"><h2>최근에 만든 파일</h2><a href="#files">모두 보기</a></div><div class="card list recent" data-recent="4"></div></section>
+  <section class="block"><div class="bh"><h2>분류</h2></div><div class="qa catgrid" id="homeCats"></div></section>
+ </div>
+</section>
+
+<!-- CATEGORY (분류마다 머리글과 내용이 바뀌어요) -->
+<section class="view" id="v-cat" hidden><div id="catPage"></div></section>
+
+<!-- SEARCH -->
+<section class="view" id="v-search" hidden>
+ <div class="page">
+  <nav class="crumb" aria-label="위치"><a href="#home">홈</a><span data-i="chev"></span><b>찾기</b></nav>
+  <div class="ph" style="margin-top:20px"><h1 id="searchTitle">찾기</h1><p class="lead" id="searchLead"></p></div>
+  <div class="block" id="searchOut"></div>
+ </div>
+</section>
+
+<!-- FILES -->
+<section class="view" id="v-files" hidden>
+ <div class="page">
+  <nav class="crumb" aria-label="위치"><a href="#home">홈</a><span data-i="chev"></span><b>만든 파일</b></nav>
+  <div class="ph" style="margin-top:20px"><h1>만든 파일</h1><p class="lead">이 창에서 도구로 만든 파일이에요. 다시 받을 수 있어요.</p></div>
+  <div class="block"><div class="card list recent" data-recent="99"></div><p class="fine">이 창을 닫으면 목록이 비워져요. 파일은 어디에도 저장되지 않아요.</p></div>
+ </div>
+</section>
+
+<!-- PDF EDITOR -->
+<section class="view" id="v-pdf" hidden>
+ <div class="page">
+ <nav class="crumb" aria-label="위치"><a href="#cat-doc">문서</a><span data-i="chev"></span><b>PDF 편집기</b></nav>
+ <div class="th cat-doc">
+  <div class="ph"><span class="pico" style="margin-top:20px"><span data-i="doc"></span></span><h1>PDF 편집기</h1><p class="lead">합치고, 나누고, 쪽을 정리하고, 여백을 잘라요. 파일은 이 브라우저 밖으로 나가지 않아요.</p></div>
+  <div class="acts"><span class="badge ok"><span data-i="lock"></span>브라우저에서 처리</span><button class="star" data-star="pdf" aria-pressed="false"><span data-i="star"></span>즐겨찾기</button></div>
+ </div>
+ <div class="utabs" id="pdfSubs" role="tablist" aria-label="PDF 기능">
+  <a href="#pdf-merge" data-s="merge" role="tab">합치기</a>
+  <a href="#pdf-split" data-s="split" role="tab">나누기</a>
+  <a href="#pdf-pages" data-s="pages" role="tab">페이지 편집</a>
+  <a href="#pdf-crop" data-s="crop" role="tab">자르기</a>
+ </div>
+
+ <!-- merge -->
+ <div class="sub" id="t-merge">
+  <label class="drop" id="mergeDrop">
+   <input type="file" id="mergeFile" multiple accept="application/pdf,.pdf,image/png,image/jpeg">
+   <span class="dico" data-i="upload"></span>
+   <b>합칠 파일을 놓거나 골라 주세요</b>
+   <span class="dsub">여러 개를 한 번에 넣어도 되고, 이미지는 한 장이 한 쪽이 돼요</span>
+  </label>
+  <div class="card list" id="mergeWrap" hidden>
+   <div class="lhead"><span>순서</span><span>파일</span><span>넣을 쪽</span><span></span></div>
+   <div id="mergeList"></div>
   </div>
-  <label class="chk" id="splitJoinF"><input type="checkbox" id="splitJoin">나누지 않고 고른 쪽만 한 파일로 모으기</label>
-  <div class="strip" id="splitStrip" aria-label="나눌 위치 미리보기"></div>
-  <div class="act"><p class="msg" id="splitMsg" aria-live="polite"></p><button class="btn pri" id="splitGo" disabled>나누기</button></div>
+  <div class="card pad">
+   <div class="grid2">
+    <label class="fld"><span>파일 이름</span><input class="in" id="mergeName" value="합친파일" autocomplete="off"></label>
+    <label class="fld"><span>이미지 쪽 크기</span><select class="in" id="mergeFit"><option value="a4">A4에 맞추기</option><option value="image">이미지 크기 그대로</option></select></label>
+   </div>
+   <p class="fine">넣을 쪽을 비워 두면 전체가 들어가요. 손잡이를 끌거나 화살표로 순서를 바꿔요.</p>
+   <div class="act"><p class="msg" id="mergeMsg" aria-live="polite"></p><button class="btn pri" id="mergeGo" disabled>합쳐서 받기</button></div>
+  </div>
  </div>
- <div id="splitOut"></div>
-</section>
 
-<!-- PAGES -->
-<section class="view" id="v-pages" hidden>
- <header class="vh">
-  <div><h1>페이지 편집</h1><p>미리보기를 보며 순서를 바꾸고, 돌리고, 빼요. 되돌리기도 돼요.</p></div>
-  <span class="local"><span data-i="lock"></span>브라우저 안에서 처리</span>
- </header>
- <div class="slot" data-slot="doc"></div>
- <div class="ptools" id="pTools">
-  <div class="tg"><button class="tb" data-a="all">모두 선택</button><button class="tb" data-a="none">선택 해제</button><button class="tb" data-a="odd">홀수 쪽</button><button class="tb" data-a="even">짝수 쪽</button></div>
-  <div class="tg"><button class="tb" data-a="rotl" data-need><span data-i="rotl"></span>왼쪽으로</button><button class="tb" data-a="rotr" data-need><span data-i="rotr"></span>오른쪽으로</button><button class="tb" data-a="del" data-need><span data-i="trash"></span>빼기</button><button class="tb" data-a="keep" data-need>선택만 남기기</button></div>
-  <div class="tg"><button class="tb" data-a="rev">역순</button><button class="tb" data-a="undo" id="pUndo"><span data-i="undo"></span>되돌리기</button><button class="tb" data-a="reset">처음 상태로</button></div>
-  <span class="cnt" id="pCount"></span>
+ <!-- shared document for split / pages / crop -->
+ <div id="docArea" hidden>
+  <label class="drop" id="docDrop">
+   <input type="file" id="docFile" accept="application/pdf,.pdf">
+   <span class="dico" data-i="upload"></span>
+   <b>PDF 한 개를 놓거나 골라 주세요</b>
+   <span class="dsub">나누기, 페이지 편집, 자르기가 같은 파일을 이어서 써요</span>
+  </label>
+  <div class="card docbar" id="docBar" hidden>
+   <span class="ficon" data-i="doc"></span>
+   <div class="nm"><b id="docName"></b><span id="docMeta"></span></div>
+   <label class="btn ghost sm">다른 파일<input type="file" id="docSwap" accept="application/pdf,.pdf"></label>
+  </div>
  </div>
- <div class="pgrid" id="pGrid"></div>
- <div class="pfoot">
-  <p class="msg" id="pMsg" aria-live="polite">쪽을 누르면 선택돼요. 끌어서 순서를 바꿔요. Shift를 누르고 고르면 범위로 선택돼요.</p>
-  <label class="fld"><span class="sr">파일 이름</span><input class="in" id="pName" placeholder="파일 이름" autocomplete="off"></label>
-  <button class="btn" id="pSelGo" disabled>선택한 쪽만 받기</button>
-  <button class="btn pri" id="pGo" disabled>편집한 PDF 받기</button>
- </div>
-</section>
 
-<!-- CROP -->
-<section class="view" id="v-crop" hidden>
- <header class="vh">
-  <div><h1>자르기</h1><p>여백이나 머리말을 잘라 내요. 미리보기의 모서리를 끌거나 숫자로 정해요.</p></div>
-  <span class="local"><span data-i="lock"></span>브라우저 안에서 처리</span>
- </header>
- <div class="slot" data-slot="doc"></div>
- <div class="cropwrap">
-  <div class="stage">
-   <div class="pvwrap">
-    <div class="ruler rx" aria-hidden="true"></div><div class="ruler ry" aria-hidden="true"></div>
-    <div class="pv" id="cropPv"><canvas id="cropCv"></canvas><div class="shade" id="sh1"></div><div class="shade" id="sh2"></div><div class="shade" id="sh3"></div><div class="shade" id="sh4"></div>
-     <div class="box" id="cropBox"><i data-e="top" aria-label="위 여백"></i><i data-e="bottom" aria-label="아래 여백"></i><i data-e="left" aria-label="왼쪽 여백"></i><i data-e="right" aria-label="오른쪽 여백"></i></div>
+ <!-- split -->
+ <div class="sub" id="t-split" hidden>
+  <div class="card pad">
+   <div class="pills" id="splitMode" role="group" aria-label="나누는 방식">
+    <button type="button" data-m="ranges" aria-pressed="true">범위로</button>
+    <button type="button" data-m="every">몇 쪽씩</button>
+    <button type="button" data-m="each">한 쪽씩 전부</button>
+   </div>
+   <div class="grid2" style="margin-top:20px">
+    <label class="fld" id="splitRangeF"><span>쪽 범위 (쉼표마다 파일 하나)</span><input class="in" id="splitRange" placeholder="예: 1-3, 4-10, 11-" autocomplete="off"></label>
+    <label class="fld" id="splitEveryF" hidden><span>몇 쪽씩 나눌까요</span><input class="in" id="splitEvery" type="number" min="1" value="2" inputmode="numeric"></label>
+   </div>
+   <label class="chk" id="splitJoinF"><input type="checkbox" id="splitJoin">나누지 않고 고른 쪽만 한 파일로 모으기</label>
+   <div class="strip" id="splitStrip" aria-label="나눌 위치 미리보기"></div>
+   <div class="act"><p class="msg" id="splitMsg" aria-live="polite"></p><button class="btn pri" id="splitGo" disabled>나누기</button></div>
+  </div>
+  <div id="splitOut"></div>
+ </div>
+
+ <!-- pages -->
+ <div class="sub" id="t-pages" hidden>
+  <div class="ptools" id="pTools">
+   <div class="tg"><button class="chip" data-a="all">모두 선택</button><button class="chip" data-a="none" data-need>선택 해제</button><button class="chip" data-a="odd">홀수 쪽</button><button class="chip" data-a="even">짝수 쪽</button></div>
+   <div class="tg"><button class="chip" data-a="rotl" data-need><span data-i="rotl"></span>왼쪽으로</button><button class="chip" data-a="rotr" data-need><span data-i="rotr"></span>오른쪽으로</button><button class="chip" data-a="del" data-need><span data-i="trash"></span>빼기</button><button class="chip" data-a="keep" data-need>선택만 남기기</button></div>
+   <div class="tg"><button class="chip" data-a="rev">역순</button><button class="chip" data-a="undo" id="pUndo"><span data-i="undo"></span>되돌리기</button><button class="chip" data-a="reset">처음 상태로</button></div>
+   <span class="cnt" id="pCount"></span>
+  </div>
+  <div class="pgrid" id="pGrid"></div>
+  <div class="pfoot">
+   <p class="msg" id="pMsg" aria-live="polite">쪽을 누르면 선택돼요. 끌어서 순서를 바꿔요. Shift를 누르고 고르면 범위로 선택돼요.</p>
+   <label class="fld"><span class="sr">파일 이름</span><input class="in" id="pName" placeholder="파일 이름" autocomplete="off"></label>
+   <button class="btn ghost" id="pSelGo" disabled>선택한 쪽만 받기</button>
+   <button class="btn pri" id="pGo" disabled>편집한 PDF 받기</button>
+  </div>
+ </div>
+
+ <!-- crop -->
+ <div class="sub" id="t-crop" hidden>
+  <div class="cropwrap">
+   <div class="stage">
+    <div class="pvwrap">
+     <div class="ruler rx" aria-hidden="true"></div><div class="ruler ry" aria-hidden="true"></div>
+     <div class="pv" id="cropPv"><canvas id="cropCv"></canvas><div class="shade" id="sh1"></div><div class="shade" id="sh2"></div><div class="shade" id="sh3"></div><div class="shade" id="sh4"></div>
+      <div class="box" id="cropBox"><i data-e="top" aria-label="위 여백"></i><i data-e="bottom" aria-label="아래 여백"></i><i data-e="left" aria-label="왼쪽 여백"></i><i data-e="right" aria-label="오른쪽 여백"></i></div>
+     </div>
     </div>
+    <div class="pnav"><button class="circle" id="cropPrev" aria-label="이전 쪽"><span data-i="left"></span></button><span id="cropPno">-</span><button class="circle" id="cropNext" aria-label="다음 쪽"><span data-i="right"></span></button></div>
    </div>
-   <div class="pnav"><button class="ib" id="cropPrev" aria-label="이전 쪽"><span data-i="left"></span></button><span id="cropPno">-</span><button class="ib" id="cropNext" aria-label="다음 쪽"><span data-i="right"></span></button></div>
+   <div class="card pad">
+    <h3>잘라 낼 여백</h3>
+    <div class="pills" id="cropUnit" role="group" aria-label="단위" style="margin-top:14px"><button type="button" data-u="mm" aria-pressed="true">mm</button><button type="button" data-u="pct">%</button></div>
+    <div class="grid2 m4">
+     <label class="fld"><span>위</span><input class="in num" id="cmT" type="number" min="0" step="0.5" value="0" inputmode="decimal"></label>
+     <label class="fld"><span>아래</span><input class="in num" id="cmB" type="number" min="0" step="0.5" value="0" inputmode="decimal"></label>
+     <label class="fld"><span>왼쪽</span><input class="in num" id="cmL" type="number" min="0" step="0.5" value="0" inputmode="decimal"></label>
+     <label class="fld"><span>오른쪽</span><input class="in num" id="cmR" type="number" min="0" step="0.5" value="0" inputmode="decimal"></label>
+    </div>
+    <div class="row presets" style="margin-top:14px"><button class="chip" data-p="5">사방 5mm</button><button class="chip" data-p="10">사방 10mm</button><button class="chip" data-p="hf">머리말·꼬리말 빼기</button><button class="chip" data-p="0">초기화</button></div>
+    <div class="grid2" style="margin-top:18px">
+     <label class="fld"><span>적용할 쪽</span><select class="in" id="cropScope"><option value="all">전체 쪽</option><option value="this">지금 보는 쪽만</option><option value="range">범위 지정</option></select></label>
+     <label class="fld" id="cropRangeF" hidden><span>범위</span><input class="in" id="cropRange" placeholder="예: 2-5, 8" autocomplete="off"></label>
+    </div>
+    <div class="act"><p class="msg" id="cropMsg" aria-live="polite"></p><button class="btn pri" id="cropGo" disabled>잘라서 받기</button></div>
+   </div>
   </div>
-  <div class="paper">
-   <h2>잘라 낼 여백</h2>
-   <div class="seg" id="cropUnit" role="group" aria-label="단위" style="margin-top:12px"><button type="button" data-u="mm" aria-pressed="true">mm</button><button type="button" data-u="pct">%</button></div>
-   <div class="grid2 m4">
-    <label class="fld"><span>위</span><input class="in num" id="cmT" type="number" min="0" step="0.5" value="0" inputmode="decimal"></label>
-    <label class="fld"><span>아래</span><input class="in num" id="cmB" type="number" min="0" step="0.5" value="0" inputmode="decimal"></label>
-    <label class="fld"><span>왼쪽</span><input class="in num" id="cmL" type="number" min="0" step="0.5" value="0" inputmode="decimal"></label>
-    <label class="fld"><span>오른쪽</span><input class="in num" id="cmR" type="number" min="0" step="0.5" value="0" inputmode="decimal"></label>
-   </div>
-   <div class="btnrow presets" style="margin-top:12px"><button class="tb" data-p="5">사방 5mm</button><button class="tb" data-p="10">사방 10mm</button><button class="tb" data-p="hf">머리말·꼬리말 빼기</button><button class="tb" data-p="0">초기화</button></div>
-   <div class="grid2" style="margin-top:16px">
-    <label class="fld"><span>적용할 쪽</span><select class="in" id="cropScope"><option value="all">전체 쪽</option><option value="this">지금 보는 쪽만</option><option value="range">범위 지정</option></select></label>
-    <label class="fld" id="cropRangeF" hidden><span>범위</span><input class="in" id="cropRange" placeholder="예: 2-5, 8" autocomplete="off"></label>
-   </div>
-   <div class="act"><p class="msg" id="cropMsg" aria-live="polite"></p><button class="btn pri" id="cropGo" disabled>잘라서 받기</button></div>
-  </div>
+ </div>
  </div>
 </section>
 
 <!-- YOUTUBE -->
 <section class="view" id="v-youtube" hidden>
- <header class="vh">
-  <div><h1>유튜브 추출</h1><p>주소를 넣고 형식을 고르면 사내 서버가 받아서 MP4나 MP3로 돌려줘요.</p></div>
-  <span class="local srv"><span data-i="server"></span>사내 서버에서 처리</span>
- </header>
+ <div class="page">
+ <nav class="crumb" aria-label="위치"><a href="#cat-media">미디어</a><span data-i="chev"></span><b>유튜브 추출</b></nav>
+ <div class="th cat-media">
+  <div class="ph"><span class="pico" style="margin-top:20px"><span data-i="video"></span></span><h1>유튜브 추출</h1><p class="lead">주소를 넣고 형식을 고르면 사내 서버가 받아서 MP4나 MP3로 돌려줘요.</p></div>
+  <div class="acts"><span class="badge srv"><span data-i="server"></span>사내 서버에서 처리</span><button class="star" data-star="youtube" aria-pressed="false"><span data-i="star"></span>즐겨찾기</button></div>
+ </div>
+ <div class="utabs" id="ytSubs" role="tablist" aria-label="유튜브 기능">
+  <a href="#youtube-video" data-s="video" role="tab">영상 받기</a>
+  <a href="#youtube-audio" data-s="audio" role="tab">오디오 받기</a>
+ </div>
  <div class="notice"><span data-i="warn"></span><p><b>연구·분석용 사내 전용이에요.</b> 유튜브 약관은 허가 없는 다운로드를 막고 있어요. 팀 연구 자료 분석에만 쓰고, 받은 파일을 다시 배포하거나 외부에 공개하지 말아 주세요. 권리자가 허락한 영상(내 채널, 크리에이티브 커먼즈 등)이면 가장 안전해요.</p></div>
  <div class="ytgrid">
-  <div class="paper">
+  <div class="card pad">
    <label class="fld"><span>유튜브 주소</span>
-    <span class="urlrow"><input class="in" id="ytUrl" type="url" placeholder="https://www.youtube.com/watch?v=..." autocomplete="off" inputmode="url"><button class="btn" id="ytInfoGo">정보 불러오기</button></span>
+    <span class="urlrow"><input class="in" id="ytUrl" type="url" placeholder="https://www.youtube.com/watch?v=..." autocomplete="off" inputmode="url"><button class="btn ghost" id="ytInfoGo">정보 불러오기</button></span>
    </label>
    <div id="ytInfo"></div>
-   <div class="fld" style="margin-top:18px"><span>받을 형식</span>
-    <div class="seg" id="ytKind" role="group" aria-label="형식">
-     <button type="button" data-k="video" aria-pressed="true"><span data-i="video"></span>영상 MP4</button>
-     <button type="button" data-k="mp3"><span data-i="audio"></span>오디오 MP3</button>
+   <div class="fld" id="ytKindF" style="margin-top:20px"><span>받을 형식</span>
+    <div class="pills" id="ytKind" role="group" aria-label="형식">
+     <button type="button" data-k="video" aria-pressed="true" hidden>영상 MP4</button>
+     <button type="button" data-k="mp3">MP3</button>
      <button type="button" data-k="m4a">M4A</button>
      <button type="button" data-k="wav">WAV</button>
     </div>
    </div>
-   <div class="grid2" style="margin-top:14px">
+   <div class="grid2" style="margin-top:16px">
     <label class="fld" id="ytHF"><span>화질 (이 값 이하에서 가장 높은 것)</span><select class="in" id="ytHeight"><option value="2160">2160p (4K)</option><option value="1440">1440p</option><option value="1080" selected>1080p</option><option value="720">720p</option><option value="480">480p</option><option value="360">360p</option></select></label>
     <label class="fld" id="ytBF" hidden><span>MP3 음질</span><select class="in" id="ytBitrate"><option value="320">320 kbps</option><option value="192" selected>192 kbps</option><option value="128">128 kbps</option><option value="96">96 kbps (음성용)</option></select></label>
    </div>
-   <div class="grid2" style="margin-top:14px">
+   <div class="grid2" style="margin-top:16px">
     <label class="fld"><span>시작 (선택)</span><input class="in" id="ytStart" placeholder="예: 1:30" autocomplete="off"></label>
     <label class="fld"><span>끝 (선택)</span><input class="in" id="ytEnd" placeholder="예: 12:05" autocomplete="off"></label>
    </div>
    <div class="act"><p class="msg" id="ytMsg" aria-live="polite"></p><button class="btn pri" id="ytGo">추출해서 받기</button></div>
    <div class="prog" id="ytBar" hidden><i></i></div>
   </div>
-  <div class="side">
-   <div class="paper srvcard">
+  <div class="yside">
+   <div class="card pad srvcard">
     <p class="st" id="ytSt"><i></i><span>서버 확인 중</span></p>
-    <p class="note" id="ytStTxt"></p>
-    <div class="btnrow" style="margin-top:12px"><a class="btn" href="#server">서버 설정</a><button class="btn" id="ytDemo">예시 화면 보기</button></div>
+    <p class="fine" id="ytStTxt"></p>
+    <div class="row" style="margin-top:14px"><a class="btn ghost sm" href="#settings">서버 설정</a><button class="btn ghost sm" id="ytDemo">예시 화면 보기</button></div>
    </div>
-   <div class="paper">
-    <h2>이렇게 쓰면 좋아요</h2>
+   <div class="card pad">
+    <h3>이렇게 쓰면 좋아요</h3>
     <ul class="tips">
      <li><b>강연·인터뷰 분석</b>은 MP3 96~128kbps면 충분하고 파일도 작아요.</li>
      <li><b>필요한 부분만</b> 시작과 끝을 적으면 그 구간만 받아요. 긴 세미나에서 질의응답만 뽑을 때 좋아요.</li>
@@ -240,31 +248,32 @@
    </div>
   </div>
  </div>
+ </div>
 </section>
 
-<!-- SERVER -->
-<section class="view" id="v-server" hidden>
- <header class="vh">
-  <div><h1>서버 연결</h1><p>유튜브 추출은 브라우저만으로는 안 돼서 작은 사내 서버가 필요해요. 서버 하나에 이 페이지와 추출 기능을 같이 올리는 방식을 권해요.</p></div>
- </header>
+<!-- SETTINGS -->
+<section class="view" id="v-settings" hidden>
+ <div class="page">
+ <nav class="crumb" aria-label="위치"><a href="#home">홈</a><span data-i="chev"></span><b>서버 연결</b></nav>
+ <div class="ph" style="margin:20px 0 24px"><span class="pico"><span data-i="server"></span></span><h1>서버 연결</h1><p class="lead">유튜브 추출처럼 브라우저만으로 안 되는 도구는 작은 사내 서버가 필요해요. 서버 하나에 이 페이지와 서버 기능을 같이 올리는 방식을 권해요.</p></div>
  <div class="pipe">
-  <div><span class="fi" data-i="doc"></span><b>툴킷 페이지</b><p>주소와 형식을 받아 서버에 요청해요. PDF 도구는 여기서 끝나요.</p></div>
-  <div><span class="fi srv" data-i="server"></span><b>사내 서버</b><p>FastAPI 한 파일. yt-dlp로 받고 ffmpeg로 MP4·MP3로 바꿔요. 보내고 나면 임시 파일을 지워요.</p></div>
-  <div><span class="fi yt" data-i="video"></span><b>유튜브</b><p>서버가 직접 받아요. 쓰는 사람 브라우저는 유튜브에 붙지 않아요.</p></div>
+  <div><span class="ficon" data-i="doc"></span><b>툴킷 페이지</b><p>도구 화면이에요. 브라우저 도구는 여기서 끝나요.</p></div>
+  <div><span class="ficon" data-i="server"></span><b>사내 서버</b><p>FastAPI 한 파일. 지금은 yt-dlp와 ffmpeg로 유튜브를 받아 MP4·MP3로 바꿔요. 보내고 나면 임시 파일을 지워요.</p></div>
+  <div><span class="ficon" data-i="video"></span><b>외부 서비스</b><p>서버가 직접 받아요. 쓰는 사람 브라우저는 유튜브에 붙지 않아요.</p></div>
  </div>
 
- <div class="paper">
-  <h2>이 브라우저의 연결 설정</h2>
-  <p class="note">서버 주소와 토큰은 이 브라우저에만 저장돼요. 페이지를 서버에서 같이 띄웠다면 주소는 비워 둬도 돼요.</p>
-  <div class="grid2" style="margin-top:14px">
+ <div class="card pad">
+  <h3>이 브라우저의 연결 설정</h3>
+  <p class="fine">서버 주소와 토큰은 이 브라우저에만 저장돼요. 페이지를 서버에서 같이 띄웠다면 주소는 비워 둬도 돼요.</p>
+  <div class="grid2" style="margin-top:16px">
    <label class="fld"><span>서버 주소</span><input class="in" id="srvUrl" placeholder="비우면 이 페이지와 같은 주소" autocomplete="off" inputmode="url"></label>
    <label class="fld"><span>토큰 (서버에 정했다면)</span><input class="in" id="srvToken" type="password" placeholder="X-Toolkit-Token" autocomplete="off"></label>
   </div>
-  <div class="act"><p class="msg" id="srvMsg" aria-live="polite"></p><button class="btn" id="srvSave">저장</button><button class="btn pri" id="srvTest">연결 확인</button></div>
+  <div class="act"><p class="msg" id="srvMsg" aria-live="polite"></p><button class="btn ghost" id="srvSave">저장</button><button class="btn pri" id="srvTest">연결 확인</button></div>
  </div>
 
- <div class="paper">
-  <h2>띄우는 방법</h2>
+ <div class="card pad">
+  <h3>띄우는 방법</h3>
   <ol class="steps">
    <li><b>Docker로 띄우기 (권장)</b><p>저장소를 받은 뒤 실행해요. 페이지와 API가 같은 주소(예: http://util.사내도메인:8787)로 열려요.</p>
     <div class="code"><button class="cpy" data-c="c1">복사</button><pre id="c1">git clone https://github.com/ghk0409/team-utils-toolkit.git
@@ -281,8 +290,8 @@ docker compose -f server/docker-compose.yml build --no-cache &amp;&amp; docker c
   </ol>
  </div>
 
- <div class="paper">
-  <h2>꼭 알아 둘 점</h2>
+ <div class="card pad">
+  <h3>꼭 알아 둘 점</h3>
   <ul class="tips">
    <li><b>사내망 안에서만.</b> 인터넷에 열어 두면 누구나 우리 서버로 영상을 받게 돼요. 방화벽이나 VPN 안에 두고, 토큰도 정해 주세요.</li>
    <li><b>GitHub Pages에서 부르려면 https가 필요해요.</b> https 페이지는 http 서버를 부를 수 없어서, 서버에 https를 붙이거나 페이지를 서버에서 같이 띄워야 해요. 같이 띄우는 쪽이 간단해요.</li>
@@ -292,10 +301,10 @@ docker compose -f server/docker-compose.yml build --no-cache &amp;&amp; docker c
   </ul>
  </div>
 
- <div class="paper">
-  <h2>API</h2>
-  <p class="note">토큰을 정했다면 모든 요청에 X-Toolkit-Token 헤더를 붙여요.</p>
-  <div class="scroll" style="margin-top:10px">
+ <div class="card pad">
+  <h3>API</h3>
+  <p class="fine">토큰을 정했다면 모든 요청에 X-Toolkit-Token 헤더를 붙여요.</p>
+  <div class="scroll" style="margin-top:12px">
    <table class="stack">
     <thead><tr><th>요청</th><th>하는 일</th><th>주요 값</th></tr></thead>
     <tbody>
@@ -480,7 +489,7 @@ async def extract(req: ExtractReq, bg: BackgroundTasks):
 
 
 # 툴킷 페이지 파일만 골라서 내려줘요. 폴더 전체를 열면 .git 같은 파일까지 보이게 돼요.
-WEB_FILES = {"index.html", "styles.css", "app.js", "pdfops.js"}
+WEB_FILES = {"index.html", "styles.css", "app.js", "pdfops.js", "tools.js"}
 if WEB_DIR and Path(WEB_DIR).is_dir():
     web = Path(WEB_DIR).resolve()
 
@@ -496,19 +505,13 @@ if WEB_DIR and Path(WEB_DIR).is_dir():
 </pre></div>
   </details>
  </div>
+</div>
 </section>
 
-<!-- IDEAS -->
-<section class="view" id="v-ideas" hidden>
- <header class="vh">
-  <div><h1>다음 도구</h1><p>아직 만들지 않은 후보예요. 브라우저만으로 되는 건 지금 구조에 바로 붙일 수 있고, 서버가 필요한 건 유튜브 서버에 기능을 더하면 돼요.</p></div>
- </header>
- <div class="paper flush"><div id="ideas"></div></div>
-</section>
-
-<footer class="foot">
- <p>오픈소스: pdf-lib (MIT), PDF.js (Apache-2.0), 서버 쪽 yt-dlp (Unlicense), FFmpeg (LGPL/GPL), FastAPI (MIT). 글꼴: IBM Plex (OFL).</p>
-</footer>
+<div class="page"><footer class="foot">
+  <p><b>팀 유틸 툴킷</b>은 <a href="https://toolkit.weissflow.dev">팀 AI 툴킷</a>의 형제 도구예요.</p>
+  <p>오픈소스: pdf-lib (MIT), PDF.js (Apache-2.0), 서버 쪽 yt-dlp (Unlicense), FFmpeg (LGPL/GPL), FastAPI (MIT), Pretendard (OFL).</p>
+</footer></div>
 </main>
 </div>
 
@@ -517,6 +520,7 @@ if WEB_DIR and Path(WEB_DIR).is_dir():
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
 <script>window.PDFLib||document.write('<script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"><\/script>')</script>
 <script src="pdfops.js"></script>
+<script src="tools.js"></script>
 <script src="app.js"></script>
 <script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
 </body>
