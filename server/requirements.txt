@@ -2,3 +2,5 @@ fastapi>=0.115
 uvicorn[standard]>=0.30
 # [default]에 유튜브용 자바스크립트(yt-dlp-ejs)가 들어 있어요. deno는 따로 설치해요.
 yt-dlp[default]>=2026.1.1
+# Cloudflare Access 토큰(JWT) 확인용
+PyJWT[crypto]>=2.8

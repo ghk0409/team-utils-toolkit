@@ -821,8 +821,60 @@ $('ytDemo').addEventListener('click', () => {
   showInfo({ title: 'UX 리서치 세미나: 인터뷰 결과를 정리하는 법 (예시)', channel: '예시 채널', duration: 3725, heights: [1080, 720, 480, 360] }, true);
   say('ytMsg', '예시 화면이에요. 사내 서버를 연결하면 실제 영상 정보가 이 자리에 나와요.');
 });
+/* 받기는 작업으로 나눠서 해요: 시작 → 진행 상황 묻기 → 다 되면 파일 받기.
+   Cloudflare를 거치면 응답 없이 125초가 지날 때 연결이 끊겨서, 긴 영상도 끊기지 않게 하려는 거예요.
+   작업 번호는 이 탭에만 기억해서, 새로 고쳐도 이어서 볼 수 있어요. */
+const YT_STAGE = { queued: '차례를 기다리고 있어요', probing: '영상 정보를 확인하고 있어요', downloading: '서버가 받는 중이에요', converting: '파일로 바꾸는 중이에요', done: '준비됐어요' };
+const ses = { get: () => { try { return sessionStorage.getItem('utk.job') || ''; } catch { return ''; } }, set: v => { try { v ? sessionStorage.setItem('utk.job', v) : sessionStorage.removeItem('utk.job'); } catch {} } };
+let ytJob = null;
+const apiErr = async r => { const j = await r.json().catch(() => ({})); return new Error(typeof j.detail === 'string' ? j.detail : `서버가 ${r.status} 오류를 돌려줬어요.`); };
+function ytBusy(on) { $('ytGo').disabled = on; $('ytCancel').hidden = !on; $('ytBar').hidden = !on; }
+function ytShow(j) {
+  const bar = $('ytBar'), p = j.progress;
+  bar.classList.toggle('ind', p == null);
+  bar.firstElementChild.style.width = p == null ? '' : (p * 100).toFixed(1) + '%';
+  let t = YT_STAGE[j.state] || '처리 중이에요';
+  if (j.state === 'queued' && j.ahead) t += ` (앞에 ${j.ahead}개)`;
+  if (j.state === 'downloading') {
+    if (ytKind === 'video') t = j.part > 1 ? '서버가 소리를 받는 중이에요' : '서버가 영상을 받는 중이에요';
+    if (p != null) t += ` (${Math.round(p * 100)}%)`;
+  }
+  say('ytMsg', (j.title ? `${j.title}: ` : '') + t + '. 이 화면을 떠나도 서버는 계속 받아요.');
+}
+async function ytFollow(id) {
+  ytJob = id; ses.set(id); ytBusy(true);
+  try {
+    for (;;) {
+      if (ytJob !== id) return;
+      const r = await fetchT(`${srvBase()}/api/jobs/${encodeURIComponent(id)}`, { headers: srvHeaders() }, 15000);
+      if (!r.ok) throw await apiErr(r);
+      const j = await r.json();
+      if (j.state === 'error') throw new Error(j.error || '받지 못했어요.');
+      if (j.state === 'cancelled') { say('ytMsg', '취소했어요.'); break; }
+      ytShow(j);
+      if (j.state === 'done') {
+        const f = await fetch(`${srvBase()}/api/jobs/${encodeURIComponent(id)}/file`, { headers: srvHeaders() });
+        if (!f.ok) throw await apiErr(f);
+        const total = +f.headers.get('Content-Length') || j.size || 0;
+        let name = f.headers.get('X-File-Name'); name = name ? decodeURIComponent(name) : (j.name || `youtube.${ytKind === 'video' ? 'mp4' : ytKind}`);
+        const reader = f.body.getReader(), chunks = []; let got = 0;
+        $('ytBar').classList.remove('ind');
+        for (;;) {
+          const { done, value } = await reader.read(); if (done) break;
+          chunks.push(value); got += value.length;
+          $('ytBar').firstElementChild.style.width = total ? (got / total * 100).toFixed(1) + '%' : '100%';
+          say('ytMsg', `내 컴퓨터로 받는 중 ${kb(got)}${total ? ` / ${kb(total)}` : ''}`);
+        }
+        say('ytMsg', `${name} 파일(${kb(got)})이 준비됐어요.`, 'ok');
+        await saveFile(name, new Blob(chunks));
+        break;
+      }
+      await sleep(1500);
+    }
+  } catch (e) { if (ytJob === id) say('ytMsg', e.name === 'AbortError' ? '서버 응답이 너무 늦어요. 잠시 뒤 다시 확인해 주세요.' : e.message, 'err'); }
+  if (ytJob === id) { ytJob = null; ses.set(''); ytBusy(false); }
+}
 $('ytGo').addEventListener('click', async () => {
-  const b = $('ytGo'), bar = $('ytBar');
   try {
     const url = checkUrl();
     const start = parseTime($('ytStart').value), end = parseTime($('ytEnd').value);
@@ -830,25 +882,21 @@ $('ytGo').addEventListener('click', async () => {
     const st = await checkServer(true);
     if (!st.ok) { say('ytMsg', st.why === 'artifact' ? '이 미리보기에서는 서버로 보낼 수 없어요. 사내 서버에 띄운 툴킷에서 받아 주세요.' : '서버에 연결되지 않았어요. 서버 연결 화면을 확인해 주세요.', 'err'); return; }
     const body = { url, kind: ytKind === 'video' ? 'video' : 'audio', height: +$('ytHeight').value, audio_format: ytKind === 'video' ? 'mp3' : ytKind, bitrate: +$('ytBitrate').value, start, end };
-    b.disabled = true; bar.hidden = false; bar.classList.add('ind'); bar.firstElementChild.style.width = '';
-    say('ytMsg', '서버가 받아서 변환하는 중이에요. 영상 길이에 따라 몇 분 걸릴 수 있어요.');
-    const r = await fetch(srvBase() + '/api/extract', { method: 'POST', headers: srvHeaders(true), body: JSON.stringify(body) });
-    if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(typeof j.detail === 'string' ? j.detail : '받지 못했어요.'); }
-    const total = +r.headers.get('Content-Length') || 0;
-    let name = r.headers.get('X-File-Name'); name = name ? decodeURIComponent(name) : `youtube.${ytKind === 'video' ? 'mp4' : ytKind}`;
-    const reader = r.body.getReader(), chunks = []; let got = 0;
-    bar.classList.remove('ind');
-    for (;;) {
-      const { done, value } = await reader.read(); if (done) break;
-      chunks.push(value); got += value.length;
-      bar.firstElementChild.style.width = total ? (got / total * 100).toFixed(1) + '%' : '100%';
-      say('ytMsg', `내려받는 중 ${kb(got)}${total ? ` / ${kb(total)}` : ''}`);
-    }
-    say('ytMsg', `${name} 파일(${kb(got)})이 준비됐어요.`, 'ok');
-    await saveFile(name, new Blob(chunks));
-  } catch (e) { say('ytMsg', e.message, 'err'); }
-  b.disabled = false; bar.hidden = true;
+    ytBusy(true); $('ytBar').classList.add('ind'); say('ytMsg', '서버에 작업을 맡기고 있어요…');
+    const r = await fetchT(srvBase() + '/api/jobs', { method: 'POST', headers: srvHeaders(true), body: JSON.stringify(body) }, 15000);
+    if (!r.ok) throw await apiErr(r);
+    const j = await r.json();
+    ytFollow(j.id);
+  } catch (e) { say('ytMsg', e.message, 'err'); ytBusy(false); }
 });
+$('ytCancel').addEventListener('click', async () => {
+  const id = ytJob; if (!id) return;
+  ytJob = null; ses.set(''); ytBusy(false);
+  try { await fetchT(`${srvBase()}/api/jobs/${encodeURIComponent(id)}`, { method: 'DELETE', headers: srvHeaders() }, 8000); } catch {}
+  say('ytMsg', '취소했어요. 서버에 남은 파일도 지웠어요.');
+});
+// 새로 고쳤을 때 하던 작업이 있으면 이어서 봐요.
+if (ses.get() && srvBase()) ytFollow(ses.get());
 
 /* ====================== SERVER ====================== */
 $('srvUrl').value = store.get('utk.srv'); $('srvToken').value = store.get('utk.tok');

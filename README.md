@@ -40,20 +40,67 @@ http://localhost:8000 을 열면 PDF 도구를 바로 쓸 수 있어요.
 
 ## 유튜브 추출 서버
 
-연구·분석용 사내 전용이에요. 유튜브 약관은 허가 없는 다운로드를 막고 있으니, 사내망이나 VPN 안에서만 띄우고 받은 파일을 다시 배포하지 말아 주세요.
+연구·분석용이에요. 유튜브 약관은 허가 없는 다운로드를 막고 있으니, 허용한 사람만 쓰게 하고 받은 파일을 다시 배포하지 말아 주세요.
 
-### Docker로 띄우기 (권장)
+### 내 컴퓨터에서 띄우기 (Docker)
 
 서버 컴퓨터에 Docker만 있으면 돼요. ffmpeg와 deno가 이미지 안에 들어 있어요.
 
 ```bash
 git clone https://github.com/ghk0409/team-utils-toolkit.git
 cd team-utils-toolkit
-TOOLKIT_TOKEN=팀에서-정한-값 docker compose -f server/docker-compose.yml up -d --build
+cp server/.env.example server/.env      # TOOLKIT_TOKEN 등을 채워요
+docker compose -f server/docker-compose.yml up -d --build
 curl http://localhost:8787/api/health   # "ok": true, "ffmpeg": true, "deno": true 이면 준비 끝
 ```
 
-다 뜨면 `http://서버주소:8787` 하나로 PDF 도구와 유튜브 추출을 모두 써요. 서버가 이 페이지도 같이 내려줘요.
+기본은 그 컴퓨터(`127.0.0.1`)에서만 열려요. 사내망(Tailscale 등)의 다른 컴퓨터에서도 `http://서버주소:8787`로 열려면 `server/.env`에 `BIND_ADDR=0.0.0.0`을 넣어요.
+
+### 도메인으로 배포하기 (Cloudflare Tunnel + Access)
+
+예시 주소는 `utils.weissflow.dev`예요. 다른 이름을 쓰려면 아래에서 그 이름만 바꾸면 돼요. 공유기나 방화벽에 포트를 열 필요가 없고, https도 Cloudflare가 붙여 줘요.
+
+순서가 중요해요. **Access(허용한 사람만 들어오게 하는 설정)를 먼저 만들고, 주소를 마지막에 연결해요.** 주소를 먼저 연결하면 그 사이에 누구나 들어올 수 있어요.
+
+1. **도메인 확인.** Cloudflare 대시보드의 도메인 목록에서 `weissflow.dev`가 '활성'인지 봐요.
+   - 이미 활성이면 그대로 다음 단계로 가요. `toolkit.weissflow.dev` 같은 기존 기록은 건드리지 않아요.
+   - 다른 곳에서 산 도메인을 처음 Cloudflare로 옮긴다면, 도메인을 추가할 때 Cloudflare가 기존 DNS 기록을 읽어 와요. 네임서버를 바꾸기 전에 기존 사이트(예: `toolkit.weissflow.dev`)와 메일(MX, TXT) 기록이 모두 옮겨졌는지 확인해 주세요. GitHub Pages로 가는 기록은 '프록시됨'이 아닌 'DNS 전용'으로 두는 게 안전해요.
+2. **Access 애플리케이션 만들기.** Zero Trust > Access controls > Applications > Create new application > Self-hosted and private.
+   - Add public hostname: 하위 도메인 `utils`, 도메인 `weissflow.dev`
+   - Access policies: 새 정책을 만들고 Action은 `Allow`, Include에 `Emails`를 골라 허용할 사람의 이메일을 하나씩 넣어요. 회사 사람 전체라면 `Emails ending in`에 `@회사도메인`을 넣어요.
+   - 로그인 방법: 따로 연결한 로그인이 없으면 이메일로 받는 일회용 코드(One-time PIN)로 들어와요.
+   - 만든 뒤 앱을 Edit > Additional settings에서 **Application Audience (AUD) Tag**를 복사해요.
+   - 팀 도메인(`https://팀이름.cloudflareaccess.com`)은 Zero Trust 설정(Settings)에서 볼 수 있어요.
+3. **터널 만들기.** Zero Trust > Networks > Tunnels > Create a tunnel > Cloudflared. 이름은 예를 들어 `utils-macmini`.
+   - 설치 화면에서 Docker를 고르면 나오는 명령 끝의 긴 값이 터널 토큰이에요. 그 명령은 실행하지 말고 토큰만 복사해요. 이 저장소의 compose가 대신 띄워요.
+4. **맥미니에 값 넣기.** `server/.env`에 아래를 채워요. 이 파일은 git에 올라가지 않아요. 토큰은 채팅이나 메일로 옮기지 말고 직접 붙여 넣어 주세요.
+   ```
+   TOOLKIT_TOKEN=팀에서-정한-긴-값
+   TUNNEL_TOKEN=3단계에서-복사한-값
+   CF_ACCESS_TEAM_DOMAIN=https://팀이름.cloudflareaccess.com
+   CF_ACCESS_AUD=2단계에서-복사한-AUD-태그
+   ```
+5. **터널과 함께 띄우기.**
+   ```bash
+   docker compose -f server/docker-compose.yml --profile tunnel up -d --build
+   docker compose -f server/docker-compose.yml --profile tunnel logs cloudflared | tail   # "Registered tunnel connection"이 보이면 연결됨
+   ```
+   Cloudflare의 Tunnels 화면에서 터널이 `Healthy`로 바뀌어요.
+6. **주소 연결하기.** 터널을 열고 Routes > Add route > Published application.
+   - Hostname: 하위 도메인 `utils`, 도메인 `weissflow.dev`
+   - Service URL: `http://util-toolkit:8787` (compose 안의 서버 이름이에요. `localhost`가 아니에요)
+   - 저장하면 `utils.weissflow.dev` DNS 기록이 자동으로 생겨요.
+7. **확인하기.** 시크릿 창에서 `https://utils.weissflow.dev`를 열면 Cloudflare 로그인 화면이 먼저 나와야 해요. 허용한 이메일로 들어온 뒤 툴킷이 열리고, 서버 연결 화면에 TOOLKIT_TOKEN을 넣으면 유튜브 추출을 쓸 수 있어요. `server/logs/access.log`에 방금 들어온 IP와 이메일이 남았는지도 봐요.
+
+맥미니가 잠들거나 꺼지면 접속도 끊겨요. 시스템 설정에서 잠자기를 꺼 두는 게 좋아요. 사내망에 있는 컴퓨터를 외부에 여는 일이라, 열기 전에 사내 보안 담당자에게 확인받는 걸 권해요.
+
+### 서버가 스스로 지키는 것
+
+- **허용한 사람만:** 터널로 들어온 요청은 Cloudflare Access 토큰(서명, 발급처, AUD, 만료)이 맞아야 통과해요. 서버에 Access 설정이 비어 있으면 터널로 온 요청을 모두 막아요.
+- **긴 영상:** 받기는 작업으로 나눠서 해요(시작 → 진행 확인 → 받기). Cloudflare는 응답 없이 125초가 지나면 연결을 끊는데, 이 방식에서는 요청 하나하나가 금방 끝나서 긴 영상도 끊기지 않아요.
+- **내 작업은 나만:** 작업 번호는 추측할 수 없는 값이고, 작업 목록을 보는 길은 없어요. Access로 로그인한 사람이 만든 작업은 그 사람만 진행 상황을 보고 파일을 받을 수 있어요.
+- **파일 정리:** 받은 파일은 5분 뒤, 아무도 받지 않은 파일은 30분(`JOB_TTL_MIN`) 뒤 서버에서 지워요. 서버를 다시 켤 때도 남은 파일을 지워요.
+- **접속 기록:** `server/logs/access.log`에 한 줄씩 남아요(10MB씩 10개까지). 예: `2026-12-24T13:05:00+09:00 | 203.0.113.7 | kim@example.com | tunnel | POST /api/jobs | 202 | 11ms`. 실제 접속한 사람의 IP(`CF-Connecting-IP`)는 cloudflared에서 온 요청일 때만 믿어요. 직접 들어온 요청은 그 연결의 IP를 남겨요.
 
 ### Docker 없이 파이썬으로
 
@@ -66,23 +113,26 @@ git clone https://github.com/ghk0409/team-utils-toolkit.git
 cd team-utils-toolkit/server
 python3 -m venv .venv && . .venv/bin/activate
 pip install -r requirements.txt
-TOOLKIT_TOKEN=팀에서-정한-값 WEB_DIR=.. uvicorn app:app --host 0.0.0.0 --port 8787
+TOOLKIT_TOKEN=팀에서-정한-값 WEB_DIR=.. LOG_DIR=logs uvicorn app:app --host 127.0.0.1 --port 8787 --no-access-log
 ```
 
 ### 환경 변수
 
 | 이름 | 기본 | 하는 일 |
 | --- | --- | --- |
-| `TOOLKIT_TOKEN` | 비어 있음 | 값을 넣으면 페이지의 서버 연결 화면에 같은 토큰을 넣어야 써요 |
-| `ALLOWED_ORIGINS` | 비어 있음 | 다른 주소(예: GitHub Pages)에 둔 페이지에서 부를 때 그 주소 |
+| `TOOLKIT_TOKEN` | 비어 있음 | 값을 넣으면 페이지의 서버 연결 화면에 같은 토큰을 넣어야 유튜브 추출을 써요 |
+| `TUNNEL_TOKEN` | 비어 있음 | Cloudflare Tunnel 토큰 (`--profile tunnel`일 때) |
+| `CF_ACCESS_TEAM_DOMAIN`, `CF_ACCESS_AUD` | 비어 있음 | Access 토큰 확인용. 터널로 열 때 꼭 필요해요 |
+| `BIND_ADDR` | `127.0.0.1` | 8787 포트를 열 주소. 사내망에서도 쓰려면 `0.0.0.0` |
 | `MAX_DURATION_MIN` | 180 | 이보다 긴 영상은 거절 |
 | `MAX_JOBS` | 2 | 동시에 처리할 작업 수 |
-| `WEB_DIR` | Docker에서는 자동 | 툴킷 페이지 파일이 있는 폴더 |
+| `JOB_TTL_MIN` | 30 | 아무도 받지 않은 파일을 지우기까지 |
+| `ALLOWED_ORIGINS` | 비어 있음 | 다른 주소(예: GitHub Pages)에 둔 페이지에서 부를 때 그 주소 |
 
 ### 알아 둘 점
 
-- https인 GitHub Pages에서 http 서버를 부를 수는 없어요. 서버 주소(`http://서버주소:8787`)에서 페이지를 열거나, 서버에 https를 붙여 주세요.
-- 유튜브가 바뀌면 받기가 막혀요. `pip install -U "yt-dlp[default]"`나 `docker compose -f server/docker-compose.yml build --no-cache`로 yt-dlp를 자주 올려 주세요.
+- https인 GitHub Pages에서 http 서버를 부를 수는 없어요. 서버 주소에서 페이지를 열어 주세요. 도메인으로 배포하면 `https://utils.weissflow.dev` 하나로 다 돼요.
+- 유튜브가 바뀌면 받기가 막혀요. `docker compose -f server/docker-compose.yml --profile tunnel build --no-cache`로 이미지를 다시 만들면 yt-dlp가 최신으로 올라가요.
 - 받기가 안 되면 `/api/health`에서 `ffmpeg`와 `deno`가 `true`인지 먼저 봐 주세요.
 
 ## 서버 코드를 고쳤다면
