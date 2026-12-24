@@ -6,6 +6,9 @@
 <title>팀 유틸 툴킷</title>
 <meta name="claude:search" content="광고 없이 쓰는 사내용 유틸리티 도구 모음이에요. 왼쪽에서 문서·미디어·이미지 같은 분류를 열어 도구를 고르고, PDF 편집기(합치기, 나누기, 페이지 편집, 자르기)는 브라우저 안에서 처리하며, 유튜브 영상·오디오 추출은 사내 yt-dlp 서버에 연결해 써요. 왼쪽 사이드바에 분류와 도구가 나무처럼 늘어서고 분류마다 옅은 색 표지가 있는 노션 같은 작업공간형 화면이에요. 아이러브PDF나 Smallpdf 같은 온라인 도구 모음과 비슷한 일을 해요.">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="stylesheet" href="styles.css">
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -13,12 +16,12 @@
 
 <div class="ntop">
  <button class="ibtn" id="navOpen" aria-label="메뉴 열기" aria-controls="nav" aria-expanded="false"><span data-i="menu"></span></button>
- <a class="ws" href="#home"><i>유</i><span>팀 유틸 툴킷</span></a>
+ <a class="ws" href="#home"><svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><rect class="lbg" width="32" height="32" rx="8"/><rect x="7" y="16.5" width="7.6" height="7.6" rx="2" fill="#f0a35e"/><rect x="17.4" y="16.5" width="7.6" height="7.6" rx="2" fill="#72cf8f"/><rect x="7" y="7" width="7.6" height="7.6" rx="2" fill="#f08bb0"/><rect class="lift" x="17.8" y="5.2" width="7.6" height="7.6" rx="2" fill="#a898f0"/></svg><span>팀 유틸 툴킷</span></a>
  <button class="ibtn" id="navFind" aria-label="도구 찾기"><span data-i="search"></span></button>
 </div>
 <div class="shell">
 <aside class="nav" id="nav" aria-label="도구 목록">
- <a class="ws" href="#home"><i>유</i><span>팀 유틸 툴킷</span></a>
+ <a class="ws" href="#home"><svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><rect class="lbg" width="32" height="32" rx="8"/><rect x="7" y="16.5" width="7.6" height="7.6" rx="2" fill="#f0a35e"/><rect x="17.4" y="16.5" width="7.6" height="7.6" rx="2" fill="#72cf8f"/><rect x="7" y="7" width="7.6" height="7.6" rx="2" fill="#f08bb0"/><rect class="lift" x="17.8" y="5.2" width="7.6" height="7.6" rx="2" fill="#a898f0"/></svg><span>팀 유틸 툴킷</span></a>
  <label class="nsearch"><span class="sr">도구나 할 일 찾기</span><span data-i="search"></span><input id="q" type="search" placeholder="도구나 할 일 찾기" autocomplete="off"><kbd>/</kbd></label>
  <a class="sl" href="#home" data-nav="home"><span data-i="home"></span>홈</a>
  <a class="sl" id="navFiles" href="#files" data-nav="files"><span data-i="clock"></span>만든 파일<span class="n" id="filesN"></span></a>
@@ -749,7 +752,7 @@ def job_cancel(job_id: str, request: Request):
 
 
 # 툴킷 페이지 파일만 골라서 내려줘요. 폴더 전체를 열면 .git 같은 파일까지 보이게 돼요.
-WEB_FILES = {"index.html", "styles.css", "app.js", "pdfops.js", "tools.js"}
+WEB_FILES = {"index.html", "styles.css", "app.js", "pdfops.js", "tools.js", "favicon.svg", "favicon-32.png", "apple-touch-icon.png"}
 if WEB_DIR and Path(WEB_DIR).is_dir():
     web = Path(WEB_DIR).resolve()
 

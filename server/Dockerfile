@@ -7,7 +7,7 @@ COPY server/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY server/app.py .
 # 툴킷 페이지도 같은 주소에서 내려줘요 (저장소 루트의 정적 파일)
-COPY index.html styles.css app.js pdfops.js tools.js ./web/
+COPY index.html styles.css app.js pdfops.js tools.js favicon.svg favicon-32.png apple-touch-icon.png ./web/
 ENV WEB_DIR=/app/web
 EXPOSE 8787
 # 접속 기록은 app.py가 실제 접속한 사람 기준으로 남겨서, uvicorn 기본 기록은 꺼요.
