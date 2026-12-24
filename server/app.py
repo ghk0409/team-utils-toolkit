@@ -1,63 +1,182 @@
 """팀 유틸 툴킷 - 유튜브 추출 서버.
 
-연구·분석용 사내 전용 서버예요. yt-dlp로 받고 ffmpeg로 변환해서 파일을 돌려줘요.
-외부에 공개하지 말고 사내망이나 VPN 안에서만 띄워 주세요.
+연구·분석용 서버예요. yt-dlp로 받고 ffmpeg로 변환해서 파일을 돌려줘요.
+외부에 열 때는 Cloudflare Tunnel과 Cloudflare Access로 허용한 사람만 들어오게 해 주세요 (README 참고).
 
 실행:
     pip install -r requirements.txt   # ffmpeg와 deno는 따로 설치
-    TOOLKIT_TOKEN=팀에서-정한-값 WEB_DIR=.. uvicorn app:app --host 0.0.0.0 --port 8787
+    TOOLKIT_TOKEN=팀에서-정한-값 WEB_DIR=.. uvicorn app:app --host 0.0.0.0 --port 8787 --no-access-log
 
 준비물:
     ffmpeg   MP3·M4A·WAV 변환과 영상·소리 합치기에 써요.
     deno     yt-dlp가 유튜브를 받을 때 쓰는 자바스크립트 실행기예요. 2025년 11월부터 없으면
              유튜브 받기가 일부 막혀요. Docker 이미지에는 들어 있어요.
 
+받기는 작업으로 나눠서 해요. Cloudflare는 응답 없이 125초가 지나면 연결을 끊어서,
+긴 영상을 한 번의 요청으로 받으면 실패하거든요.
+    POST   /api/jobs            작업 시작. 작업 번호(id)를 돌려줘요.
+    GET    /api/jobs/{id}       진행 상황
+    GET    /api/jobs/{id}/file  다 되면 파일 받기
+    DELETE /api/jobs/{id}       취소하고 지우기
+작업 번호는 추측할 수 없는 값이고, 작업 목록을 보는 길은 없어요. Access로 로그인한 사람이
+만든 작업은 그 사람만 볼 수 있어요. 받은 파일은 5분 뒤, 아무도 안 받은 파일은 JOB_TTL_MIN 뒤에 지워요.
+
 환경 변수:
-    TOOLKIT_TOKEN      비워 두면 토큰 없이 열려요. 값을 넣으면 X-Toolkit-Token 헤더가 같아야 해요.
-    ALLOWED_ORIGINS    다른 주소에 둔 툴킷 페이지에서 부를 때 허용할 주소, 쉼표로 구분.
-    MAX_DURATION_MIN   이보다 긴 영상은 거절해요. 기본 180분.
-    MAX_JOBS           동시에 처리할 작업 수. 기본 2.
-    WEB_DIR            툴킷 페이지 파일(index.html 등)이 있는 폴더. 있으면 같은 주소에서 페이지도 내려줘요.
+    TOOLKIT_TOKEN          비워 두면 토큰 없이 열려요. 값을 넣으면 X-Toolkit-Token 헤더가 같아야 해요.
+    ALLOWED_ORIGINS        다른 주소에 둔 툴킷 페이지에서 부를 때 허용할 주소, 쉼표로 구분.
+    MAX_DURATION_MIN       이보다 긴 영상은 거절해요. 기본 180분.
+    MAX_JOBS               동시에 처리할 작업 수. 기본 2.
+    MAX_QUEUE              기다리는 작업까지 합친 최대 수. 기본 20.
+    JOB_TTL_MIN            다 된 파일을 아무도 받지 않으면 지우기까지 걸리는 시간. 기본 30분.
+    WEB_DIR                툴킷 페이지 파일(index.html 등)이 있는 폴더. 있으면 같은 주소에서 페이지도 내려줘요.
+    LOG_DIR                접속 기록(access.log)을 남길 폴더. 비우면 화면(표준 출력)에만 남겨요.
+    CF_ACCESS_TEAM_DOMAIN  Cloudflare Access 팀 도메인. 예: https://우리팀.cloudflareaccess.com
+    CF_ACCESS_AUD          Access 애플리케이션의 AUD 태그
+    TRUSTED_PROXIES        cloudflared가 붙는 주소(쉼표로 구분, CIDR 가능). 이 주소에서 온 요청만
+                           터널을 거친 요청으로 보고 CF-Connecting-IP를 믿어요. 터널로 들어온 요청은
+                           Access 토큰이 맞아야 통과해요.
 """
 from __future__ import annotations
 
 import asyncio
+import ipaddress
+import logging
 import os
 import re
+import secrets
 import shutil
+import sys
 import tempfile
+import threading
+import time
 import unicodedata
+from contextlib import asynccontextmanager
+from dataclasses import dataclass, field
+from datetime import datetime
+from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from typing import Literal, Optional
 from urllib.parse import quote, urlparse
 
-from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, Query
+import jwt
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
 from yt_dlp import YoutubeDL
-from yt_dlp.utils import DownloadError, download_range_func
+from yt_dlp.utils import DownloadCancelled, DownloadError, download_range_func
 
 TOKEN = os.getenv("TOOLKIT_TOKEN", "")
 ORIGINS = [o.strip() for o in os.getenv("ALLOWED_ORIGINS", "").split(",") if o.strip()]
 MAX_DURATION = int(os.getenv("MAX_DURATION_MIN", "180")) * 60
-JOBS = asyncio.Semaphore(int(os.getenv("MAX_JOBS", "2")))
+MAX_JOBS = int(os.getenv("MAX_JOBS", "2"))
+MAX_QUEUE = int(os.getenv("MAX_QUEUE", "20"))
+JOB_TTL = int(os.getenv("JOB_TTL_MIN", "30")) * 60
+FETCHED_TTL = 5 * 60
 WEB_DIR = os.getenv("WEB_DIR", "")
+LOG_DIR = os.getenv("LOG_DIR", "")
+ACCESS_TEAM = os.getenv("CF_ACCESS_TEAM_DOMAIN", "").strip().rstrip("/")
+if ACCESS_TEAM and not ACCESS_TEAM.startswith("http"):
+    ACCESS_TEAM = f"https://{ACCESS_TEAM}" if "." in ACCESS_TEAM else f"https://{ACCESS_TEAM}.cloudflareaccess.com"
+ACCESS_AUD = os.getenv("CF_ACCESS_AUD", "").strip()
+ACCESS_ON = bool(ACCESS_TEAM and ACCESS_AUD)
+TRUSTED = [ipaddress.ip_network(x.strip(), strict=False) for x in os.getenv("TRUSTED_PROXIES", "").split(",") if x.strip()]
+WORK_ROOT = Path(tempfile.gettempdir()) / "ytk_jobs"
 YT_HOSTS = {"youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be", "www.youtu.be"}
 
-app = FastAPI(title="팀 유틸 툴킷 - 유튜브 추출", docs_url=None, redoc_url=None)
+
+# ---------- 접속 기록 ----------
+# 한 줄에 한 요청: 시각 | 접속한 곳 IP | Access 이메일 | 거쳐 온 길 | 요청 | 결과 | 걸린 시간
+log = logging.getLogger("toolkit.access")
+log.setLevel(logging.INFO)
+log.propagate = False
+_fmt = logging.Formatter("%(message)s")
+_h = logging.StreamHandler(sys.stdout)
+_h.setFormatter(_fmt)
+log.addHandler(_h)
+if LOG_DIR:
+    Path(LOG_DIR).mkdir(parents=True, exist_ok=True)
+    _fh = RotatingFileHandler(Path(LOG_DIR) / "access.log", maxBytes=10 * 1024 * 1024, backupCount=10, encoding="utf-8")
+    _fh.setFormatter(_fmt)
+    log.addHandler(_fh)
+
+
+# ---------- Cloudflare Access ----------
+_jwks = jwt.PyJWKClient(f"{ACCESS_TEAM}/cdn-cgi/access/certs", cache_keys=True, lifespan=3600) if ACCESS_ON else None
+
+
+def access_claims(request: Request) -> Optional[dict]:
+    """Cloudflare Access가 붙여 준 토큰을 검사해요. 서명, 발급처(iss), AUD, 만료를 모두 봐요."""
+    if not _jwks:
+        return None
+    token = request.headers.get("cf-access-jwt-assertion") or request.cookies.get("CF_Authorization")
+    if not token:
+        return None
+    try:
+        key = _jwks.get_signing_key_from_jwt(token).key
+        return jwt.decode(token, key, algorithms=["RS256"], audience=ACCESS_AUD, issuer=ACCESS_TEAM,
+                          leeway=30, options={"require": ["exp", "iat", "iss", "aud"]})
+    except Exception:
+        return None
+
+
+def via_tunnel(peer: str) -> bool:
+    try:
+        ip = ipaddress.ip_address(peer)
+    except ValueError:
+        return False
+    return any(ip in n for n in TRUSTED)
+
+
+@asynccontextmanager
+async def lifespan(_app):
+    shutil.rmtree(WORK_ROOT, ignore_errors=True)
+    WORK_ROOT.mkdir(parents=True, exist_ok=True)
+    task = asyncio.create_task(sweep_forever())
+    yield
+    task.cancel()
+    for j in list(JOBS_MAP.values()):
+        j.cancel = True
+    shutil.rmtree(WORK_ROOT, ignore_errors=True)
+
+
+app = FastAPI(title="팀 유틸 툴킷 - 유튜브 추출", docs_url=None, redoc_url=None, lifespan=lifespan)
 if ORIGINS:
     app.add_middleware(
         CORSMiddleware,
         allow_origins=ORIGINS,
-        allow_methods=["GET", "POST"],
+        allow_methods=["GET", "POST", "DELETE"],
         allow_headers=["Content-Type", "X-Toolkit-Token"],
         expose_headers=["Content-Disposition", "X-File-Name"],
     )
 
 
+@app.middleware("http")
+async def who_and_log(request: Request, call_next):
+    t0 = time.perf_counter()
+    peer = request.client.host if request.client else "-"
+    tunnel = via_tunnel(peer)
+    # CF-Connecting-IP는 누구나 꾸며 보낼 수 있어서, cloudflared에서 온 요청일 때만 믿어요.
+    ip = (request.headers.get("cf-connecting-ip") or peer) if tunnel else peer
+    claims = access_claims(request)
+    email = (claims or {}).get("email") or ""
+    request.state.user = email or None
+    if tunnel and not ACCESS_ON:
+        resp = JSONResponse({"detail": "터널로 들어온 요청인데 서버에 Cloudflare Access 설정이 없어요. README의 배포 안내를 확인해 주세요."}, 503)
+    elif tunnel and not claims:
+        resp = JSONResponse({"detail": "Cloudflare Access 로그인이 필요해요."}, 403)
+    else:
+        resp = await call_next(request)
+    ms = (time.perf_counter() - t0) * 1000
+    # 작업 번호는 파일을 받는 열쇠라서, 기록에는 앞 6자만 남겨요.
+    path = re.sub(r"(/api/jobs/)([^/]{6})[^/]*", r"\1\2…", request.url.path)
+    log.info(" | ".join([datetime.now().astimezone().isoformat(timespec="seconds"), ip, email or "-",
+                         "tunnel" if tunnel else "direct", f"{request.method} {path}", str(resp.status_code), f"{ms:.0f}ms"]))
+    return resp
+
+
 def check_token(x_toolkit_token: Optional[str] = Header(default=None)) -> None:
-    if TOKEN and x_toolkit_token != TOKEN:
+    if TOKEN and not secrets.compare_digest(x_toolkit_token or "", TOKEN):
         raise HTTPException(401, "토큰이 맞지 않아요.")
 
 
@@ -89,6 +208,7 @@ def health():
         "ffmpeg": bool(shutil.which("ffmpeg")),
         "deno": bool(shutil.which("deno")),
         "token": bool(TOKEN),
+        "access": ACCESS_ON,
     }
 
 
@@ -126,60 +246,174 @@ class ExtractReq(BaseModel):
     end: Optional[float] = Field(None, ge=0)
 
 
-@app.post("/api/extract", dependencies=[Depends(check_token)])
-async def extract(req: ExtractReq, bg: BackgroundTasks):
-    url = check_url(req.url)
+# ---------- 받기 작업 ----------
+@dataclass
+class Job:
+    id: str
+    owner: Optional[str]
+    req: ExtractReq
+    work: Path
+    state: str = "queued"  # queued → probing → downloading → converting → done | error | cancelled
+    progress: Optional[float] = None
+    part: int = 0
+    title: str = ""
+    error: str = ""
+    path: Optional[Path] = None
+    name: str = ""
+    created: float = field(default_factory=time.time)
+    expires: Optional[float] = None
+    cancel: bool = False
+
+
+JOBS_MAP: dict[str, Job] = {}
+_slots = threading.Semaphore(MAX_JOBS)
+MEDIA = {"mp4": "video/mp4", "mp3": "audio/mpeg", "m4a": "audio/mp4", "wav": "audio/wav", "webm": "video/webm"}
+
+
+def do_download(job: Job) -> None:
+    """yt-dlp로 받아요. 오래 걸려도 괜찮아요: 페이지는 작업 상태를 따로 물어봐요."""
+    req, url = job.req, job.req.url
+    seen: dict = {"file": None}
+
+    def on_progress(d):
+        if job.cancel:
+            raise DownloadCancelled("취소했어요.")
+        if d.get("status") == "downloading":
+            if d.get("filename") != seen["file"]:
+                seen["file"] = d.get("filename")
+                job.part += 1
+            total = d.get("total_bytes") or d.get("total_bytes_estimate")
+            job.state = "downloading"
+            job.progress = min(1.0, d.get("downloaded_bytes", 0) / total) if total else None
+
+    def on_post(d):
+        if job.cancel:
+            raise DownloadCancelled("취소했어요.")
+        if d.get("status") == "started":
+            job.state, job.progress = "converting", None
+
+    opts = {**base_opts(), "outtmpl": str(job.work / "%(id)s.%(ext)s"), "restrictfilenames": True,
+            "progress_hooks": [on_progress], "postprocessor_hooks": [on_post]}
+    if req.kind == "video":
+        h = req.height
+        opts["format"] = f"bv*[height<={h}][ext=mp4]+ba[ext=m4a]/bv*[height<={h}]+ba/b[height<={h}]/b"
+        opts["merge_output_format"] = "mp4"
+    else:
+        opts["format"] = "ba/b"
+        pp = {"key": "FFmpegExtractAudio", "preferredcodec": req.audio_format}
+        if req.audio_format == "mp3":
+            pp["preferredquality"] = str(req.bitrate)
+        opts["postprocessors"] = [pp]
+    if req.start is not None or req.end is not None:
+        opts["download_ranges"] = download_range_func(None, [(req.start or 0, req.end or float("inf"))])
+        opts["force_keyframes_at_cuts"] = True
+    job.state = "probing"
+    with YoutubeDL({**base_opts(), "skip_download": True}) as probe:
+        meta = probe.extract_info(url, download=False)
+    job.title = meta.get("title") or ""
+    if meta.get("is_live"):
+        raise ValueError("생방송은 받을 수 없어요.")
+    if (meta.get("duration") or 0) > MAX_DURATION:
+        raise ValueError(f"{MAX_DURATION // 60}분보다 긴 영상은 받지 않아요.")
+    with YoutubeDL(opts) as ydl:
+        ydl.extract_info(url, download=True)
+
+
+def run_job(job: Job) -> None:
+    with _slots:
+        if job.cancel:
+            return
+        try:
+            do_download(job)
+            files = [p for p in job.work.iterdir() if p.is_file() and not p.name.endswith((".part", ".ytdl"))]
+            if not files:
+                raise ValueError("파일을 만들지 못했어요.")
+            job.path = max(files, key=lambda p: p.stat().st_size)
+            job.name = f"{safe_name(job.title)}{job.path.suffix}"
+            job.state, job.progress = "done", 1.0
+        except DownloadCancelled:
+            job.state = "cancelled"
+        except DownloadError as e:
+            job.state, job.error = "error", f"받지 못했어요: {e.msg if hasattr(e, 'msg') else e}"
+        except Exception as e:  # noqa: BLE001 - 사용자에게 이유를 보여 줘요
+            job.state, job.error = "error", str(e) or "받지 못했어요."
+        finally:
+            job.expires = time.time() + JOB_TTL
+            if job.state != "done":
+                shutil.rmtree(job.work, ignore_errors=True)
+
+
+def remove_job(job: Job) -> None:
+    job.cancel = True
+    JOBS_MAP.pop(job.id, None)
+    shutil.rmtree(job.work, ignore_errors=True)
+
+
+async def sweep_forever() -> None:
+    """다 끝났는데 아무도 안 받은 작업, 받은 지 5분 지난 작업의 파일을 지워요."""
+    while True:
+        await asyncio.sleep(30)
+        now = time.time()
+        for j in list(JOBS_MAP.values()):
+            if j.expires and j.expires < now:
+                remove_job(j)
+
+
+def own_job(job_id: str, request: Request) -> Job:
+    job = JOBS_MAP.get(job_id)
+    # 없는 작업과 남의 작업은 똑같이 '없다'고 답해서, 다른 사람 작업이 있는지도 알 수 없게 해요.
+    if not job or (job.owner and job.owner != request.state.user):
+        raise HTTPException(404, "작업을 찾을 수 없어요. 시간이 지나 지워졌을 수 있어요.")
+    return job
+
+
+def job_view(job: Job) -> dict:
+    queued = [j for j in JOBS_MAP.values() if j.state == "queued" and j.created < job.created]
+    return {
+        "id": job.id, "state": job.state, "progress": job.progress, "part": job.part,
+        "title": job.title, "error": job.error, "name": job.name,
+        "size": job.path.stat().st_size if job.path and job.path.exists() else None,
+        "ahead": len(queued) if job.state == "queued" else 0,
+    }
+
+
+@app.post("/api/jobs", status_code=202, dependencies=[Depends(check_token)])
+async def start_job(req: ExtractReq, request: Request):
+    req.url = check_url(req.url)
     if req.start is not None and req.end is not None and req.end <= req.start:
         raise HTTPException(400, "끝 시간이 시작 시간보다 뒤여야 해요.")
+    if sum(1 for j in JOBS_MAP.values() if j.state not in ("done", "error", "cancelled")) >= MAX_QUEUE:
+        raise HTTPException(429, "기다리는 작업이 너무 많아요. 잠시 뒤 다시 해 주세요.")
+    jid = secrets.token_urlsafe(24)
+    job = Job(id=jid, owner=request.state.user, req=req, work=Path(tempfile.mkdtemp(prefix="job_", dir=WORK_ROOT)))
+    JOBS_MAP[jid] = job
+    asyncio.get_running_loop().run_in_executor(None, run_job, job)
+    return job_view(job)
 
-    work = Path(tempfile.mkdtemp(prefix="ytk_"))
-    bg.add_task(shutil.rmtree, work, ignore_errors=True)
 
-    def run():
-        opts = {**base_opts(), "outtmpl": str(work / "%(id)s.%(ext)s"), "restrictfilenames": True}
-        if req.kind == "video":
-            h = req.height
-            opts["format"] = f"bv*[height<={h}][ext=mp4]+ba[ext=m4a]/bv*[height<={h}]+ba/b[height<={h}]/b"
-            opts["merge_output_format"] = "mp4"
-        else:
-            opts["format"] = "ba/b"
-            pp = {"key": "FFmpegExtractAudio", "preferredcodec": req.audio_format}
-            if req.audio_format == "mp3":
-                pp["preferredquality"] = str(req.bitrate)
-            opts["postprocessors"] = [pp]
-        if req.start is not None or req.end is not None:
-            opts["download_ranges"] = download_range_func(None, [(req.start or 0, req.end or float("inf"))])
-            opts["force_keyframes_at_cuts"] = True
-        with YoutubeDL({**base_opts(), "skip_download": True}) as probe:
-            meta = probe.extract_info(url, download=False)
-        if meta.get("is_live"):
-            raise HTTPException(400, "생방송은 받을 수 없어요.")
-        if (meta.get("duration") or 0) > MAX_DURATION:
-            raise HTTPException(400, f"{MAX_DURATION // 60}분보다 긴 영상은 받지 않아요.")
-        with YoutubeDL(opts) as ydl:
-            ydl.extract_info(url, download=True)
-        files = [p for p in work.iterdir() if p.is_file() and not p.name.endswith((".part", ".ytdl"))]
-        if not files:
-            raise HTTPException(500, "파일을 만들지 못했어요.")
-        return meta, max(files, key=lambda p: p.stat().st_size)
+@app.get("/api/jobs/{job_id}", dependencies=[Depends(check_token)])
+def job_status(job_id: str, request: Request):
+    return job_view(own_job(job_id, request))
 
-    async with JOBS:
-        try:
-            meta, path = await asyncio.to_thread(run)
-        except DownloadError as e:
-            raise HTTPException(422, f"받지 못했어요: {e}")
 
-    ext = path.suffix.lstrip(".")
-    name = f"{safe_name(meta.get('title'))}.{ext}"
-    media = {"mp4": "video/mp4", "mp3": "audio/mpeg", "m4a": "audio/mp4", "wav": "audio/wav", "webm": "video/webm"}.get(ext, "application/octet-stream")
-    return FileResponse(
-        path,
-        media_type=media,
-        headers={
-            "Content-Disposition": f"attachment; filename*=UTF-8''{quote(name)}",
-            "X-File-Name": quote(name),
-        },
-    )
+@app.get("/api/jobs/{job_id}/file", dependencies=[Depends(check_token)])
+def job_file(job_id: str, request: Request):
+    job = own_job(job_id, request)
+    if job.state != "done" or not job.path or not job.path.exists():
+        raise HTTPException(409, "아직 파일이 준비되지 않았어요.")
+    job.expires = min(job.expires or 1e18, time.time() + FETCHED_TTL)
+    ext = job.path.suffix.lstrip(".")
+    return FileResponse(job.path, media_type=MEDIA.get(ext, "application/octet-stream"), headers={
+        "Content-Disposition": f"attachment; filename*=UTF-8''{quote(job.name)}",
+        "X-File-Name": quote(job.name),
+        "Cache-Control": "no-store",
+    })
+
+
+@app.delete("/api/jobs/{job_id}", dependencies=[Depends(check_token)])
+def job_cancel(job_id: str, request: Request):
+    remove_job(own_job(job_id, request))
+    return {"ok": True}
 
 
 # 툴킷 페이지 파일만 골라서 내려줘요. 폴더 전체를 열면 .git 같은 파일까지 보이게 돼요.

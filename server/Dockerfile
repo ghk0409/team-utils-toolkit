@@ -10,4 +10,5 @@ COPY server/app.py .
 COPY index.html styles.css app.js pdfops.js tools.js ./web/
 ENV WEB_DIR=/app/web
 EXPOSE 8787
-CMD ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8787"]
+# 접속 기록은 app.py가 실제 접속한 사람 기준으로 남겨서, uvicorn 기본 기록은 꺼요.
+CMD ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8787", "--no-access-log"]

@@ -1,9 +1,43 @@
+# 팀 유틸 툴킷 서버
+#   내 컴퓨터와 사내망에서만:    docker compose -f server/docker-compose.yml up -d --build
+#   Cloudflare Tunnel로 도메인에: docker compose -f server/docker-compose.yml --profile tunnel up -d --build
+# 설정 값은 server/.env에 적어요 (server/.env.example을 복사). .env는 git에 올라가지 않아요.
 services:
   util-toolkit:
     build: { context: .., dockerfile: server/Dockerfile }
-    ports: ["8787:8787"]
+    # 기본은 이 컴퓨터(127.0.0.1)에서만 열려요. 사내망(Tailscale 등)에서도 쓰려면 .env에 BIND_ADDR=0.0.0.0
+    # 터널은 이 포트를 쓰지 않고 아래 tunnel 네트워크로 바로 들어와요.
+    ports: ["${BIND_ADDR:-127.0.0.1}:${PORT:-8787}:8787"]
     environment:
       TOOLKIT_TOKEN: ${TOOLKIT_TOKEN:-}
-      MAX_DURATION_MIN: "180"
-      MAX_JOBS: "2"
+      MAX_DURATION_MIN: ${MAX_DURATION_MIN:-180}
+      MAX_JOBS: ${MAX_JOBS:-2}
+      JOB_TTL_MIN: ${JOB_TTL_MIN:-30}
+      CF_ACCESS_TEAM_DOMAIN: ${CF_ACCESS_TEAM_DOMAIN:-}
+      CF_ACCESS_AUD: ${CF_ACCESS_AUD:-}
+      # cloudflared 컨테이너 주소. 이 주소에서 온 요청만 터널을 거친 요청으로 봐요.
+      TRUSTED_PROXIES: 172.31.250.2
+      LOG_DIR: /app/logs
+      TZ: ${TZ:-Asia/Seoul}
+    volumes:
+      - ./logs:/app/logs   # 접속 기록: server/logs/access.log
+    networks:
+      default: {}
+      tunnel: { ipv4_address: 172.31.250.3 }
     restart: unless-stopped
+
+  cloudflared:
+    image: cloudflare/cloudflared:2026.12.0
+    profiles: ["tunnel"]
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
+    networks:
+      tunnel: { ipv4_address: 172.31.250.2 }
+    depends_on: [util-toolkit]
+    restart: unless-stopped
+
+networks:
+  tunnel:
+    ipam:
+      config: [{ subnet: 172.31.250.0/29 }]
