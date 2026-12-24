@@ -1,5 +1,7 @@
 FROM python:3.12-slim
 RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg && rm -rf /var/lib/apt/lists/*
+# yt-dlp가 유튜브를 받을 때 쓰는 자바스크립트 실행기 (2025년 11월부터 필요)
+COPY --from=denoland/deno:bin-2.9.8 /deno /usr/local/bin/deno
 WORKDIR /app
 COPY server/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt

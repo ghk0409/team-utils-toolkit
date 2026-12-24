@@ -61,12 +61,13 @@ let dlNs;
 const dlReady = isArtifact() ? window.claude.use('downloads').then(n => (dlNs = n)).catch(() => (dlNs = null)) : Promise.resolve((dlNs = null));
 const MIME = { pdf: 'application/pdf', zip: 'application/zip', mp4: 'video/mp4', mp3: 'audio/mpeg', m4a: 'audio/mp4', wav: 'audio/wav', webm: 'video/webm' };
 const R = [];
-function addRecent(name, blob) { R.unshift({ name, blob, size: blob.size, at: new Date() }); if (R.length > 12) R.pop(); renderRecent(); }
+function addRecent(name, blob) { R.unshift({ name, blob, size: blob.size, at: new Date() }); if (R.length > 12) R.pop(); renderRecent(); bump($('navFiles')); bump($('filesN')); const b = document.activeElement; if (b?.matches?.('.btn.pri')) bump(b, 'done'); }
+const bump = (el, cls = 'bump') => { if (!el) return; el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); setTimeout(() => el.classList.remove(cls), 1000); };
 function renderRecent() {
   const n = document.getElementById('filesN'); if (n) n.textContent = R.length || '';
   document.querySelectorAll('[data-recent]').forEach(el => {
     const lim = +el.dataset.recent || 99;
-    if (!R.length) { el.innerHTML = '<p class="empty">아직 없어요. 도구로 만든 파일이 여기 쌓여서 다시 받을 수 있어요.</p>'; return; }
+    if (!R.length) { el.innerHTML = '<p class="empty">아직 없어요. 이 창에서 도구로 만든 파일이 여기 쌓여서 다시 받을 수 있어요.</p>'; return; }
     el.innerHTML = R.slice(0, lim).map((r, i) => { const ext = r.name.split('.').pop().toLowerCase(); return `<div class="rec"><span class="ficon">${ext === 'pdf' || ext === 'zip' ? I.doc : I.video}</span><div><b>${esc(r.name)}</b><span>${kb(r.size)}, ${r.at.toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' })}</span></div><button class="btn ghost sm" data-rec="${i}">다시 받기</button></div>`; }).join('');
   });
 }
@@ -153,6 +154,7 @@ function route() {
   if (view === 'youtube') { ytTab(sub === 'audio' || sub === 'video' ? sub : curSub.youtube); checkServer(); }
   renderNav();
   closeNav();
+  enter($('v-' + view));
   const title = view === 'cat' ? catName(sub) : t ? t.name : { search: '찾기', files: '만든 파일', settings: '서버 연결' }[view];
   document.title = title ? `${title} · 팀 유틸 툴킷` : '팀 유틸 툴킷';
   if (view !== 'search') window.scrollTo({ top: 0 });
@@ -195,6 +197,7 @@ function renderMerge() {
   const L = $('mergeList');
   $('mergeWrap').hidden = !M.items.length;
   if (!M.items.length) { L.innerHTML = ''; $('mergeGo').disabled = true; say('mergeMsg', ''); return; }
+  const before = flipFirst(L, '.mrow', 'id');
   L.innerHTML = M.items.map((it, i) => `
     <div class="mrow" draggable="true" data-id="${it.id}">
       <span class="grip" title="끌어서 순서 바꾸기">${I.grip}${i + 1}</span>
@@ -206,6 +209,7 @@ function renderMerge() {
         <button class="circle del" data-rm="${it.id}" aria-label="빼기">${I.x}</button>
       </span>
     </div>`).join('');
+  flipPlay(L, '.mrow', 'id', before);
   const pages = M.items.filter(x => !x.bad).reduce((s, x) => s + (x.kind === 'pdf' ? x.pages : 1), 0);
   const bad = M.items.some(x => x.bad);
   say('mergeMsg', `파일 ${M.items.length}개, 최대 ${pages}쪽` + (bad ? '. 읽지 못한 파일은 빼고 합쳐요' : ''));
@@ -258,6 +262,7 @@ async function openDoc(f) {
   resetPages(); C.i = 0; $('splitOut').innerHTML = '';
   ['splitGo', 'cropGo'].forEach(id => $(id).disabled = false);
   route();
+requestAnimationFrame(placeAll);
 }
 async function docPdf() {
   if (!D.bytes) return null;
@@ -393,6 +398,7 @@ function renderPages() {
   if (P.v !== D.v) resetPages();
   if (!P.io) P.io = new IntersectionObserver(es => es.forEach(e => e.isIntersecting && queueThumb(e.target)), { rootMargin: '400px' });
   const G = $('pGrid'); G.querySelector('.empty')?.remove();
+  const before = flipFirst(G, '.pg', 'k');
   const keys = new Set(P.items.map(x => x.k));
   for (const [k, n] of P.nodes) if (!keys.has(k)) { n.remove(); P.nodes.delete(k); }
   let pos = 0;
@@ -406,6 +412,7 @@ function renderPages() {
     el.setAttribute('aria-label', `원래 ${it.i + 1}쪽${it.rot ? `, ${it.rot}도 회전` : ''}${it.del ? ', 삭제 예정' : ''}${P.sel.has(it.k) ? ', 선택됨' : ''}`);
     fitThumb(el, it);
   });
+  flipPlay(G, '.pg', 'k', before);
   updPCount();
 }
 function updPCount() {
@@ -619,7 +626,7 @@ function renderNav() {
   $('navFav').innerHTML = favs.length ? `<p class="sh">즐겨찾기</p>` + favs.map(id => { const t = TOOLS.find(x => x.id === id); return `<a class="sl" href="#${t.id}"${cur('#' + t.id)}>${cico(t.cat, t.icon)}${esc(t.name)}</a>`; }).join('') : '';
   $('navTree').innerHTML = CATS.map(c => {
     const r = readyOf(c.id), open = c.id === curCat || openCats.includes(c.id);
-    const tree = !open ? '' : `<div class="tree" id="tree-${c.id}">${r.length ? r.slice(0, NAV_MAX).map(t => `<a class="sl" href="#${t.id}"${cur('#' + t.id)}>${esc(t.name)}</a>`).join('') + (r.length > NAV_MAX ? `<a class="sl more" href="#cat-${c.id}">${r.length - NAV_MAX}개 더 보기</a>` : '') : `<a class="sl more" href="#cat-${c.id}">준비 중인 도구 ${soonOf(c.id).length}개</a>`}</div>`;
+    const tree = `<div class="treew" data-open="${open}"${open ? '' : ' inert'}><div><div class="tree" id="tree-${c.id}">${r.length ? r.slice(0, NAV_MAX).map(t => `<a class="sl" href="#${t.id}"${cur('#' + t.id)}>${esc(t.name)}</a>`).join('') + (r.length > NAV_MAX ? `<a class="sl more" href="#cat-${c.id}">${r.length - NAV_MAX}개 더 보기</a>` : '') : `<a class="sl more" href="#cat-${c.id}">준비 중인 도구 ${soonOf(c.id).length}개</a>`}</div></div></div>`;
     return `<div class="crow"><button class="tw" data-tw="${c.id}" aria-expanded="${open}" aria-controls="tree-${c.id}" aria-label="${esc(c.name)} ${open ? '접기' : '펼치기'}">${I.chev}</button><a class="sl" href="#cat-${c.id}"${cur('#cat-' + c.id)}>${cico(c.id)}${esc(c.name)}<span class="n">${r.length || ''}</span></a></div>${tree}`;
   }).join('');
   document.querySelectorAll('.nav [data-nav]').forEach(a => a.dataset.nav === here ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
@@ -630,8 +637,11 @@ $('navTree').addEventListener('click', e => {
   const id = b.dataset.tw, open = b.getAttribute('aria-expanded') === 'true';
   openCats = open ? openCats.filter(x => x !== id) : [...new Set([...openCats, id])];
   if (open && id === curCat) curCat = null; // 지금 분류도 접을 수 있게
-  jset('utk.open', openCats); renderNav();
-  document.querySelector(`[data-tw="${id}"]`)?.focus();
+  jset('utk.open', openCats);
+  // 다시 그리지 않고 그 자리에서 접고 펴서, 부드럽게 열리고 닫혀요.
+  const w = b.closest('.crow').nextElementSibling;
+  b.setAttribute('aria-expanded', !open); b.setAttribute('aria-label', `${catName(id)} ${open ? '펼치기' : '접기'}`);
+  w.dataset.open = !open; w.toggleAttribute('inert', open);
 });
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-star]'); if (!b) return;
@@ -652,8 +662,8 @@ function renderHome() {
   const acts = ACTIONS();
   const pinned = acts.filter(a => favs.includes(a.tool.id));
   const list = [...pinned, ...acts.filter(a => !pinned.includes(a))].slice(0, 6);
-  $('homeQa').innerHTML = list.map(a => `<a href="${a.href}">${cico(a.tool.cat, a.tool.icon)}<span><b>${esc(a.title)}</b><small>${esc(a.desc)}</small></span></a>`).join('');
-  $('homeCats').innerHTML = CATS.map(c => { const r = readyOf(c.id).length, n = soonOf(c.id).length; return `<a href="#cat-${c.id}">${cico(c.id)}<span><b>${esc(c.name)}</b><small>${r ? `쓸 수 있는 도구 ${r}개` : '곧 추가돼요'}${n ? `, 준비 중 ${n}개` : ''}</small></span></a>`; }).join('');
+  $('homeQa').innerHTML = list.map(a => `<a class="cat-${esc(a.tool.cat)}" href="${a.href}">${cico(a.tool.cat, a.tool.icon)}<span><b>${esc(a.title)}</b><small>${esc(a.desc)}</small></span></a>`).join('');
+  $('homeCats').innerHTML = CATS.map(c => { const r = readyOf(c.id).length, n = soonOf(c.id).length; return `<a class="cat-${c.id}" href="#cat-${c.id}">${cico(c.id)}<span><b>${esc(c.name)}</b><small>${r ? `쓸 수 있는 도구 ${r}개` : '곧 추가돼요'}${n ? `, 준비 중 ${n}개` : ''}</small></span></a>`; }).join('');
 }
 function renderCat(id) {
   const c = catOf(id), r = readyOf(c.id), n = soonOf(c.id);
@@ -664,7 +674,7 @@ function renderCat(id) {
     <div class="cover" aria-hidden="true"></div>
     <div class="page"><div class="ph"><span class="pico">${I[c.icon] || I.doc}</span><h1>${esc(c.name)}</h1><p class="lead">${esc(c.lead || '')}</p>
     ${c.note ? `<div class="callout">${c.id === 'media' ? I.server : I.lock}<span>${esc(c.note)}</span></div>` : ''}</div>
-    ${acts.length > 1 ? `<section class="block"><div class="bh"><h2>바로 하기</h2></div><div class="qa">${acts.map(a => `<a href="${a.href}">${cico(c.id, a.tool.icon)}<span><b>${esc(a.title)}</b><small>${esc(a.desc)}</small></span></a>`).join('')}</div></section>` : ''}
+    ${acts.length > 1 ? `<section class="block"><div class="bh"><h2>바로 하기</h2></div><div class="qa">${acts.map(a => `<a class="cat-${esc(c.id)}" href="${a.href}">${cico(c.id, a.tool.icon)}<span><b>${esc(a.title)}</b><small>${esc(a.desc)}</small></span></a>`).join('')}</div></section>` : ''}
     <section class="block"><div class="bh"><h2>쓸 수 있는 도구</h2><span class="count">${r.length}개</span></div>
     ${r.length ? `<div class="gal">${r.map(t => `<a class="gcard" href="#${t.id}"><div class="cv">${I[t.icon] || I.doc}</div><div class="cb"><b>${esc(t.name)}</b><p>${esc(t.desc)}</p><div class="props"><span class="pill ${t.where === 'browser' ? 'ok' : 'srv'}">${t.where === 'browser' ? '브라우저에서 처리' : '사내 서버에서 처리'}</span>${(t.subs || []).map(x => `<span class="pill">${esc(x[1])}</span>`).join('')}</div></div></a>`).join('')}</div>` : '<p class="empty">아직 쓸 수 있는 도구가 없어요. 아래 도구가 준비되고 있어요.</p>'}</section>
     ${n.length ? `<section class="block"><div class="bh"><h2>준비 중</h2><span class="count">${n.length}개</span></div><div class="soonl">${n.map(t => `<div><span>${esc(t.name)}<small>${esc(t.desc)}</small></span></div>`).join('')}</div></section>` : ''}
@@ -705,7 +715,8 @@ addEventListener('keydown', e => { if (e.key === '/' && !/input|select|textarea/
 document.addEventListener('click', e => { const b = e.target.closest('[data-rec]'); if (b) { const r = R[+b.dataset.rec]; r && saveFile(r.name, r.blob, true); } });
 
 let homeFile = null;
-dropZone($('homeDrop'), $('homeFile'), async files => {
+dropZone($('homeDrop'), $('homeFile'), files => homeFiles(files));
+async function homeFiles(files) {
   const ok = files.filter(f => isPdf(f) || isImg(f));
   if (!ok.length) { toast('PDF, JPG, PNG만 넣을 수 있어요'); return; }
   if (ok.length > 1 || isImg(ok[0])) { await addToMerge(ok); location.hash = 'pdf-merge'; toast(`${ok.length}개 파일을 합치기에 넣었어요`); return; }
@@ -713,7 +724,9 @@ dropZone($('homeDrop'), $('homeFile'), async files => {
   $('homeChoose').hidden = false;
   $('homeChooseTxt').textContent = `${homeFile.name}로 무엇을 할까요?`;
   $('homeChips').innerHTML = [['pages', '페이지 편집'], ['split', '나누기'], ['crop', '자르기'], ['merge', '합치기에 넣기']].map(([h, t]) => `<button class="btn ghost sm" data-go="${h}">${t}</button>`).join('');
-});
+
+  $('homeChoose').scrollIntoView({ block: 'nearest', behavior: reduce ? 'auto' : 'smooth' });
+}
 $('homeChips').addEventListener('click', async e => {
   const b = e.target.closest('[data-go]'); if (!b || !homeFile) return;
   if (b.dataset.go === 'merge') await addToMerge([homeFile]); else await openDoc(homeFile);
@@ -747,23 +760,26 @@ async function checkServer(quiet) {
   const base = srvBase();
   if (!base) {
     ytOk = false;
-    if (isArtifact()) setSt('na', '이 미리보기에서는 연결할 수 없어요', 'Claude 미리보기 창은 외부 서버와 통신을 막아요. 사내 서버에 툴킷을 같이 띄우면 그 주소에서 바로 동작해요. 지금은 예시 화면으로 흐름만 볼 수 있어요.');
-    else setSt('bad', '서버 주소가 없어요', '서버 연결 화면에서 사내 서버 주소를 넣어 주세요.');
+    if (isArtifact()) setSt('na', '이 미리보기에서는 서버에 연결할 수 없어요', 'Claude 미리보기 창은 외부 서버와 통신을 막아요. 사내 서버를 띄운 주소(예: http://서버주소:8787)에서 이 페이지를 열면 바로 돼요. 여기서는 예시 화면으로 흐름만 볼 수 있어요.');
+    else setSt('bad', '연결할 서버가 아직 없어요', '사내 서버를 띄운 주소에서 이 페이지를 열거나, 서버 연결 화면에 서버 주소를 넣어 주세요. 띄우는 방법도 서버 연결 화면에 있어요.');
     return { ok: false, why: isArtifact() ? 'artifact' : 'nourl' };
   }
-  setSt('', '서버 확인 중', base);
+  setSt('', '서버를 확인하고 있어요', base);
   try {
     const r = await fetchT(base + '/api/health', { headers: srvHeaders() }, 4000);
+    if (r.status === 401) { ytOk = false; setSt('bad', '토큰이 맞지 않아요', '서버 연결 화면에서 서버에 정한 토큰(TOOLKIT_TOKEN)을 넣어 주세요.'); return { ok: false, why: 'token' }; }
     if (!r.ok) throw new Error('HTTP ' + r.status);
     const j = await r.json();
     ytOk = true;
-    setSt('on', '사내 서버에 연결됐어요', `yt-dlp ${j.yt_dlp || '?'}, ffmpeg ${j.ffmpeg ? '있음' : '없음 (설치가 필요해요)'}${j.token ? ', 토큰 사용 중' : ''}`);
+    const miss = [!j.ffmpeg && 'ffmpeg', j.deno === false && 'deno'].filter(Boolean);
+    if (miss.length) setSt('na', `서버는 켜졌지만 ${miss.join('와 ')}가 없어요`, `${miss.includes('deno') ? 'deno가 없으면 유튜브 받기가 일부 막혀요. ' : ''}${miss.includes('ffmpeg') ? 'ffmpeg가 없으면 MP3 변환을 못 해요. ' : ''}Docker로 띄우면 둘 다 들어 있어요. yt-dlp ${j.yt_dlp || '?'}`);
+    else setSt('on', '사내 서버에 연결됐어요', `yt-dlp ${j.yt_dlp || '?'}, ffmpeg와 deno 준비됨${j.token ? ', 토큰 사용 중' : ''}. 받기가 자꾸 실패하면 yt-dlp를 올려 주세요.`);
     return { ok: true, j };
   } catch (e) {
     ytOk = false;
-    if (isArtifact()) setSt('na', '이 미리보기에서는 연결할 수 없어요', 'Claude 미리보기 창은 외부 서버와 통신을 막아요. 같은 설정으로 사내 서버에 띄운 페이지에서는 동작해요.');
-    else if (location.protocol === 'https:' && base.startsWith('http:')) setSt('bad', 'https 페이지에서 http 서버는 못 불러요', '서버에 https를 붙이거나, 페이지를 서버에서 같이 띄워 주세요.');
-    else setSt('bad', '서버에 연결하지 못했어요', `${base} 주소가 맞는지, 서버가 켜져 있는지, 사내망(VPN)에 붙어 있는지 확인해 주세요.`);
+    if (isArtifact()) setSt('na', '이 미리보기에서는 서버에 연결할 수 없어요', 'Claude 미리보기 창은 외부 서버와 통신을 막아요. 같은 설정으로 사내 서버에 띄운 페이지에서는 돼요.');
+    else if (location.protocol === 'https:' && base.startsWith('http:')) setSt('bad', 'https 페이지에서는 http 서버를 부를 수 없어요', '서버를 띄운 주소(http://서버주소:8787)에서 이 페이지를 열거나, 서버에 https를 붙여 주세요.');
+    else setSt('bad', '서버에 연결하지 못했어요', `${base}에서 응답이 없어요. 서버가 켜져 있는지(docker compose ps), 주소와 포트가 맞는지, 사내망(VPN)에 붙어 있는지 확인해 주세요.`);
     return { ok: false, why: 'net', e };
   }
 }
@@ -799,6 +815,7 @@ $('ytInfoGo').addEventListener('click', async () => {
     showInfo(j); say('ytMsg', j.live ? '생방송은 받을 수 없어요.' : '형식을 고르고 받아 주세요.', j.live ? 'err' : '');
   } catch (e) { say('ytMsg', e.name === 'AbortError' ? '서버 응답이 너무 늦어요.' : e.message, 'err'); }
 });
+$('ytRe').addEventListener('click', () => checkServer());
 $('ytDemo').addEventListener('click', () => {
   if (!$('ytUrl').value) $('ytUrl').value = 'https://www.youtube.com/watch?v=예시';
   showInfo({ title: 'UX 리서치 세미나: 인터뷰 결과를 정리하는 법 (예시)', channel: '예시 채널', duration: 3725, heights: [1080, 720, 480, 360] }, true);
@@ -856,6 +873,71 @@ document.addEventListener('click', async e => {
   setTimeout(() => { b.textContent = '복사'; b.classList.remove('done'); }, 1600);
 });
 
+/* ====================== 움직임과 반응 ======================
+   팀 AI 툴킷처럼 화면이 살아 있게, 하지만 일을 방해하지 않게.
+   움직임 줄이기 설정이면 모두 바로 바뀌어요. */
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+// 화면에 들어올 때 머리와 카드가 차례로 떠올라요.
+function enter(v) {
+  if (!v || reduce) return;
+  const els = v.querySelectorAll('.ph, .callout, .hdrop, .bh, .qa > a, .gal > a, .soonl > div, .utabs, .sub:not([hidden]) > .card, .sub:not([hidden]) > .drop, .ytgrid > *, .notice, .pipe > div, .res, .recent');
+  els.forEach((e, i) => { e.classList.add('rv'); e.style.setProperty('--i', i); });
+  v.classList.remove('enter'); void v.offsetWidth; v.classList.add('enter');
+  clearTimeout(v._t); v._t = setTimeout(() => v.classList.remove('enter'), 1200);
+}
+// 카드와 분류 표지 위에서 커서를 따라 빛이 번져요.
+document.addEventListener('pointermove', e => {
+  const c = e.target.closest?.('.qa a, .gcard, .cover'); if (!c) return;
+  const r = c.getBoundingClientRect();
+  c.style.setProperty('--mx', (e.clientX - r.left) + 'px'); c.style.setProperty('--my', (e.clientY - r.top) + 'px');
+}, { passive: true });
+// 밑줄 탭과 버튼 묶음: 고른 자리로 표시가 미끄러져 가요.
+function placeInk(tabs) {
+  const a = tabs.querySelector('[aria-selected="true"]'); let ink = tabs.querySelector('.ink');
+  if (!a || !a.offsetWidth) return;
+  if (!ink) { ink = document.createElement('i'); ink.className = 'ink'; ink.setAttribute('aria-hidden', 'true'); tabs.append(ink); tabs.classList.add('has-ink'); ink.style.transition = 'none'; requestAnimationFrame(() => ink.style.transition = ''); }
+  ink.style.width = a.offsetWidth + 'px'; ink.style.transform = `translateX(${a.offsetLeft}px)`;
+}
+function placeThumb(g) {
+  const b = g.querySelector('[aria-pressed="true"]'); let th = g.querySelector('.thumb');
+  if (!b || !b.offsetWidth) return;
+  if (!th) { th = document.createElement('i'); th.className = 'thumb'; th.setAttribute('aria-hidden', 'true'); g.prepend(th); g.classList.add('has-thumb'); th.style.transition = 'none'; requestAnimationFrame(() => th.style.transition = ''); }
+  th.style.width = b.offsetWidth + 'px'; th.style.height = b.offsetHeight + 'px'; th.style.top = b.offsetTop + 'px'; th.style.transform = `translateX(${b.offsetLeft}px)`;
+}
+const placeAll = () => { document.querySelectorAll('.utabs').forEach(placeInk); document.querySelectorAll('.pills').forEach(placeThumb); };
+new MutationObserver(ms => { const seen = new Set(); for (const m of ms) { const g = m.target.closest('.utabs, .pills'); if (g && !seen.has(g)) { seen.add(g); requestAnimationFrame(() => g.matches('.utabs') ? placeInk(g) : placeThumb(g)); } } })
+  .observe(document.body, { subtree: true, attributes: true, attributeFilter: ['aria-selected', 'aria-pressed', 'hidden'] });
+addEventListener('resize', () => requestAnimationFrame(placeAll));
+addEventListener('hashchange', () => requestAnimationFrame(placeAll));
+document.fonts?.ready.then(placeAll);
+// 순서를 바꾸면 줄과 쪽이 새 자리로 미끄러져 가요 (FLIP).
+function flipFirst(box, sel, key) { if (reduce) return null; const m = new Map(); box.querySelectorAll(sel).forEach(e => m.set(e.dataset[key], e.getBoundingClientRect())); return m; }
+function flipPlay(box, sel, key, before) {
+  if (!before || !before.size) return;
+  box.querySelectorAll(sel).forEach(e => {
+    const was = before.get(e.dataset[key]); if (!was) { e.animate?.([{ opacity: 0, transform: 'scale(.96)' }, { opacity: 1, transform: 'none' }], { duration: 220, easing: 'ease-out' }); return; }
+    const now = e.getBoundingClientRect(), dx = was.left - now.left, dy = was.top - now.top;
+    if (dx || dy) e.animate?.([{ transform: `translate(${dx}px,${dy}px)` }, { transform: 'none' }], { duration: 300, easing: 'cubic-bezier(.32,.72,0,1)' });
+  });
+}
+// 파일을 끌어오면 어느 화면에서든 놓을 곳이 크게 떠요. 도구 화면에서는 그 도구의 놓는 곳이 받아요.
+{
+  const ov = $('dropov'); let depth = 0;
+  const hasFiles = e => [...(e.dataTransfer?.types || [])].includes('Files');
+  const mine = () => !TOOL_VIEWS.includes(curTool);
+  addEventListener('dragenter', e => { if (!hasFiles(e) || !mine()) return; depth++; ov.classList.add('on'); });
+  addEventListener('dragleave', e => { if (!hasFiles(e) || !mine()) return; if (--depth <= 0) { depth = 0; ov.classList.remove('on'); } });
+  addEventListener('dragover', e => { if (hasFiles(e) && mine()) e.preventDefault(); });
+  addEventListener('drop', e => {
+    if (!hasFiles(e) || !mine()) return; e.preventDefault(); depth = 0; ov.classList.remove('on');
+    const files = [...e.dataTransfer.files]; if (!files.length) return;
+    if (curTool !== 'home') location.hash = 'home';
+    homeFiles(files);
+  });
+}
+// ⌘K / Ctrl+K로도 찾기 칸에 가요.
+addEventListener('keydown', e => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); if (matchMedia('(max-width:860px)').matches) openNav(true); else { $('q').focus(); $('q').select(); } } });
+
 /* ---------- start ---------- */
 fillIcons();
 renderHome();
@@ -863,4 +945,5 @@ renderRecent();
 setKind('video');
 renderMerge();
 route();
+requestAnimationFrame(placeAll);
 }

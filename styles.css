@@ -74,6 +74,9 @@ pre,.scroll{overflow-x:auto}
 .tw:hover{color:var(--ink)}
 .tw svg{width:14px;height:14px;transition:transform .15s var(--ease)}
 .tw[aria-expanded=true] svg{transform:rotate(90deg)}
+.treew{display:grid;grid-template-rows:1fr;transition:grid-template-rows var(--d) var(--spring),opacity var(--d)}
+.treew[data-open=false]{grid-template-rows:0fr;opacity:0}
+.treew>div{overflow:hidden;min-height:0}
 .tree{margin:0 0 4px 22px;padding-left:8px;border-left:1px solid var(--hair)}
 .tree .sl{min-height:30px;font-size:13.5px;padding:3px 8px}
 .tree .more{color:var(--steel);font-size:13px}
@@ -120,8 +123,7 @@ main{padding:0 0 80px}
 .qa{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 @media(max-width:1100px){.qa{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:620px){.qa{grid-template-columns:minmax(0,1fr)}}
-.qa a{display:flex;gap:12px;align-items:flex-start;padding:14px;border-radius:var(--r-xl);border:1px solid var(--hair);color:var(--ink);text-decoration:none!important;transition:background .15s,border-color .15s}
-.qa a:hover{background:var(--soft);border-color:var(--hair)}
+.qa a{position:relative;isolation:isolate;overflow:hidden;display:flex;gap:12px;align-items:flex-start;padding:14px;border-radius:var(--r-xl);border:1px solid var(--hair);color:var(--ink);text-decoration:none!important;transition:border-color .2s,transform .2s var(--ease),box-shadow .2s}
 .qa .cico{width:34px;height:34px;border-radius:8px}
 .qa .cico svg{width:18px;height:18px}
 .qa b{display:block;font-weight:650;color:var(--ink-deep)}
@@ -138,10 +140,11 @@ main{padding:0 0 80px}
 /* gallery of tools in a category */
 .gal{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 @media(max-width:700px){.gal{grid-template-columns:minmax(0,1fr)}}
-.gcard{display:flex;flex-direction:column;border:1px solid var(--hair);border-radius:var(--r-xl);overflow:hidden;color:var(--ink);text-decoration:none!important;transition:border-color .15s,box-shadow .15s}
-.gcard:hover{border-color:var(--stone);box-shadow:0 1px 3px rgba(15,15,15,.06)}
-.gcard .cv{height:76px;display:grid;place-items:center;background:var(--c);color:var(--ci)}
-.gcard .cv svg{width:28px;height:28px}
+.gcard{position:relative;isolation:isolate;display:flex;flex-direction:column;border:1px solid var(--hair);border-radius:var(--r-xl);overflow:hidden;color:var(--ink);text-decoration:none!important;transition:border-color .2s,transform .2s var(--ease),box-shadow .2s}
+.gcard .cv{position:relative;height:76px;display:grid;place-items:center;background:var(--c);color:var(--ci);overflow:hidden}
+.gcard .cv::before{content:"";position:absolute;inset:0;background:radial-gradient(color-mix(in srgb,var(--ci) 22%,transparent) 1.2px,transparent 1.6px) 0 0/14px 14px;opacity:.7}
+.gcard .cv svg{position:relative;width:28px;height:28px;transition:transform .35s var(--spring)}
+.gcard:hover .cv svg{transform:translateY(-2px) scale(1.08)}
 .gcard .cb{padding:12px 14px 14px;display:grid;gap:4px}
 .gcard b{font-weight:650;font-size:16px;color:var(--ink-deep)}
 .gcard p{font-size:14px;color:var(--charcoal)}
@@ -191,10 +194,13 @@ a.pill:hover{background:var(--hair)}
 .chip:active{transform:scale(.97)}
 .chip:disabled{opacity:.4;cursor:default;transform:none}
 .chip svg{width:16px;height:16px}
-.pills{display:flex;flex-wrap:wrap;gap:8px}
-.pills button{display:inline-flex;align-items:center;gap:7px;min-height:36px;padding:0 14px;border-radius:var(--r-md);border:1px solid var(--hair);background:var(--canvas);font-size:14px;font-weight:500;cursor:pointer;transition:background .15s,color .15s}
+.pills{position:relative;display:inline-flex;flex-wrap:wrap;gap:2px;padding:3px;border-radius:9px;background:var(--soft2);isolation:isolate}
+.pills button{position:relative;display:inline-flex;align-items:center;gap:7px;min-height:36px;padding:0 16px;border-radius:7px;border:0;background:none;font-size:14px;font-weight:500;color:var(--charcoal);cursor:pointer;transition:color .15s}
+.pills button:hover{color:var(--ink-deep)}
 .pills button svg{width:16px;height:16px}
-.pills button[aria-pressed=true]{background:var(--ink-deep);color:var(--on-dark);border-color:var(--ink-deep)}
+.pills button[aria-pressed=true]{color:var(--ink-deep);font-weight:600;background:var(--canvas);box-shadow:0 1px 3px rgba(15,15,15,.12)}
+.pills.has-thumb button[aria-pressed=true]{background:none;box-shadow:none}
+.pills .thumb{position:absolute;z-index:-1;top:3px;left:0;height:36px;width:0;border-radius:7px;background:var(--canvas);box-shadow:0 1px 3px rgba(15,15,15,.12),0 0 0 .5px rgba(15,15,15,.04);transition:transform var(--d) var(--spring),width var(--d) var(--spring)}
 
 /* ---------- fields ---------- */
 .fld{display:grid;gap:8px;align-content:start}
@@ -245,11 +251,13 @@ a.pill:hover{background:var(--hair)}
 .ficon svg{width:20px;height:20px}
 
 /* ---------- tool page ---------- */
-.utabs{display:flex;gap:2px;margin:26px 0 22px;border-bottom:1px solid var(--hair);overflow-x:auto;scrollbar-width:none}
+.utabs{position:relative;display:flex;gap:2px;margin:26px 0 22px;border-bottom:1px solid var(--hair);overflow-x:auto;scrollbar-width:none}
 .utabs::-webkit-scrollbar{display:none}
 .utabs a{flex:none;display:inline-flex;align-items:center;min-height:40px;padding:0 12px;font-size:14.5px;color:var(--steel);border-bottom:2px solid transparent;margin-bottom:-1px;text-decoration:none!important}
 .utabs a:hover{color:var(--ink)}
 .utabs a[aria-selected=true]{color:var(--ink-deep);font-weight:650;border-color:var(--ink-deep)}
+.utabs.has-ink a[aria-selected=true]{border-color:transparent}
+.utabs .ink{position:absolute;left:0;bottom:0;height:2px;width:0;border-radius:2px;background:var(--ink-deep);transition:transform var(--d) var(--spring),width var(--d) var(--spring)}
 .sub>.card:first-child,.sub>.drop:first-child{margin-top:0}
 #docArea{margin-bottom:16px}
 
@@ -395,7 +403,6 @@ details.more summary{cursor:pointer;font-weight:700;color:var(--primary);min-hei
 .footin b{color:var(--ink)}
 .toast{position:fixed;left:50%;bottom:24px;z-index:60;transform:translate(-50%,16px);opacity:0;pointer-events:none;max-width:min(520px,calc(100% - 32px));padding:10px 18px;border-radius:var(--r-lg);background:var(--ink-deep);color:var(--on-dark);font-size:14px;font-weight:600;box-shadow:0 1px 4px rgba(20,22,26,.3);transition:opacity .2s,transform .25s var(--ease)}
 .toast.on{opacity:1;transform:translate(-50%,0)}
-@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 
 /* ---------- phone and narrow windows: sidebar becomes a drawer ---------- */
 @media(max-width:860px){
@@ -414,3 +421,56 @@ details.more summary{cursor:pointer;font-weight:700;color:var(--primary);min-hei
  .cover{height:96px}
  .ptools{position:static}
 }
+
+/* ---------- 움직임과 반응 (팀 AI 툴킷의 결을 따라요) ----------
+   - 화면이 바뀌면 머리와 카드가 살짝 떠오르며 차례로 나타나요.
+   - 카드 위에서 커서를 따라 분류 색 빛이 번져요.
+   - 밑줄 탭과 버튼 묶음은 고른 자리로 미끄러져 가요.
+   - 파일을 끌어오면 어느 화면에서든 놓을 곳이 크게 떠요.
+   - 순서를 바꾸면 줄과 쪽이 새 자리로 미끄러져 가요.
+   - 움직임 줄이기 설정이면 모두 꺼요. */
+:root{--d:.28s;--spring:cubic-bezier(.32,.72,0,1)}
+@keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+.view.enter .rv{animation:rise .5s var(--ease) both;animation-delay:calc(min(var(--i,0),12)*40ms)}
+.qa a::after,.gcard::after{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(260px circle at var(--mx,50%) var(--my,50%),color-mix(in srgb,var(--ci,var(--primary)) 13%,transparent),transparent 70%);opacity:0;transition:opacity .3s}
+.qa a:hover,.gcard:hover{border-color:color-mix(in srgb,var(--ci,var(--stone)) 35%,var(--hair));box-shadow:0 6px 20px -10px color-mix(in srgb,var(--ci,#000) 40%,transparent);transform:translateY(-1px)}
+.qa a:hover::after,.gcard:hover::after,.qa a:focus-visible::after,.gcard:focus-visible::after{opacity:1}
+.qa a:active,.gcard:active{transform:scale(.985)}
+.qa a .cico{transition:transform .35s var(--spring)}
+.qa a:hover .cico{transform:rotate(-6deg) scale(1.06)}
+/* 분류 표지: 점 무늬가 천천히 흐르고, 커서 쪽이 밝아져요 */
+.cover{position:relative;overflow:hidden}
+.cover::before{content:"";position:absolute;inset:-40px;background:radial-gradient(color-mix(in srgb,var(--ci) 26%,transparent) 1.4px,transparent 1.9px) 0 0/22px 22px;animation:drift 40s linear infinite}
+.cover::after{content:"";position:absolute;inset:0;background:radial-gradient(420px circle at var(--mx,70%) var(--my,30%),color-mix(in srgb,var(--canvas) 45%,transparent),transparent 70%);opacity:.55;transition:opacity .3s}
+@keyframes drift{to{transform:translate(22px,22px)}}
+.pico{transition:transform .4s var(--spring)}
+.ph:hover .pico{transform:rotate(-4deg)}
+/* 사이드바 */
+.sl{transition:background .15s,color .15s}
+.sl:active{transform:scale(.985)}
+#navFiles.bump{animation:bump .9s var(--ease)}
+@keyframes bump{0%{background:var(--primary-tint)}60%{background:var(--primary-tint)}100%{background:transparent}}
+#filesN.bump{animation:pop .5s var(--spring)}
+@keyframes pop{0%{transform:scale(1)}40%{transform:scale(1.5);color:var(--primary)}100%{transform:scale(1)}}
+/* 파일을 끌어오면 뜨는 놓을 곳 */
+.dropov{position:fixed;inset:0;z-index:70;display:grid;place-items:center;padding:24px;background:color-mix(in srgb,var(--canvas) 70%,transparent);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);opacity:0;pointer-events:none;transition:opacity .2s}
+.dropov.on{opacity:1;pointer-events:auto}
+.dropov>div{display:grid;justify-items:center;gap:8px;width:min(560px,100%);padding:48px 24px;border-radius:16px;border:2px dashed var(--primary);background:var(--canvas);text-align:center;transform:scale(.96);transition:transform .35s var(--spring);box-shadow:0 20px 60px -20px rgba(15,15,15,.25)}
+.dropov.on>div{transform:none}
+.dropov .dico{width:56px;height:56px;border-radius:14px;background:var(--primary-tint);color:var(--primary);animation:bob 1.4s var(--ease) infinite alternate}
+.dropov .dico svg{width:26px;height:26px}
+.dropov b{font-size:18px;color:var(--ink-deep)}
+.dropov small{color:var(--steel);font-size:14px}
+@keyframes bob{to{transform:translateY(-6px)}}
+.drop,.hdrop{transition:border-color .2s,background .2s,transform .25s var(--spring)}
+.drop.over,.hdrop.over{transform:scale(1.01)}
+/* 받기 버튼: 누르면 살짝 눌리고, 끝나면 한 번 빛나요 */
+.btn.pri.done{animation:glow .9s var(--ease)}
+@keyframes glow{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--primary) 55%,transparent)}100%{box-shadow:0 0 0 12px transparent}}
+.toast{transition:opacity .2s,transform .35s var(--spring)}
+/* 찾기 결과 선택 줄 */
+.res{transition:background .15s,transform .2s var(--ease)}
+.res.on{box-shadow:inset 2px 0 0 var(--primary)}
+.pg{transition:border-color .15s,opacity .15s,background .15s}
+.pg:active{transform:scale(.98)}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}.qa a:hover,.gcard:hover{transform:none}}

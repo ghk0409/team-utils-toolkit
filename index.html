@@ -21,7 +21,7 @@
  <a class="ws" href="#home"><i>유</i><span>팀 유틸 툴킷</span></a>
  <label class="nsearch"><span class="sr">도구나 할 일 찾기</span><span data-i="search"></span><input id="q" type="search" placeholder="도구나 할 일 찾기" autocomplete="off"><kbd>/</kbd></label>
  <a class="sl" href="#home" data-nav="home"><span data-i="home"></span>홈</a>
- <a class="sl" href="#files" data-nav="files"><span data-i="clock"></span>만든 파일<span class="n" id="filesN"></span></a>
+ <a class="sl" id="navFiles" href="#files" data-nav="files"><span data-i="clock"></span>만든 파일<span class="n" id="filesN"></span></a>
  <div id="navFav"></div>
  <p class="sh">분류</p>
  <div id="navTree"></div>
@@ -47,7 +47,7 @@
    <div class="row" id="homeChips"></div>
   </div>
   <section class="block"><div class="bh"><h2>바로 하기</h2></div><div class="qa" id="homeQa"></div></section>
-  <section class="block"><div class="bh"><h2>최근에 만든 파일</h2><a href="#files">모두 보기</a></div><div class="card list recent" data-recent="4"></div></section>
+  <section class="block"><div class="bh"><h2>최근에 만든 파일</h2><a href="#files">모두 보기</a></div><div class="card list recent" data-recent="4"></div><p class="fine">나에게만 보여요. 이 창을 닫으면 비워져요.</p></section>
   <section class="block"><div class="bh"><h2>분류</h2></div><div class="qa catgrid" id="homeCats"></div></section>
  </div>
 </section>
@@ -68,8 +68,8 @@
 <section class="view" id="v-files" hidden>
  <div class="page">
   <nav class="crumb" aria-label="위치"><a href="#home">홈</a><span data-i="chev"></span><b>만든 파일</b></nav>
-  <div class="ph" style="margin-top:20px"><h1>만든 파일</h1><p class="lead">이 창에서 도구로 만든 파일이에요. 다시 받을 수 있어요.</p></div>
-  <div class="block"><div class="card list recent" data-recent="99"></div><p class="fine">이 창을 닫으면 목록이 비워져요. 파일은 어디에도 저장되지 않아요.</p></div>
+  <div class="ph" style="margin-top:20px"><h1>만든 파일</h1><p class="lead">지금 이 창에서 내가 도구로 만든 파일이에요. 나에게만 보이고, 다른 사람의 파일은 여기 나오지 않아요.</p></div>
+  <div class="block"><div class="card list recent" data-recent="99"></div><p class="fine">목록은 이 브라우저 창 안에만 있어요. 서버나 다른 사람에게 보내지 않고, 창을 닫거나 새로 고치면 비워져요.</p></div>
  </div>
 </section>
 
@@ -236,7 +236,7 @@
    <div class="card pad srvcard">
     <p class="st" id="ytSt"><i></i><span>서버 확인 중</span></p>
     <p class="fine" id="ytStTxt"></p>
-    <div class="row" style="margin-top:14px"><a class="btn ghost sm" href="#settings">서버 설정</a><button class="btn ghost sm" id="ytDemo">예시 화면 보기</button></div>
+    <div class="row" style="margin-top:14px"><button class="btn ghost sm" id="ytRe">다시 확인</button><a class="btn ghost sm" href="#settings">서버 연결</a><button class="btn ghost sm" id="ytDemo">예시 화면 보기</button></div>
    </div>
    <div class="card pad">
     <h3>이렇게 쓰면 좋아요</h3>
@@ -275,17 +275,23 @@
  <div class="card pad">
   <h3>띄우는 방법</h3>
   <ol class="steps">
-   <li><b>Docker로 띄우기 (권장)</b><p>저장소를 받은 뒤 실행해요. 페이지와 API가 같은 주소(예: http://util.사내도메인:8787)로 열려요.</p>
+   <li><b>Docker로 띄우기 (권장)</b><p>서버 컴퓨터에 Docker만 있으면 돼요. ffmpeg와 deno가 이미지 안에 들어 있어요. 다 뜨면 http://서버주소:8787 하나로 이 페이지와 유튜브 추출을 같이 써요.</p>
     <div class="code"><button class="cpy" data-c="c1">복사</button><pre id="c1">git clone https://github.com/ghk0409/team-utils-toolkit.git
 cd team-utils-toolkit
-TOOLKIT_TOKEN=팀에서-정한-값 docker compose -f server/docker-compose.yml up -d --build</pre></div></li>
-   <li><b>Docker 없이 파이썬으로</b><p>ffmpeg가 설치돼 있어야 해요 (맥: brew install ffmpeg, 우분투: apt install ffmpeg).</p>
-    <div class="code"><button class="cpy" data-c="c2">복사</button><pre id="c2">cd team-utils-toolkit/server
+TOOLKIT_TOKEN=팀에서-정한-값 docker compose -f server/docker-compose.yml up -d --build
+curl http://localhost:8787/api/health      # "ok": true, "ffmpeg": true, "deno": true 이면 준비 끝</pre></div></li>
+   <li><b>Docker 없이 파이썬으로</b><p>파이썬 3.10 이상, ffmpeg, deno가 있어야 해요. deno는 yt-dlp가 유튜브를 받을 때 쓰는 자바스크립트 실행기라, 없으면 받기가 일부 막혀요.</p>
+    <div class="code"><button class="cpy" data-c="c0">복사</button><pre id="c0"># 맥
+brew install ffmpeg deno
+# 우분투
+sudo apt install ffmpeg unzip &amp;&amp; curl -fsSL https://deno.land/install.sh | sh</pre></div>
+    <div class="code"><button class="cpy" data-c="c2">복사</button><pre id="c2">git clone https://github.com/ghk0409/team-utils-toolkit.git
+cd team-utils-toolkit/server
 python3 -m venv .venv &amp;&amp; . .venv/bin/activate
 pip install -r requirements.txt
 TOOLKIT_TOKEN=팀에서-정한-값 WEB_DIR=.. uvicorn app:app --host 0.0.0.0 --port 8787</pre></div></li>
    <li><b>yt-dlp는 자주 올려 주세요</b><p>유튜브가 바뀌면 받기가 막혀요. 한 달에 한 번쯤, 또는 실패가 잦을 때 올리면 돼요.</p>
-    <div class="code"><button class="cpy" data-c="c3">복사</button><pre id="c3">pip install -U yt-dlp      # 파이썬으로 띄운 경우
+    <div class="code"><button class="cpy" data-c="c3">복사</button><pre id="c3">pip install -U "yt-dlp[default]"      # 파이썬으로 띄운 경우
 docker compose -f server/docker-compose.yml build --no-cache &amp;&amp; docker compose -f server/docker-compose.yml up -d</pre></div></li>
   </ol>
  </div>
@@ -297,6 +303,7 @@ docker compose -f server/docker-compose.yml build --no-cache &amp;&amp; docker c
    <li><b>GitHub Pages에서 부르려면 https가 필요해요.</b> https 페이지는 http 서버를 부를 수 없어서, 서버에 https를 붙이거나 페이지를 서버에서 같이 띄워야 해요. 같이 띄우는 쪽이 간단해요.</li>
    <li><b>다른 주소에서 부르면</b> 서버의 ALLOWED_ORIGINS에 그 페이지 주소를 넣어 주세요.</li>
    <li><b>길이 제한</b>은 기본 180분, 동시 작업은 2개예요. MAX_DURATION_MIN, MAX_JOBS로 바꿔요.</li>
+   <li><b>받기가 안 되면</b> 먼저 /api/health에서 ffmpeg와 deno가 true인지 보고, yt-dlp를 올려 주세요. 대부분 이 둘로 풀려요.</li>
    <li><b>유튜브 주소만</b> 받아요. 다른 사이트 주소는 서버에서 거절해요.</li>
   </ul>
  </div>
@@ -321,8 +328,13 @@ docker compose -f server/docker-compose.yml build --no-cache &amp;&amp; docker c
 외부에 공개하지 말고 사내망이나 VPN 안에서만 띄워 주세요.
 
 실행:
-    pip install -r requirements.txt   # ffmpeg는 따로 설치
-    TOOLKIT_TOKEN=팀에서-정한-값 uvicorn app:app --host 0.0.0.0 --port 8787
+    pip install -r requirements.txt   # ffmpeg와 deno는 따로 설치
+    TOOLKIT_TOKEN=팀에서-정한-값 WEB_DIR=.. uvicorn app:app --host 0.0.0.0 --port 8787
+
+준비물:
+    ffmpeg   MP3·M4A·WAV 변환과 영상·소리 합치기에 써요.
+    deno     yt-dlp가 유튜브를 받을 때 쓰는 자바스크립트 실행기예요. 2025년 11월부터 없으면
+             유튜브 받기가 일부 막혀요. Docker 이미지에는 들어 있어요.
 
 환경 변수:
     TOOLKIT_TOKEN      비워 두면 토큰 없이 열려요. 값을 넣으면 X-Toolkit-Token 헤더가 같아야 해요.
@@ -395,7 +407,13 @@ def base_opts() -&gt; dict:
 def health():
     from yt_dlp.version import __version__
 
-    return {"ok": True, "yt_dlp": __version__, "ffmpeg": bool(shutil.which("ffmpeg")), "token": bool(TOKEN)}
+    return {
+        "ok": True,
+        "yt_dlp": __version__,
+        "ffmpeg": bool(shutil.which("ffmpeg")),
+        "deno": bool(shutil.which("deno")),
+        "token": bool(TOKEN),
+    }
 
 
 @app.get("/api/info", dependencies=[Depends(check_token)])
@@ -516,6 +534,7 @@ if WEB_DIR and Path(WEB_DIR).is_dir():
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div class="dropov" id="dropov" aria-hidden="true"><div><span class="dico" data-i="upload"></span><b>여기에 놓으면 알맞은 도구로 데려가요</b><small>PDF, JPG, PNG</small></div></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
 <script>window.PDFLib||document.write('<script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"><\/script>')</script>
