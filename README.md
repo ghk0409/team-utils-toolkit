@@ -126,6 +126,8 @@ TOOLKIT_TOKEN=팀에서-정한-값 WEB_DIR=.. LOG_DIR=logs uvicorn app:app --hos
 | `BIND_ADDR` | `127.0.0.1` | 8787 포트를 열 주소. 사내망에서도 쓰려면 `0.0.0.0` |
 | `MAX_DURATION_MIN` | 180 | 이보다 긴 영상은 거절 |
 | `MAX_JOBS` | 2 | 동시에 처리할 작업 수 |
+| `RETRY_403` | 1 | 유튜브가 403으로 거절하면 새 주소로 다시 받을 횟수 |
+| `RETRY_WAIT_SEC` | 3 | 다시 받기 전에 쉬는 시간(초) |
 | `JOB_TTL_MIN` | 30 | 아무도 받지 않은 파일을 지우기까지 |
 | `ALLOWED_ORIGINS` | 비어 있음 | 다른 주소(예: GitHub Pages)에 둔 페이지에서 부를 때 그 주소 |
 
@@ -134,6 +136,7 @@ TOOLKIT_TOKEN=팀에서-정한-값 WEB_DIR=.. LOG_DIR=logs uvicorn app:app --hos
 - https인 GitHub Pages에서 http 서버를 부를 수는 없어요. 서버 주소에서 페이지를 열어 주세요. 도메인으로 배포하면 `https://utils.weissflow.dev` 하나로 다 돼요.
 - 유튜브가 바뀌면 받기가 막혀요. `docker compose -f server/docker-compose.yml --profile tunnel build --no-cache`로 이미지를 다시 만들면 yt-dlp가 최신으로 올라가요.
 - 받기가 안 되면 `/api/health`에서 `ffmpeg`와 `deno`가 `true`인지 먼저 봐 주세요.
+- 유튜브는 가끔 파일 주소를 바로 403으로 거절해요. 서버가 3초 쉬었다가 새 주소로 한 번 더 받고, 그래도 거절되면 오류를 보여 줘요. 자주 거절되면 여러 번 누르기보다 잠시 쉬었다 받아 주세요.
 
 ## 서버 코드를 고쳤다면
 

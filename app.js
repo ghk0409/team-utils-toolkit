@@ -824,7 +824,7 @@ $('ytDemo').addEventListener('click', () => {
 /* 받기는 작업으로 나눠서 해요: 시작 → 진행 상황 묻기 → 다 되면 파일 받기.
    Cloudflare를 거치면 응답 없이 125초가 지날 때 연결이 끊겨서, 긴 영상도 끊기지 않게 하려는 거예요.
    작업 번호는 이 탭에만 기억해서, 새로 고쳐도 이어서 볼 수 있어요. */
-const YT_STAGE = { queued: '차례를 기다리고 있어요', probing: '영상 정보를 확인하고 있어요', downloading: '서버가 받는 중이에요', converting: '파일로 바꾸는 중이에요', done: '준비됐어요' };
+const YT_STAGE = { queued: '차례를 기다리고 있어요', probing: '영상 정보를 확인하고 있어요', downloading: '서버가 받는 중이에요', retrying: '유튜브가 잠깐 거절해서 새 주소로 다시 받을게요', converting: '파일로 바꾸는 중이에요', done: '준비됐어요' };
 const ses = { get: () => { try { return sessionStorage.getItem('utk.job') || ''; } catch { return ''; } }, set: v => { try { v ? sessionStorage.setItem('utk.job', v) : sessionStorage.removeItem('utk.job'); } catch {} } };
 let ytJob = null;
 const apiErr = async r => { const j = await r.json().catch(() => ({})); return new Error(typeof j.detail === 'string' ? j.detail : `서버가 ${r.status} 오류를 돌려줬어요.`); };
@@ -837,6 +837,7 @@ function ytShow(j) {
   if (j.state === 'queued' && j.ahead) t += ` (앞에 ${j.ahead}개)`;
   if (j.state === 'downloading') {
     if (ytKind === 'video') t = j.part > 1 ? '서버가 소리를 받는 중이에요' : '서버가 영상을 받는 중이에요';
+    if (j.retried) t = t.replace('받는 중', '다시 받는 중');
     if (p != null) t += ` (${Math.round(p * 100)}%)`;
   }
   say('ytMsg', (j.title ? `${j.title}: ` : '') + t + '. 이 화면을 떠나도 서버는 계속 받아요.');

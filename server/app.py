@@ -26,6 +26,8 @@
     ALLOWED_ORIGINS        다른 주소에 둔 툴킷 페이지에서 부를 때 허용할 주소, 쉼표로 구분.
     MAX_DURATION_MIN       이보다 긴 영상은 거절해요. 기본 180분.
     MAX_JOBS               동시에 처리할 작업 수. 기본 2.
+    RETRY_403              유튜브가 403으로 거절하면 새 주소로 다시 받을 횟수. 기본 1.
+    RETRY_WAIT_SEC         다시 받기 전에 쉬는 시간(초). 기본 3.
     MAX_QUEUE              기다리는 작업까지 합친 최대 수. 기본 20.
     JOB_TTL_MIN            다 된 파일을 아무도 받지 않으면 지우기까지 걸리는 시간. 기본 30분.
     WEB_DIR                툴킷 페이지 파일(index.html 등)이 있는 폴더. 있으면 같은 주소에서 페이지도 내려줘요.
@@ -73,6 +75,8 @@ MAX_JOBS = int(os.getenv("MAX_JOBS", "2"))
 MAX_QUEUE = int(os.getenv("MAX_QUEUE", "20"))
 JOB_TTL = int(os.getenv("JOB_TTL_MIN", "30")) * 60
 FETCHED_TTL = 5 * 60
+RETRY_403 = int(os.getenv("RETRY_403", "1"))  # 403으로 거절되면 다시 받을 횟수
+RETRY_WAIT = float(os.getenv("RETRY_WAIT_SEC", "3"))  # 다시 받기 전에 쉬는 시간
 WEB_DIR = os.getenv("WEB_DIR", "")
 LOG_DIR = os.getenv("LOG_DIR", "")
 ACCESS_TEAM = os.getenv("CF_ACCESS_TEAM_DOMAIN", "").strip().rstrip("/")
@@ -253,7 +257,7 @@ class Job:
     owner: Optional[str]
     req: ExtractReq
     work: Path
-    state: str = "queued"  # queued → probing → downloading → converting → done | error | cancelled
+    state: str = "queued"  # queued → probing → downloading (→ retrying → downloading) → converting → done | error | cancelled
     progress: Optional[float] = None
     part: int = 0
     title: str = ""
@@ -263,6 +267,7 @@ class Job:
     created: float = field(default_factory=time.time)
     expires: Optional[float] = None
     cancel: bool = False
+    retried: int = 0
 
 
 JOBS_MAP: dict[str, Job] = {}
@@ -315,8 +320,51 @@ def do_download(job: Job) -> None:
         raise ValueError("생방송은 받을 수 없어요.")
     if (meta.get("duration") or 0) > MAX_DURATION:
         raise ValueError(f"{MAX_DURATION // 60}분보다 긴 영상은 받지 않아요.")
-    with YoutubeDL(opts) as ydl:
-        ydl.extract_info(url, download=True)
+    # 유튜브는 받을 때마다 잠깐 쓰는 파일 주소를 주는데, 가끔 그 주소를 바로 403으로 거절해요.
+    # 그럴 때는 잠깐 쉬었다가 새 YoutubeDL로 정보를 다시 받아(새 주소) 한 번만 더 받아요.
+    for attempt in range(1, RETRY_403 + 2):
+        reset_attempt(job, seen)
+        try:
+            with YoutubeDL(opts) as ydl:
+                ydl.extract_info(url, download=True)
+            return
+        except DownloadError as e:
+            if not is_403(e) or job.cancel:
+                raise
+            if attempt > RETRY_403:
+                raise ValueError("유튜브가 연달아 받기를 거절했어요 (403). 잠시 뒤 다시 받아 주세요. "
+                                 "계속 거절되면 서버의 yt-dlp를 최신으로 올려 주세요.") from e
+            job.retried += 1
+            job.state, job.progress = "retrying", None
+            wait_or_cancel(job, RETRY_WAIT)
+
+
+def is_403(e: BaseException) -> bool:
+    """yt-dlp 오류가 HTTP 403(거절)인지 봐요. 안쪽 예외의 상태 코드와 메시지를 둘 다 확인해요."""
+    inner = (getattr(e, "exc_info", None) or (None, None))[1]
+    for x in (inner, getattr(inner, "cause", None), getattr(e, "__cause__", None)):
+        status = getattr(x, "status", None) or getattr(getattr(x, "response", None), "status", None)
+        if status == 403:
+            return True
+    return bool(re.search(r"HTTP Error 403\b", str(e)))
+
+
+def reset_attempt(job: Job, seen: dict) -> None:
+    """다시 받기 전에 지난번에 받다 만 파일과 진행 상황을 비워요."""
+    for p in job.work.iterdir():
+        shutil.rmtree(p, ignore_errors=True) if p.is_dir() else p.unlink(missing_ok=True)
+    seen["file"] = None
+    job.part, job.progress = 0, None
+
+
+def wait_or_cancel(job: Job, seconds: float) -> None:
+    end = time.time() + seconds
+    while time.time() < end:
+        if job.cancel:
+            raise DownloadCancelled("취소했어요.")
+        time.sleep(0.2)
+    if job.cancel:
+        raise DownloadCancelled("취소했어요.")
 
 
 def run_job(job: Job) -> None:
@@ -371,7 +419,7 @@ def job_view(job: Job) -> dict:
     queued = [j for j in JOBS_MAP.values() if j.state == "queued" and j.created < job.created]
     return {
         "id": job.id, "state": job.state, "progress": job.progress, "part": job.part,
-        "title": job.title, "error": job.error, "name": job.name,
+        "title": job.title, "error": job.error, "name": job.name, "retried": job.retried,
         "size": job.path.stat().st_size if job.path and job.path.exists() else None,
         "ahead": len(queued) if job.state == "queued" else 0,
     }
