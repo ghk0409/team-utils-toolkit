@@ -170,6 +170,10 @@ TOOLKIT_TOKEN=팀에서-정한-값 WEB_DIR=.. LOG_DIR=logs uvicorn app:app --hos
 
 ## 라이선스
 
+이 저장소의 코드는 [GNU AGPL-3.0](LICENSE)으로 공개해요. 툴킷을 고쳐서 다른 사람에게 서비스하면, 그 사람들이 고친 소스 코드를 받을 수 있어야 해요.
+
+함께 쓰는 라이브러리와 글꼴은 각자의 라이선스를 따라요.
+
 pdf-lib (MIT), PDF.js (Apache-2.0), qrcode-generator (MIT), MuPDF (AGPL-3.0), yt-dlp (Unlicense), FFmpeg (LGPL/GPL), FastAPI (MIT), Pretendard (OFL).
 
 MuPDF는 [Artifex](https://artifex.com)의 AGPL-3.0 소프트웨어예요. `vendor/mupdf-1.28.6/`에 바꾸지 않은 그대로 들어 있고, 라이선스 전문은 같은 폴더의 `LICENSE`, 소스 코드는 <https://mupdf.com/releases>와 npm 패키지 `mupdf@1.28.6`에 있어요. MuPDF가 툴킷 페이지와 함께 사용자 브라우저로 내려가므로, 툴킷을 쓰는 사람이 요청하면 이 저장소의 소스 코드를 줘야 해요.
