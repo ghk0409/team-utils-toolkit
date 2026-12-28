@@ -579,12 +579,43 @@ body[data-view=pdf] .top .tb .n,body[data-view=youtube] .top .tb .n,body[data-vi
 .st-pages .p2{transform:translateX(130px) rotate(calc((1 - var(--p)) * 90deg))}
 .st-crop .crop{overflow:hidden;transform:scale(calc(.9 + var(--p) * .1)) rotate(calc((1 - var(--p)) * 6deg))}
 .st-crop .frame{position:absolute;inset:calc(var(--p) * 26px) calc(var(--p) * 22px);border:3px solid var(--c);border-radius:4px;box-shadow:0 0 0 999px color-mix(in srgb,var(--c) 30%,transparent)}
-.st-yt .vplay{position:absolute;left:50%;top:50%;width:300px;height:170px;margin:-85px 0 0 -150px;border-radius:18px;background:#1d1d1f;color:#fff;display:grid;place-items:center;box-shadow:0 30px 60px -20px rgba(0,0,0,.5);transform:translateY(calc(var(--p) * -80px)) scale(calc(1 - var(--p) * .5));opacity:calc(1 - var(--p) * 1.15)}
-.st-yt .vplay svg{width:48px;height:48px}
 .st-yt .wave{position:absolute;left:50%;top:50%;width:340px;height:150px;margin:-75px 0 0 -170px;display:flex;gap:6px;align-items:center;justify-content:center}
 .st-yt .wave i{width:8px;border-radius:4px;background:var(--fg);height:calc(4% + var(--p) * var(--h) * .96%)}
 .st-soon .s-soon{transform:translate(calc((var(--i) - 1.5) * 74px),calc((1 - var(--p)) * 120px + (var(--i) - 1.5) * 8px)) rotate(calc((var(--i) - 1.5) * 8deg));opacity:calc(var(--p) * 1.2)}
 .st-soon .s0{--i:0}.st-soon .s1{--i:1}.st-soon .s2{--i:2}.st-soon .s3{--i:3}
+
+/* 걸음 있는 장면(소리·영상): 화면에 붙은 채 스크롤한 만큼 내용이 바뀌어요 */
+.scn.pin{display:block;min-height:0;height:calc(var(--n,2) * 100svh);padding:0}
+.pinbox{position:sticky;top:var(--hdrh,64px);height:calc(100svh - var(--hdrh,64px));display:grid;align-items:center;padding:24px 0 40px;overflow:hidden}
+.s-switch{position:relative;isolation:isolate;display:inline-flex;gap:4px;padding:4px;margin:16px 0 4px;border-radius:var(--pill);background:color-mix(in srgb,currentColor 12%,transparent)}
+.s-switch button{position:relative;z-index:1;border:0;background:transparent;color:inherit;font-weight:750;font-size:15px;padding:9px 18px;border-radius:var(--pill);cursor:pointer;opacity:.7;transition:opacity .2s,color .3s}
+.s-switch button[aria-pressed=true]{opacity:1;color:var(--c)}
+.s-switch .s-thumb{position:absolute;z-index:0;top:4px;bottom:4px;left:4px;width:calc((100% - 8px - 4px * (var(--n,2) - 1)) / var(--n,2));border-radius:var(--pill);background:var(--fg);transform:translateX(calc(var(--k,0) * (100% + 4px)));transition:transform .45s var(--spring)}
+.pin[data-step="1"] .s-thumb{--k:1}.pin[data-step="2"] .s-thumb{--k:2}
+.s-stepwrap{display:grid}
+.s-step{grid-area:1/1;transition:opacity .4s ease,transform .55s var(--ease),visibility 0s}
+.s-step.past{opacity:0;transform:translateY(-40px);visibility:hidden;transition:opacity .3s ease,transform .45s var(--ease),visibility 0s .45s}
+.s-step.next{opacity:0;transform:translateY(40px);visibility:hidden;transition:opacity .3s ease,transform .45s var(--ease),visibility 0s .45s}
+.s-steps h2{font-size:clamp(40px,6.2vw,84px);line-height:1.04;letter-spacing:-.035em;font-weight:800;margin:14px 0 18px;color:inherit;text-wrap:balance}
+.s-note{margin-top:14px;font-size:13.5px;opacity:.78;max-width:440px}
+/* 소리 물결 ↔ 영상 화면 */
+.st-yt .vframe{position:absolute;left:50%;top:50%;width:320px;height:200px;margin:-100px 0 0 -160px;border-radius:18px;background:#1d1d1f;color:#fff;box-shadow:0 30px 60px -20px rgba(0,0,0,.5);overflow:hidden;transition:transform .6s var(--spring),opacity .45s ease}
+.st-yt .vplay{position:absolute;inset:0 0 44px;display:grid;place-items:center;background:radial-gradient(circle at 50% 45%,#3a3b40,#1d1d1f 70%)}
+.st-yt .vplay svg{width:46px;height:46px}
+.st-yt .vbar{position:absolute;left:16px;right:16px;bottom:30px;height:6px;border-radius:3px;background:rgba(255,255,255,.2)}
+.st-yt .vsel{position:absolute;left:22%;right:38%;top:0;bottom:0;border-radius:3px;background:var(--c)}
+.st-yt .vhead{position:absolute;left:22%;top:-4px;width:3px;height:14px;border-radius:2px;background:#fff}
+.st-yt .vq{position:absolute;left:16px;bottom:6px;display:flex;gap:6px}
+.st-yt .vq b{font-size:11px;font-weight:700;padding:1px 7px;border-radius:999px;background:rgba(255,255,255,.14)}
+.st-yt .vq b:first-child{background:var(--c);color:#1d1d1f}
+.pin .st-yt .wave{transition:opacity .45s ease}
+.pin .st-yt .wave i{height:calc(6% + var(--h) * .9%);transition:height .55s var(--spring)}
+.pin[data-step="0"] .st-yt .vframe{opacity:0;transform:scale(.6) translateY(40px)}
+.pin[data-step="1"] .st-yt .wave{opacity:0}
+.pin[data-step="1"] .st-yt .wave i{height:4%}
+.pin[data-step="1"] .st-yt .vframe{opacity:1;transform:none}
+.pin[data-step="1"] .st-yt .vsel{animation:vsel 2.4s var(--ease) both}
+@keyframes vsel{from{right:78%}to{right:38%}}
 
 /* 도구 화면: 장면 색이 머리 막대에서 아래로 옅게 번져 이어져요 */
 #v-pdf,#v-youtube{position:relative;isolation:isolate}
@@ -635,11 +666,18 @@ dialog.all[open]{animation:sheetin .26s var(--spring)}
  .s-pp i.f{height:24px}
  .s-pp.s-sm{width:86px;height:114px;margin:-57px 0 0 -43px;padding:10px}
  .st-pages .p0{transform:translateX(-100px) rotate(calc((1 - var(--p)) * -90deg))}.st-pages .p2{transform:translateX(100px) rotate(calc((1 - var(--p)) * 90deg))}
- .st-yt .vplay{width:230px;height:130px;margin:-65px 0 0 -115px}.st-yt .wave{width:260px;margin-left:-130px}
+ .st-yt .wave{width:260px;margin-left:-130px}
  .rail{display:none}
  .hint{display:none}
  .obj .nm{max-width:170px}
  .s-go{min-height:50px;padding:0 20px}
+ .pinbox{padding:8px 0 16px;align-items:start}
+ .pin .s-stage{height:200px}
+ .st-yt .vframe{width:240px;height:150px;margin:-75px 0 0 -120px}.st-yt .vplay{inset:0 0 38px}
+ .s-steps h2{font-size:clamp(34px,9vw,44px);margin:10px 0 10px}
+ .s-steps .slead{font-size:15.5px}
+ .s-steps .s-tags{margin:12px 0 16px}
+ .s-switch{margin:10px 0 0}
  .tb .tl,.tb kbd{display:none}
  .tb{width:40px;padding:0;justify-content:center;position:relative}
  .tb .n{position:absolute;top:-4px;right:-4px}

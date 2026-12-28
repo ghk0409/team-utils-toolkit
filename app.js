@@ -140,12 +140,13 @@ const { INPUTS, TOOLS } = window.TOOLKIT;
 const VIEWS = ['home', 'files', 'pdf', 'youtube', 'settings'];
 const TOOL_VIEWS = ['pdf', 'youtube'];
 const ALIAS = { merge: 'pdf-merge', split: 'pdf-split', pages: 'pdf-pages', crop: 'pdf-crop', server: 'settings', ideas: 'home', all: 'home' };
-let curTool = 'home', curSub = { pdf: 'merge', youtube: 'video' };
+let homeY = null, curTool = 'home', curSub = { pdf: 'merge', youtube: 'video' };
 function route() {
   let h = location.hash.slice(1) || 'home';
   if (ALIAS[h]) h = ALIAS[h];
   const [tool, sub] = h.split(/-(.+)/);
   let view = VIEWS.includes(tool) ? tool : 'home';
+  if (curTool === 'home' && view !== 'home' && !$('flood').classList.contains('on')) homeY = scrollY;
   curTool = view;
   document.body.dataset.view = view;
   for (const v of VIEWS) $('v-' + v).hidden = v !== view;
@@ -159,7 +160,8 @@ function route() {
   enter($('v-' + view));
   const title = t ? t.name : { files: '만든 파일', settings: '서버 연결' }[view];
   document.title = title ? `${title} · 팀 유틸 툴킷` : '팀 유틸 툴킷';
-  window.scrollTo({ top: 0 });
+  // 도구에서 첫 화면으로 돌아오면 떠났던 장면 자리로 돌아가요.
+  window.scrollTo({ top: view === 'home' && homeY != null && !pendingHold ? homeY : 0 });
   requestAnimationFrame(unflood);
 }
 function showSub(s) {
@@ -646,23 +648,40 @@ function stageHtml(sc) {
     case 'split': return `<span class="s-pp half l" style="--k:#ff375f"><i class="t"></i><i></i><i></i><i class="f"></i><i></i><i></i></span><span class="s-pp half r" style="--k:#ff375f"><i class="t"></i><i></i><i></i><i class="f"></i><i></i><i></i></span><span class="cut"></span>`;
     case 'pages': return [0, 1, 2].map(i => `<span class="s-pp s-sm p${i}" style="--k:#5e5ce6"><i class="t"></i><i></i><i></i><i class="f"></i><i></i><em>${i + 1}쪽</em></span>`).join('');
     case 'crop': return `<span class="s-pp crop" style="--k:#0f9bb8"><i class="t"></i><i></i><i></i><i class="f"></i><i></i><i></i><span class="frame"></span></span>`;
-    case 'yt': return `<span class="vplay">${I.play}</span><span class="wave">${Array.from({ length: 22 }, (_, i) => `<i style="--h:${[30, 55, 80, 45, 95, 60, 35, 70, 100, 50, 25, 65, 90, 40, 75, 55, 85, 30, 60, 45, 70, 35][i]}"></i>`).join('')}</span>`;
+    case 'yt': return `<span class="vframe"><span class="vplay">${I.play}</span><span class="vbar"><i class="vsel"></i><i class="vhead"></i></span><span class="vq"><b>1080p</b><b>720p</b><b>480p</b></span></span><span class="wave">${Array.from({ length: 22 }, (_, i) => `<i style="--h:${[30, 55, 80, 45, 95, 60, 35, 70, 100, 50, 25, 65, 90, 40, 75, 55, 85, 30, 60, 45, 70, 35][i]}"></i>`).join('')}</span>`;
     default: return TOOLS.filter(t => t.status === 'soon').slice(0, 4).map((t, i) => `<span class="s-pp s-sm s-soon s${i}" style="--k:#34c759"><i class="t"></i><i></i><i></i><em>${esc(t.name.split(/[ ,]/)[0])}</em></span>`).join('');
   }
 }
+const needEl = (sc, j) => `<p class="s-need" data-need="${sc.id}-${j}"></p>`;
+function stepScene(sc, i) {
+  return `<section class="scn pin" id="sc-${sc.id}" data-s="${sc.id}" data-step="0" style="--c:${sc.color};--fg:${sc.ink};--n:${sc.steps.length}" aria-labelledby="h-${sc.id}-0">
+   <div class="pinbox"><div class="sin"><div class="s-stx s-steps">
+    <p class="s-no"><b>${i + 1}</b>${esc(sc.name)}</p>
+    <div class="s-switch" role="group" aria-label="${esc(sc.name)}: 고르기">${sc.steps.map((st, k) => `<button type="button" data-step-to="${sc.id}" data-k="${k}" aria-pressed="${!k}">${esc(st.name)}</button>`).join('')}<i class="s-thumb" aria-hidden="true"></i></div>
+    <div class="s-stepwrap">${sc.steps.map((st, k) => `<div class="s-step${k ? ' next' : ' on'}" data-k="${k}"${k ? ' inert' : ''}>
+      <h2 id="h-${sc.id}-${k}">${st.lines.map(esc).join('<br>')}</h2>
+      <p class="slead">${esc(st.lead)}</p>
+      <p class="s-tags">${st.tags.map(t => `<span>${esc(t)}</span>`).join('')}</p>
+      <div class="s-acts"><button type="button" class="s-go" data-go="${sc.id}" data-a="${st.act}"></button></div>${needEl(sc, st.act)}
+     </div>`).join('')}</div>
+    ${sc.note ? `<p class="s-note">${esc(sc.note)}</p>` : ''}
+   </div><div class="s-stage st-${sc.stage}" aria-hidden="true">${stageHtml(sc)}</div></div></div>
+  </section>`;
+}
 function buildScenes() {
-  $('scenes').innerHTML = SCENES.map((sc, i) => `<section class="scn" id="sc-${sc.id}" data-s="${sc.id}" style="--c:${sc.color};--fg:${sc.ink}" aria-labelledby="h-${sc.id}">
+  $('scenes').innerHTML = SCENES.map((sc, i) => sc.steps ? stepScene(sc, i) : `<section class="scn" id="sc-${sc.id}" data-s="${sc.id}" style="--c:${sc.color};--fg:${sc.ink}" aria-labelledby="h-${sc.id}">
    <div class="sin"><div class="s-stx">
     <p class="s-no"><b>${i + 1}</b>${esc(sc.name)}</p>
     <h2 id="h-${sc.id}">${sc.lines.map(esc).join('<br>')}</h2>
     <p class="slead">${esc(sc.lead)}</p>
     <p class="s-tags">${sc.tags.map(t => `<span>${esc(t)}</span>`).join('')}</p>
-    ${sc.acts.length ? `<div class="s-acts">${sc.acts.map((a, j) => `<button type="button" class="s-go${j ? ' sub' : ''}" data-go="${sc.id}" data-a="${j}"></button>`).join('')}</div><p class="s-need" data-need="${sc.id}"></p>`
+    ${sc.acts.length ? `<div class="s-acts">${sc.acts.map((a, j) => `<button type="button" class="s-go${j ? ' sub' : ''}" data-go="${sc.id}" data-a="${j}"></button>`).join('')}</div>${needEl(sc, 0)}`
       : `<ul class="soonl2">${TOOLS.filter(t => t.status === 'soon').map(t => `<li><b>${esc(t.name)}</b><span>${esc(t.desc)}</span></li>`).join('')}</ul>`}
    </div><div class="s-stage st-${sc.stage}" aria-hidden="true">${stageHtml(sc)}</div></div>
   </section>`).join('');
-  $('rail').innerHTML = [{ id: 'intro', name: '처음' }, ...SCENES, { id: 'end', name: '만든 파일' }].map(s => `<button type="button" data-to="${s.id}" aria-label="${esc(s.name)} 장면으로"><span>${esc(s.name)}</span></button>`).join('');
-  $('jump').innerHTML = SCENES.map(sc => `<a href="#home" data-jump="${sc.id}" style="--c:${sc.color};--fg:${sc.ink}">${esc(sc.name)}</a>`).join('');
+  const spots = [{ id: 'intro', name: '처음' }, ...SCENES.flatMap(sc => sc.steps ? sc.steps.map((st, k) => ({ id: sc.id, k, name: st.name, sc })) : [{ id: sc.id, name: sc.name, sc }]), { id: 'end', name: '만든 파일' }];
+  $('rail').innerHTML = spots.map(s => `<button type="button" data-to="${s.id}"${s.k != null ? ` data-k="${s.k}"` : ''} aria-label="${esc(s.name)} 장면으로"><span>${esc(s.name)}</span></button>`).join('');
+  $('jump').innerHTML = spots.filter(s => s.sc).map(s => `<a href="#home" data-jump="${s.id}"${s.k != null ? ` data-k="${s.k}"` : ''} style="--c:${s.sc.color};--fg:${s.sc.ink}">${esc(s.name)}</a>`).join('');
 }
 
 /* ---------- 들고 있는 것 ---------- */
@@ -674,6 +693,14 @@ function sceneFor(kinds = []) {
   for (const sc of SCENES) for (const a of sc.acts) if (canDo(a)) return sc;
   return null;
 }
+// 버튼 아래 안내: 그 장면이 받는 것에 맞춰 말해요(유튜브 장면은 주소, 합치기는 두 개 이상).
+function needText(a) {
+  if (canDo(a)) return '';
+  const f = fits(a), any = DESK.length > 0;
+  if (a.takes.includes('yt')) return any ? '지금 든 것은 유튜브 주소가 아니에요. 맨 위에 주소를 붙여 넣으면 그 영상으로 바로 받아요.' : '맨 위에 유튜브 주소를 붙여 넣으면 그 영상으로 바로 받아요.';
+  if (a.min) return f.length ? `${a.min}개 이상 들면 바로 합칠 수 있어요. 지금은 ${f.length}개예요.` : '맨 위에서 PDF나 사진을 두 개 이상 들면 그 파일들로 바로 합쳐요.';
+  return any ? '지금 든 것 중에 PDF가 없어요. PDF를 들면 그 파일로 바로 열려요.' : '맨 위에서 PDF를 들면 그 파일이 들어간 채로 열려요.';
+}
 function renderHeld(added = 0) {
   const has = DESK.length > 0;
   $('held').hidden = !has;
@@ -684,16 +711,10 @@ function renderHeld(added = 0) {
     const b = document.querySelector(`[data-go="${sc.id}"][data-a="${j}"]`); if (!b) return;
     const f = fits(a), ok = canDo(a);
     b.classList.toggle('ready', ok);
-    b.innerHTML = ok ? `${esc(a.label)}<small>${f.length > 1 ? f.length + '개' : esc(f[f.length - 1].name)}</small>` : esc({ '#pdf-merge': '합치기 열기', '#pdf-split': '나누기 열기', '#pdf-pages': '쪽 정리 열기', '#pdf-crop': '여백 자르기 열기' }[a.href] || a.label);
+    b.innerHTML = ok ? `${esc(a.label)}<small>${f.length > 1 ? f.length + '개' : esc(f[f.length - 1].name)}</small>` : esc(a.idle || a.label);
+    const n = document.querySelector(`[data-need="${sc.id}-${j}"]`); if (n) n.textContent = needText(a);
   }));
-  SCENES.forEach(sc => {
-    const n = document.querySelector(`[data-need="${sc.id}"]`); if (!n || !sc.acts.length) return;
-    const a = sc.acts[0], f = fits(a);
-    n.textContent = canDo(a) ? '' : !DESK.length ? '맨 위에서 파일을 들고 오면 그 파일이 들어간 채로 열려요.'
-      : a.takes.includes('yt') ? '유튜브 주소를 들면 바로 받을 수 있어요.'
-      : a.min && f.length ? `${a.min}개 이상 들면 바로 합칠 수 있어요. 지금은 ${f.length}개예요.` : 'PDF를 들면 그 파일로 바로 열려요.';
-  });
-  document.querySelectorAll('#jump a').forEach(l => { const sc = SCENES.find(s => s.id === l.dataset.jump); l.classList.toggle('fit', !!DESK.length && sc.acts.some(canDo)); l.classList.toggle('dim', !!DESK.length && !sc.acts.some(canDo)); });
+  document.querySelectorAll('#jump a').forEach(l => { const sc = SCENES.find(s => s.id === l.dataset.jump), acts = l.dataset.k != null ? [sc.acts[sc.steps[+l.dataset.k].act]] : sc.acts; l.classList.toggle('fit', !!DESK.length && acts.some(canDo)); l.classList.toggle('dim', !!DESK.length && !acts.some(canDo)); });
   // 위쪽 막대의 들고 있는 것
   const c = $('carry'); c.hidden = !has;
   if (has) { const o = DESK[DESK.length - 1]; $('carryMini').className = 'mini ' + o.kind; $('carryTxt').textContent = DESK.length > 1 ? `${DESK.length}개 들고 있어요` : `${o.name}`; c.setAttribute('aria-label', `들고 있는 것: ${DESK.map(x => x.name).join(', ')}. 누르면 맨 위로 가요`); }
@@ -721,16 +742,19 @@ function flyToCarry(from) {
 let lastFrom = null;
 function afterHold(n) {
   renderHeld(n); flyToCarry(lastFrom); lastFrom = null;
-  const sc = sceneFor(DESK.slice(-n).map(o => o.kind));
+  // 방금 든 것이 모두 열 수 없는 파일이면 장면으로 내려가지 않고 이유만 알려요.
+  const fresh = DESK.slice(-n);
+  if (fresh.length && fresh.every(o => o.bad)) { toast(fresh[fresh.length - 1].bad); return; }
+  const sc = sceneFor(fresh.filter(o => !o.bad).map(o => o.kind));
   toast(sc ? `${sc.name} 장면으로 갈게요. 다른 일은 내려서 골라요` : '내려서 할 일을 골라 보세요');
-  if (sc) setTimeout(() => jumpTo(sc.id), reduce ? 0 : 750);
+  if (sc) setTimeout(() => jumpTo(sc.id, sc.steps ? 0 : null), reduce ? 0 : 750);
 }
 async function deskAdd(files) {
   const ok = files.filter(kindOf);
   if (ok.length < files.length) toast('PDF, JPG, PNG만 들 수 있어요');
   for (const f of ok) {
     const o = { id: ++deskSeq, kind: kindOf(f), file: f, name: f.name, meta: kb(f.size) };
-    if (o.kind === 'pdf') { try { const n = await PdfOps.pageCount(await readBytes(f)); o.pages = n; o.meta = `${n}쪽, ${kb(f.size)}`; } catch (e) { o.bad = e.message; o.meta = '읽지 못한 PDF예요'; } }
+    if (o.kind === 'pdf') { try { const n = await PdfOps.pageCount(await readBytes(f)); o.pages = n; o.meta = `${n}쪽, ${kb(f.size)}`; } catch (e) { o.bad = e.message; o.meta = e.code === 'encrypted' ? '암호가 걸려 있어 열 수 없어요' : '깨졌거나 PDF가 아니라 열 수 없어요'; } }
     DESK.push(o);
   }
   if (!ok.length) return;
@@ -752,16 +776,33 @@ function renderHome() {
 }
 
 /* ---------- 장면 넘기기 ---------- */
-function jumpTo(id) {
-  const el = id === 'end' ? document.querySelector('.scn.end') : $('sc-' + id);
-  if (el) scrollTo({ top: el.getBoundingClientRect().top + scrollY - (id === 'intro' ? 0 : 56), behavior: reduce ? 'auto' : 'smooth' });
+// 머리 막대 높이. 걸음 있는 장면은 막대 바로 아래에 붙어요.
+const HDR = () => { const h = document.querySelector('.top').offsetHeight || 64; document.documentElement.style.setProperty('--hdrh', h + 'px'); return h; };
+function pinRange(el) { return Math.max(1, el.offsetHeight - (innerHeight - HDR())); }
+function jumpTo(id, k) {
+  const el = id === 'end' ? document.querySelector('.scn.end') : $('sc-' + id); if (!el) return;
+  let top = el.getBoundingClientRect().top + scrollY - (id === 'intro' ? 0 : HDR() - 6);
+  if (el.classList.contains('pin')) { const n = +el.style.getPropertyValue('--n') || 2; top = el.getBoundingClientRect().top + scrollY - HDR() + pinRange(el) * ((k ?? 0) + .5) / n; }
+  scrollTo({ top: Math.round(top), behavior: reduce ? 'auto' : 'smooth' });
+}
+// 걸음 있는 장면: 화면에 붙은 채 스크롤한 만큼 걸음이 바뀌어요. 지나간 걸음은 위로, 올 걸음은 아래에서 들어와요.
+function setStep(el, k) {
+  if (el.dataset.step === String(k)) return;
+  el.dataset.step = k;
+  el.querySelectorAll('.s-step').forEach(s => { const i = +s.dataset.k; s.classList.toggle('on', i === k); s.classList.toggle('past', i < k); s.classList.toggle('next', i > k); s.inert = i !== k; });
+  el.querySelectorAll('[data-step-to]').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.k === k)));
+  railMark();
+}
+function railMark() {
+  const pin = document.querySelector(`.scn.pin[data-s="${document.body.dataset.scene}"]`);
+  document.querySelectorAll('#rail button[data-k]').forEach(b => b.setAttribute('aria-current', String(!!pin && b.dataset.to === pin.dataset.s && b.dataset.k === pin.dataset.step)));
 }
 let io = null;
 function watchScenes() {
   io?.disconnect();
   io = new IntersectionObserver(es => es.forEach(e => {
     if (!e.isIntersecting || curTool !== 'home') return;
-    const id = e.target.dataset.s; paint(sceneOf(id));
+    const id = e.target.dataset.s; paint(sceneOf(id)); railMark();
     if (id === 'intro' || id === 'end') document.querySelectorAll('#rail button').forEach(b => b.setAttribute('aria-current', String(b.dataset.to === id)));
   }), { rootMargin: '-62px 0px -88% 0px' });  // 머리 막대 바로 아래 띠에 걸린 장면의 색을 따라가요
   document.querySelectorAll('.scn').forEach(s => io.observe(s));
@@ -776,6 +817,12 @@ function onScroll() {
     const p = reduce ? 1 : Math.min(1, Math.max(0, (vh * .95 - r.top) / (vh * .75)));
     st.style.setProperty('--p', p.toFixed(3));
   });
+  document.querySelectorAll('.scn.pin').forEach(el => {
+    const r = el.getBoundingClientRect(), n = +el.style.getPropertyValue('--n') || 2;
+    const prog = Math.min(1, Math.max(0, (HDR() - r.top) / pinRange(el)));
+    el.style.setProperty('--q', prog.toFixed(3));
+    setStep(el, Math.min(n - 1, Math.floor(prog * n)));
+  });
   document.querySelectorAll('.scn .s-stx').forEach(t => { if (t.getBoundingClientRect().top < vh * .82) t.classList.add('s-on'); });
   $('rail').classList.toggle('show', scrollY > vh * .4);
 }
@@ -785,7 +832,7 @@ addEventListener('resize', () => requestAnimationFrame(onScroll));
 /* ---------- 장면에서 도구로: 그 색이 화면을 덮었다가 도구가 열려요 ---------- */
 async function goScene(b) {
   const sc = SCENES.find(s => s.id === b.dataset.go), a = sc.acts[+b.dataset.a], f = fits(a), ok = canDo(a);
-  b.disabled = true;
+  b.disabled = true; homeY = scrollY;
   try {
     // 색이 화면을 다 덮은 다음에 파일을 넣고 도구로 넘어가요. 그래서 넘어가는 동안 화면이 튀지 않아요.
     await flood(b, sc.color);
@@ -816,11 +863,12 @@ function unflood() {
 /* ---------- 이벤트 ---------- */
 $('main').addEventListener('click', e => {
   const g = e.target.closest('[data-go]'); if (g && !g.disabled) { goScene(g); return; }
-  const j = e.target.closest('[data-jump]'); if (j) { e.preventDefault(); jumpTo(j.dataset.jump); return; }
+  const j = e.target.closest('[data-jump]'); if (j) { e.preventDefault(); jumpTo(j.dataset.jump, j.dataset.k != null ? +j.dataset.k : null); return; }
+  const st = e.target.closest('[data-step-to]'); if (st) { jumpTo(st.dataset.stepTo, +st.dataset.k); return; }
   const x = e.target.closest('[data-ox]');
   if (x) { const i = +x.dataset.ox, [gone] = DESK.splice(i, 1); gone?.src && URL.revokeObjectURL(gone.src); renderHeld(); toast(`${gone.name}${josa(gone.name, '을', '를')} 내려놨어요`); }
 });
-$('rail').addEventListener('click', e => { const b = e.target.closest('[data-to]'); if (b) jumpTo(b.dataset.to); });
+$('rail').addEventListener('click', e => { const b = e.target.closest('[data-to]'); if (b) jumpTo(b.dataset.to, b.dataset.k != null ? +b.dataset.k : null); });
 $('carry').addEventListener('click', () => { if (curTool !== 'home') location.hash = 'home'; else jumpTo('intro'); });
 $('clearDesk').addEventListener('click', () => { const was = DESK.splice(0); renderHeld(); toast('모두 내려놨어요'); was.forEach(o => o.src && URL.revokeObjectURL(o.src)); });
 dropZone($('tray'), $('homeFile'), files => { lastFrom = $('tray'); deskAdd(files); });
@@ -941,7 +989,7 @@ $('ytInfoGo').addEventListener('click', async () => {
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.detail || '정보를 불러오지 못했어요.');
     showInfo(j); say('ytMsg', j.live ? '생방송은 받을 수 없어요.' : '형식을 고르고 받아 주세요.', j.live ? 'err' : '');
-  } catch (e) { say('ytMsg', e.name === 'AbortError' ? '서버 응답이 너무 늦어요.' : e.message, 'err'); }
+  } catch (e) { say('ytMsg', netMsg(e, '서버 응답이 너무 늦어요.'), 'err'); }
 });
 $('ytRe').addEventListener('click', () => checkServer());
 $('ytDemo').addEventListener('click', () => {
@@ -970,12 +1018,23 @@ function ytShow(j) {
   }
   say('ytMsg', (j.title ? `${j.title}: ` : '') + t + '. 이 화면을 떠나도 서버는 계속 받아요.');
 }
+// 네트워크 오류를 사람이 읽을 말로 바꿔요. 브라우저는 서버가 꺼지면 'Failed to fetch'처럼 영어로만 알려 줘요.
+function netMsg(e, slow = '서버 응답이 너무 늦어요. 잠시 뒤 다시 확인해 주세요.') {
+  if (e?.name === 'AbortError') return slow;
+  if (e instanceof TypeError && /fetch|network|load failed/i.test(e.message)) return '서버와 연결이 끊겼어요. 서버가 켜져 있는지, 사내망에 붙어 있는지 확인하고 다시 받아 주세요.';
+  return e?.message || '알 수 없는 문제로 멈췄어요.';
+}
 async function ytFollow(id) {
   ytJob = id; ses.set(id); ytBusy(true);
   try {
     for (;;) {
       if (ytJob !== id) return;
-      const r = await fetchT(`${srvBase()}/api/jobs/${encodeURIComponent(id)}`, { headers: srvHeaders() }, 15000);
+      // 서버가 잠깐 끊겨도 바로 포기하지 않고 세 번까지 다시 물어봐요.
+      let r;
+      for (let tries = 0; ; tries++) {
+        try { r = await fetchT(`${srvBase()}/api/jobs/${encodeURIComponent(id)}`, { headers: srvHeaders() }, 15000); break; }
+        catch (e) { if (tries >= 3 || ytJob !== id) throw e; say('ytMsg', '서버와 연결이 잠깐 끊겨서 다시 확인하고 있어요.'); await sleep(2000); }
+      }
       if (!r.ok) throw await apiErr(r);
       const j = await r.json();
       if (j.state === 'error') throw new Error(j.error || '받지 못했어요.');
@@ -1000,7 +1059,7 @@ async function ytFollow(id) {
       }
       await sleep(1500);
     }
-  } catch (e) { if (ytJob === id) say('ytMsg', e.name === 'AbortError' ? '서버 응답이 너무 늦어요. 잠시 뒤 다시 확인해 주세요.' : e.message, 'err'); }
+  } catch (e) { if (ytJob === id) say('ytMsg', netMsg(e), 'err'); }
   if (ytJob === id) { ytJob = null; ses.set(''); ytBusy(false); }
 }
 $('ytGo').addEventListener('click', async () => {
@@ -1016,7 +1075,7 @@ $('ytGo').addEventListener('click', async () => {
     if (!r.ok) throw await apiErr(r);
     const j = await r.json();
     ytFollow(j.id);
-  } catch (e) { say('ytMsg', e.message, 'err'); ytBusy(false); }
+  } catch (e) { say('ytMsg', netMsg(e), 'err'); ytBusy(false); }
 });
 $('ytCancel').addEventListener('click', async () => {
   const id = ytJob; if (!id) return;
@@ -1064,7 +1123,7 @@ function enter(v) {
 }
 // 카드와 분류 표지 위에서 커서를 따라 빛이 번져요.
 document.addEventListener('pointermove', e => {
-  const c = e.target.closest?.('.go, .obj, .jump a'); if (!c) return;
+  const c = e.target.closest?.('.s-go, .obj, .jump a'); if (!c) return;
   const r = c.getBoundingClientRect();
   c.style.setProperty('--mx', (e.clientX - r.left) + 'px'); c.style.setProperty('--my', (e.clientY - r.top) + 'px');
 }, { passive: true });

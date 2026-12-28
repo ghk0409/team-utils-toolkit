@@ -551,7 +551,7 @@ async def info(url: str = Query(...)):
     try:
         data = await asyncio.to_thread(run)
     except DownloadError as e:
-        raise HTTPException(422, f"영상 정보를 가져오지 못했어요: {e.msg if hasattr(e, 'msg') else e}")
+        raise HTTPException(422, f"영상 정보를 가져오지 못했어요: {friendly(e)}")
     heights = sorted({f.get("height") for f in data.get("formats", []) if f.get("height") and f.get("vcodec") != "none"}, reverse=True)
     return {
         "id": data.get("id"),
@@ -663,6 +663,23 @@ def do_download(job: Job) -&gt; None:
             wait_or_cancel(job, RETRY_WAIT)
 
 
+def friendly(e: BaseException) -&gt; str:
+    """yt-dlp의 영어 오류를 흔한 경우만 한국어로 바꿔요. 모르는 오류는 앞머리만 떼고 그대로 보여 줘요."""
+    msg = str(getattr(e, "msg", None) or e)
+    low = msg.lower()
+    if "private video" in low or "video is private" in low:
+        return "비공개 영상이라 받을 수 없어요."
+    if "confirm your age" in low or "age-restricted" in low:
+        return "연령 제한 영상이라 로그인 없이는 받을 수 없어요."
+    if "not a bot" in low:
+        return "유튜브가 서버를 자동 접근으로 막았어요. 잠시 뒤 다시 해 보고, 계속되면 서버의 yt-dlp를 최신으로 올려 주세요."
+    if "video unavailable" in low or "has been removed" in low:
+        return "볼 수 없는 영상이에요. 지워졌거나, 나라 제한이 걸렸거나, 주소가 틀렸을 수 있어요."
+    if "members-only" in low or "join this channel" in low:
+        return "채널 회원 전용 영상이라 받을 수 없어요."
+    return re.sub(r"^(ERROR:\s*)?(\[[^\]]+\]\s*[\w-]+:\s*)?", "", msg).strip() or "받지 못했어요."
+
+
 def is_403(e: BaseException) -&gt; bool:
     """yt-dlp 오류가 HTTP 403(거절)인지 봐요. 안쪽 예외의 상태 코드와 메시지를 둘 다 확인해요."""
     inner = (getattr(e, "exc_info", None) or (None, None))[1]
@@ -706,7 +723,7 @@ def run_job(job: Job) -&gt; None:
         except DownloadCancelled:
             job.state = "cancelled"
         except DownloadError as e:
-            job.state, job.error = "error", f"받지 못했어요: {e.msg if hasattr(e, 'msg') else e}"
+            job.state, job.error = "error", f"받지 못했어요: {friendly(e)}"
         except Exception as e:  # noqa: BLE001 - 사용자에게 이유를 보여 줘요
             job.state, job.error = "error", str(e) or "받지 못했어요."
         finally:
