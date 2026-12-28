@@ -42,6 +42,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import ipaddress
 import logging
 import os
@@ -64,7 +65,7 @@ from urllib.parse import quote, urlparse
 import jwt
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
 from yt_dlp import YoutubeDL
 from yt_dlp.utils import DownloadCancelled, DownloadError, download_range_func
@@ -499,15 +500,50 @@ def job_cancel(job_id: str, request: Request):
 
 # 툴킷 페이지 파일만 골라서 내려줘요. 폴더 전체를 열면 .git 같은 파일까지 보이게 돼요.
 WEB_FILES = {"index.html", "styles.css", "app.js", "pdfops.js", "tools.js", "favicon.svg", "favicon-32.png", "apple-touch-icon.png"}
+# 배포하면 페이지(HTML)와 모양(css)·동작(js)이 늘 같은 판으로 맞아야 해요.
+# Cloudflare와 브라우저는 css·js를 따로 오래 보관해서, 새 HTML에 옛 css·js가 섞이면 화면이 깨져요.
+# 그래서 HTML이 부르는 css·js 주소에 파일 내용으로 만든 판 번호(?v=)를 붙여 내려주고,
+# 판 번호가 맞는 요청만 오래 보관하게 해요. HTML과 판 번호 없는 요청은 매번 서버에 확인하게 해요.
+NO_CACHE = {"Cache-Control": "no-cache"}
+KEEP = {"Cache-Control": "public, max-age=31536000, immutable"}
 if WEB_DIR and Path(WEB_DIR).is_dir():
     web = Path(WEB_DIR).resolve()
+    _page: dict = {"key": None, "html": "", "ver": {}}
+
+    def web_page() -> tuple[str, dict]:
+        """index.html의 css·js·아이콘 주소에 판 번호를 붙여요. 파일이 바뀌면(배포) 다시 만들어요."""
+        files = sorted(n for n in WEB_FILES if (web / n).is_file())
+        key = tuple((n, (web / n).stat().st_mtime_ns, (web / n).stat().st_size) for n in files)
+        if key != _page["key"]:
+            ver = {n: hashlib.sha256((web / n).read_bytes()).hexdigest()[:10] for n in files if n != "index.html"}
+            html = (web / "index.html").read_text(encoding="utf-8")
+            for n, v in ver.items():
+                html = re.sub(r'((?:href|src)=")' + re.escape(n) + r'(")', lambda m, n=n, v=v: f"{m.group(1)}{n}?v={v}{m.group(2)}", html)
+            ver["index.html"] = hashlib.sha256(html.encode()).hexdigest()[:10]
+            _page.update(key=key, html=html, ver=ver)
+        return _page["html"], _page["ver"]
+
+    def unchanged(request: Request, tag: str) -> bool:
+        """브라우저가 가진 판과 같으면 본문 없이 304로 답해요. 매번 확인해도 가볍게요."""
+        # Cloudflare가 압축하면서 W/"..." 꼴로 바꿔 보낼 수 있어서 앞의 W/는 떼고 비교해요.
+        return tag in [t.strip().removeprefix("W/") for t in request.headers.get("if-none-match", "").split(",")]
 
     @app.get("/", include_in_schema=False)
-    def page_index():
-        return FileResponse(web / "index.html")
+    def page_index(request: Request):
+        html, ver = web_page()
+        tag = f'"{ver["index.html"]}"'
+        if unchanged(request, tag):
+            return Response(status_code=304, headers={**NO_CACHE, "ETag": tag})
+        return HTMLResponse(html, headers={**NO_CACHE, "ETag": tag})
 
     @app.get("/{name}", include_in_schema=False)
-    def page_file(name: str):
+    def page_file(request: Request, name: str, v: str | None = Query(None, max_length=40)):
         if name not in WEB_FILES or not (web / name).is_file():
             raise HTTPException(404, "없는 파일이에요.")
-        return FileResponse(web / name)
+        if name == "index.html":
+            return page_index(request)
+        current = web_page()[1].get(name, "")
+        tag, cache = f'"{current}"', (KEEP if v and v == current else NO_CACHE)
+        if unchanged(request, tag):
+            return Response(status_code=304, headers={**cache, "ETag": tag})
+        return FileResponse(web / name, headers={**cache, "ETag": tag})
