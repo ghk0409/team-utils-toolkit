@@ -1,12 +1,19 @@
 /* 도구 목록. 새 도구는 여기에 한 줄 넣고, index.html에 view 하나를 더하면 돼요.
-   첫 화면(책상)은 도구를 늘어놓지 않아요. 올린 것의 종류(takes)에 맞는 일만 보여 줘서, 도구가 늘어도 화면이 길어지지 않아요.
-   '모든 도구' 창과 찾기도 이 목록에서 만들어져요.
+   첫 화면은 '색으로 넘기는 장면'이에요. 할 일의 묶음마다 화면 한 장(장면)을 쓰고, 내리면 바탕이 그 일의 색으로 바뀌어요.
+   장면은 SCENES에서 만들어져요. 도구가 늘어도 장면은 일의 묶음 단위로만 늘려서, 첫 화면이 끝없이 길어지지 않게 해요.
+   '모든 도구' 창과 찾기는 TOOLS 목록에서 만들어져요.
    - INPUTS: 올릴 수 있는 것의 종류. '모든 도구' 창이 이 순서로 묶어요.
    - takes: 이 도구가 받는 것. INPUTS의 id예요. 세부 기능마다 다르면 subs에 적어요.
    - where: 'browser'(브라우저 안에서 처리) | 'server'(사내 서버 필요)
    - status: 'ready'(사용 가능) | 'soon'(준비 중, 흐리게만 보여요)
-   - subs: 도구 안에서 바꾸는 세부 기능 [id, 탭 이름, 한 줄 설명, 책상에 보일 이름, 받는 것]. 주소는 #도구id-세부id 예: #pdf-merge
-   - keys: 찾기에 걸릴 다른 이름 */
+   - subs: 도구 안에서 바꾸는 세부 기능 [id, 탭 이름, 한 줄 설명, 할 일 이름, 받는 것]. 주소는 #도구id-세부id 예: #pdf-merge
+   - keys: 찾기에 걸릴 다른 이름
+   SCENES (첫 화면의 장면):
+   - color: 장면 바탕색. 그 도구 화면의 강조색도 이 색이 돼요. ink: 장면 위 글자색.
+   - lines: 큰 제목 줄들. lead: 한두 문장 설명. tags: 작은 알약들.
+   - stage: 오른쪽 그림 종류(merge, split, pages, crop, yt, soon). 스크롤하는 만큼 그 일이 일어나는 모습을 보여 줘요.
+   - acts: 장면의 버튼 [{ href, label, takes: [받는 것], min: 최소 개수 }]. 들고 있는 파일이 맞으면 그 파일로 바로 열려요.
+   - views: 이 색을 쓸 도구 화면 주소들. */
 window.TOOLKIT = {
   INPUTS: [
     { id: 'pdf', name: 'PDF를 올리면' },
@@ -21,6 +28,25 @@ window.TOOLKIT = {
     { id: 'media', name: '미디어', icon: 'video', lead: '연구용 영상과 음성을 받고 다듬어요.', note: '미디어 도구는 사내 서버가 처리해요. 연구·분석용으로만 써 주세요.' },
     { id: 'image', name: '이미지', icon: 'img', lead: '사진과 그림의 크기와 형식을 바꿔요.', note: '이미지 도구는 이 브라우저 안에서 처리할 예정이에요.' },
     { id: 'text', name: '텍스트·데이터', icon: 'qr', lead: 'QR 코드처럼 자잘한 변환 도구를 모아요.', note: '텍스트·데이터 도구는 이 브라우저 안에서 처리할 예정이에요.' }
+  ],
+  SCENES: [
+    { id: 'merge', name: '합치기', color: '#007aff', ink: '#ffffff', lines: ['두 파일을', '하나로'], stage: 'merge',
+      lead: '순서를 정해 PDF와 사진을 한 파일로 묶어요. 내려 보면 종이가 겹쳐져요.', tags: ['PDF', '사진', '브라우저 안'],
+      acts: [{ href: '#pdf-merge', label: '이 파일들로 합치기', takes: ['pdf', 'img'], min: 2 }], views: ['pdf-merge'] },
+    { id: 'split', name: '나누기', color: '#ff375f', ink: '#ffffff', lines: ['필요한 곳에서', '둘로'], stage: 'split',
+      lead: '범위대로, 몇 쪽씩, 한 쪽씩 나눠요. 내려 보면 종이가 갈라져요.', tags: ['PDF', 'ZIP으로 받기', '브라우저 안'],
+      acts: [{ href: '#pdf-split', label: '이 파일 나누기', takes: ['pdf'] }], views: ['pdf-split'] },
+    { id: 'pages', name: '쪽 정리', color: '#5e5ce6', ink: '#ffffff', lines: ['누운 쪽은', '바로 세우고'], stage: 'pages',
+      lead: '쪽 순서를 바꾸고, 돌리고, 빼요. 내려 보면 쪽이 바로 서요.', tags: ['PDF', '되돌리기', '브라우저 안'],
+      acts: [{ href: '#pdf-pages', label: '이 파일 쪽 정리하기', takes: ['pdf'] }], views: ['pdf-pages'] },
+    { id: 'crop', name: '여백 자르기', color: '#0f9bb8', ink: '#ffffff', lines: ['여백은', '깔끔하게'], stage: 'crop',
+      lead: '스캔본의 머리말과 가장자리를 mm 단위로 잘라요.', tags: ['PDF', '쪽마다 다르게', '브라우저 안'],
+      acts: [{ href: '#pdf-crop', label: '이 파일 여백 자르기', takes: ['pdf'] }], views: ['pdf-crop'] },
+    { id: 'yt', name: '소리·영상 받기', color: '#ff9500', ink: '#1d1d1f', lines: ['영상에서', '소리만 쏙'], stage: 'yt',
+      lead: '유튜브 주소로 MP3나 MP4를 받아요. 연구·분석용 사내 전용이에요.', tags: ['유튜브', 'MP3, MP4', '사내 서버'],
+      acts: [{ href: '#youtube-audio', label: '소리만 받기', takes: ['yt'] }, { href: '#youtube-video', label: '영상으로 받기', takes: ['yt'] }], views: ['youtube'] },
+    { id: 'soon', name: '곧 생길 일', color: '#34c759', ink: '#08210f', lines: ['곧 생길', '장면들'], stage: 'soon',
+      lead: '준비 중인 도구예요. 생기면 여기에 장면이 하나씩 늘어나요.', tags: ['준비 중'], acts: [], views: [] }
   ],
   TOOLS: [
     { id: 'pdf', cat: 'doc', icon: 'doc', name: 'PDF 편집기', where: 'browser', status: 'ready',

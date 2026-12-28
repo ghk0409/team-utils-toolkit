@@ -71,7 +71,7 @@ function renderRecent() {
   document.querySelectorAll('[data-recent]').forEach(el => {
     const lim = +el.dataset.recent || 99;
     if (!R.length) { el.innerHTML = '<p class="empty">아직 없어요. 이 창에서 도구로 만든 파일이 여기 쌓여서 다시 받을 수 있어요.</p>'; return; }
-    el.innerHTML = R.slice(0, lim).map((r, i) => { const ext = r.name.split('.').pop().toLowerCase(); return `<div class="rec"><span class="ficon">${ext === 'pdf' || ext === 'zip' ? I.doc : I.video}</span><div><b>${esc(r.name)}</b><span>${kb(r.size)}, ${r.at.toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' })}</span></div><span class="ra">${ext === 'pdf' ? `<button class="btn ghost sm" data-cont="${i}">이어서 손보기</button>` : ''}<button class="btn ghost sm" data-rec="${i}">다시 받기</button></span></div>`; }).join('');
+    el.innerHTML = R.slice(0, lim).map((r, i) => { const ext = r.name.split('.').pop().toLowerCase(); return `<div class="rec"><span class="ficon">${ext === 'pdf' || ext === 'zip' ? I.doc : I.video}</span><div><b>${esc(r.name)}</b><span>${kb(r.size)}, ${r.at.toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' })}</span></div><span class="ra">${ext === 'pdf' ? `<button class="btn ghost sm" data-cont="${i}">다시 들기</button>` : ''}<button class="btn ghost sm" data-rec="${i}">다시 받기</button></span></div>`; }).join('');
   });
 }
 async function saveFile(name, data, again) {
@@ -147,19 +147,24 @@ function route() {
   const [tool, sub] = h.split(/-(.+)/);
   let view = VIEWS.includes(tool) ? tool : 'home';
   curTool = view;
+  document.body.dataset.view = view;
   for (const v of VIEWS) $('v-' + v).hidden = v !== view;
   const t = TOOLS.find(x => x.id === view);
   if (view === 'pdf') showSub(sub && ['merge', 'split', 'pages', 'crop'].includes(sub) ? sub : curSub.pdf);
   if (view === 'youtube') { ytTab(sub === 'audio' || sub === 'video' ? sub : curSub.youtube); checkServer(); }
   markTop(view);
-  if (view === 'home') renderDesk();
+  $('rail').hidden = view !== 'home';
+  if (view === 'home') { paint(null); renderHome(); }
+  else toolColor(view, view === 'pdf' ? curSub.pdf : view === 'youtube' ? curSub.youtube : '');
   enter($('v-' + view));
   const title = t ? t.name : { files: '만든 파일', settings: '서버 연결' }[view];
   document.title = title ? `${title} · 팀 유틸 툴킷` : '팀 유틸 툴킷';
   window.scrollTo({ top: 0 });
+  requestAnimationFrame(unflood);
 }
 function showSub(s) {
   curSub.pdf = s;
+  if (curTool === 'pdf') toolColor('pdf', s);
   for (const x of ['merge', 'split', 'pages', 'crop']) $('t-' + x).hidden = x !== s;
   document.querySelectorAll('#pdfSubs a').forEach(a => a.setAttribute('aria-selected', a.dataset.s === s));
   $('docArea').hidden = s === 'merge';
@@ -598,67 +603,17 @@ $('cropGo').addEventListener('click', async () => {
   } catch (e) { say('cropMsg', e.message, 'err'); $('cropGo').disabled = false; }
 });
 
-/* ====================== 책상 ======================
-   첫 화면은 도구를 늘어놓지 않아요. 올린 것(PDF, 사진, 유튜브 주소)에 맞는 일만 보여 줘서,
-   도구가 쉰 개가 되어도 화면이 길어지지 않아요. 할 일은 tools.js의 takes로 정해져요.
-   만든 파일은 '이어서 손보기'로 다시 책상에 올려 다음 일을 이어 가요. */
-const DESK = []; let deskSel = 0, deskSeq = 0;
+/* ====================== 장면 ======================
+   첫 화면은 할 일의 묶음마다 장면 한 장이에요(tools.js의 SCENES). 내리면 바탕이 그 일의 색으로 바뀌고,
+   오른쪽 그림이 스크롤하는 만큼 그 일을 보여 줘요. 올린 파일은 '들고 있는 것'이 되어 위쪽 막대에 따라다니고,
+   맞는 장면의 버튼을 누르면 그 파일이 들어간 채로 도구가 열려요. 도구 화면도 그 장면의 색을 이어 써요.
+   들고 있는 것과 만든 파일 목록은 이 브라우저 창 안에만 있어요. */
+const { SCENES } = window.TOOLKIT;
+const DESK = []; let deskSeq = 0;
 const kindOf = f => isPdf(f) ? 'pdf' : isImg(f) ? 'img' : null;
 const ACTS = () => TOOLS.flatMap(t => t.subs ? t.subs.map(([sid, tab, d, act, takes]) => ({ tool: t, sid, title: act || tab, desc: d || '', takes: takes || t.takes, href: `#${t.id}-${sid}`, ready: t.status === 'ready' }))
   : [{ tool: t, sid: null, title: t.name, desc: t.desc, takes: t.takes, href: '#' + t.id, ready: t.status === 'ready' }]);
 function markTop(view) { document.querySelectorAll('.top a[href^="#"]').forEach(a => a.getAttribute('href').slice(1) === view ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')); }
-async function deskAdd(files) {
-  const ok = files.filter(kindOf);
-  if (ok.length < files.length) toast('PDF, JPG, PNG만 올릴 수 있어요');
-  for (const f of ok) {
-    const o = { id: ++deskSeq, kind: kindOf(f), file: f, name: f.name, meta: kb(f.size) };
-    if (o.kind === 'pdf') { try { const n = await PdfOps.pageCount(await readBytes(f)); o.pages = n; o.meta = `${n}쪽, ${kb(f.size)}`; } catch (e) { o.bad = e.message; o.meta = '읽지 못한 PDF예요'; } }
-    DESK.push(o);
-  }
-  if (ok.length) { deskSel = DESK.length - 1; if (curTool !== 'home') location.hash = 'home'; else renderDesk(ok.length); }
-}
-function deskUrl(v) {
-  let u; try { u = new URL(v.trim()); } catch {}
-  if (!u || !YT_HOSTS.test(u.hostname)) { toast('유튜브 영상 주소를 넣어 주세요'); return false; }
-  const id = u.searchParams.get('v') || u.pathname.split('/').filter(Boolean).pop() || '';
-  DESK.push({ id: ++deskSeq, kind: 'yt', url: u.href, name: '유튜브 영상', meta: id ? `youtube ${id.slice(0, 11)}` : u.hostname });
-  deskSel = DESK.length - 1; if (curTool !== 'home') location.hash = 'home'; else renderDesk(1); return true;
-}
-const objThumb = o => o.kind === 'pdf' ? `<span class="stack"><span class="sheet"></span><span class="sheet"></span><span class="sheet top" data-th="${o.id}"><i class="t"></i><i></i><i></i><i class="f"></i><i></i><i></i></span></span>`
-  : o.kind === 'img' ? `<span class="photo" data-th="${o.id}"></span>` : `<span class="vid">${I.play}</span>`;
-function renderDesk(added = 0) {
-  const has = DESK.length > 0;
-  $('tray').hidden = has; $('desk').hidden = !has;
-  if (!has) return;
-  deskSel = Math.min(deskSel, DESK.length - 1);
-  $('objs').classList.toggle('many', DESK.length > 2);
-  $('objs').innerHTML = DESK.map((o, i) => `<div class="obj${i >= DESK.length - added ? ' enter' : ''}"><button type="button" class="sel" data-o="${i}" aria-pressed="${i === deskSel}">${objThumb(o)}<span><span class="nm">${esc(o.name)}</span><span class="meta">${esc(o.meta)}</span></span></button><button type="button" class="x" data-ox="${i}" aria-label="${esc(o.name)} 내려놓기">${I.x}</button></div>`).join('');
-  DESK.forEach(o => o.kind !== 'yt' && deskThumb(o));
-  renderVerbs();
-}
-async function deskThumb(o) {
-  const el = document.querySelector(`[data-th="${o.id}"]`); if (!el) return;
-  try {
-    if (o.kind === 'img') { o.src ||= URL.createObjectURL(o.file); el.style.backgroundImage = `url("${o.src}")`; el.classList.add('real'); return; }
-    if (o.bad) return;
-    if (!o.cv) { const lib = await pdfjs(); const pdf = await lib.getDocument({ data: await readBytes(o.file) }).promise; o.cv = (await renderPage(pdf, 0, 96)).cv; pdf.destroy(); }
-    const c = o.cv.cloneNode(); c.getContext('2d').drawImage(o.cv, 0, 0); el.replaceChildren(c); el.classList.add('real');
-  } catch { /* 미리보기가 안 돼도 종이 모양으로 둬요 */ }
-}
-function renderVerbs() {
-  const o = DESK[deskSel]; if (!o) return;
-  const many = DESK.filter(x => x.kind === 'pdf' || x.kind === 'img').length;
-  let acts = ACTS().filter(a => a.takes === o.kind);
-  if (o.kind === 'pdf' && many < 2) acts = acts.map(a => a.sid === 'merge' ? { ...a, title: '다른 파일과 합치기', desc: '파일을 더 넣고 순서를 정해 한 파일로' } : a);
-  if (o.kind === 'pdf' && many > 1) acts = [{ ...ACTS().find(a => a.sid === 'merge' && a.takes === 'pdf'), title: `${many}개를 하나로 합치기`, desc: '책상 위 PDF와 사진을 한 파일로' }, ...acts.filter(a => a.sid !== 'merge')];
-  if (o.kind === 'img' && many > 1) acts = acts.map(a => a.sid === 'merge' ? { ...a, title: `${many}개를 PDF 하나로`, desc: '책상 위 사진과 PDF를 한 파일로' } : a);
-  acts.sort((a, b) => b.ready - a.ready);
-  const head = o.kind === 'yt' ? '이 영상으로 할 수 있는 일' : `${esc(o.name)}${josa(o.name, '으로', '로')} 할 수 있는 일`;
-  const vb = a => `<button type="button" class="verb" data-href="${a.href}" ${a.ready && !o.bad ? '' : 'disabled'}><span class="vi">${I[a.sid] || I[a.tool.icon] || I.doc}</span><span><b>${esc(a.title)}</b><small>${esc(a.desc)}</small></span>${a.ready ? `<span class="where">${a.tool.where === 'server' ? '사내 서버' : '브라우저 안'}</span>` : '<span class="soon">준비 중</span>'}</button>`;
-  const ready = acts.filter(a => a.ready), soon = acts.filter(a => !a.ready);
-  $('verbs').innerHTML = `<h2>${head}</h2>` + (o.bad ? `<p class="fine">${esc(o.bad)}</p>` : '') + `<div class="vlist">${ready.map(vb).join('')}</div>`
-    + (soon.length ? `<details class="later"${ready.length ? '' : ' open'}><summary>준비 중인 일 ${soon.length}개</summary><div class="vlist">${soon.map(vb).join('')}</div></details>` : '');
-}
 function josa(w, a, b) {
   const s = String(w).trim(), d = s.slice(-1), c = s.charCodeAt(s.length - 1);
   if (/[0-9]/.test(d)) { const has = '013678'.includes(d); return a === '으로' ? (has && !'178'.includes(d) ? a : b) : has ? a : b; }
@@ -666,38 +621,224 @@ function josa(w, a, b) {
   if (c < 0xac00 || c > 0xd7a3) return b;
   const j = (c - 0xac00) % 28; return a === '으로' ? (j === 0 || j === 8 ? b : a) : j ? a : b;
 }
-$('objs').addEventListener('click', e => {
-  const s = e.target.closest('[data-o]'), x = e.target.closest('[data-ox]');
-  if (s) { deskSel = +s.dataset.o; document.querySelectorAll('#objs .sel').forEach(b => b.setAttribute('aria-pressed', b === s)); renderVerbs(); }
-  if (x) { const i = +x.dataset.ox, [gone] = DESK.splice(i, 1); if (deskSel >= i) deskSel = Math.max(0, deskSel - 1); renderDesk(); toast(`${gone.name}${josa(gone.name, '을', '를')} 내려놨어요`); }
-});
-$('verbs').addEventListener('click', async e => {
-  const b = e.target.closest('.verb:not([disabled])'); if (!b) return;
-  const o = DESK[deskSel], href = b.dataset.href, sub = href.split('-')[1];
+
+/* ---------- 색: 장면과 도구 화면이 같은 색을 이어 써요 ---------- */
+const sceneOf = key => SCENES.find(s => s.id === key || s.views.includes(key));
+function paint(sc) {
+  const r = document.documentElement.style;
+  if (sc && sc.color) { r.setProperty('--scbg', sc.color); r.setProperty('--scfg', sc.ink); r.setProperty('--sc', sc.color); document.body.dataset.scene = sc.id; }
+  else { r.removeProperty('--scbg'); r.removeProperty('--scfg'); document.body.dataset.scene = ''; }
+  document.querySelectorAll('#rail button').forEach(b => b.setAttribute('aria-current', String(!!sc && b.dataset.to === sc.id)));
+}
+// 도구 화면: 세부 기능의 장면 색을 강조색으로 써요(합치기 파랑, 나누기 분홍처럼).
+function toolColor(view, sub) {
+  const sc = sceneOf(`${view}-${sub}`) || sceneOf(view);
+  const r = document.documentElement.style;
+  if (sc) { r.setProperty('--sc', sc.color); r.setProperty('--scink', sc.ink); } else { r.removeProperty('--sc'); r.removeProperty('--scink'); }
+  r.removeProperty('--scbg'); r.removeProperty('--scfg'); document.body.dataset.scene = '';
+}
+
+/* ---------- 장면 그리기 ---------- */
+const sheetSvg = (k, n = '') => `<span class="s-pp" style="--k:${k}"><i class="t"></i><i></i><i></i><i class="f"></i><i></i><i></i>${n ? `<em>${n}</em>` : ''}</span>`;
+function stageHtml(sc) {
+  switch (sc.stage) {
+    case 'merge': return `${sheetSvg('#007aff', '12쪽')}${sheetSvg('#ff375f', '5쪽')}`;
+    case 'split': return `<span class="s-pp half l" style="--k:#ff375f"><i class="t"></i><i></i><i></i><i class="f"></i><i></i><i></i></span><span class="s-pp half r" style="--k:#ff375f"><i class="t"></i><i></i><i></i><i class="f"></i><i></i><i></i></span><span class="cut"></span>`;
+    case 'pages': return [0, 1, 2].map(i => `<span class="s-pp s-sm p${i}" style="--k:#5e5ce6"><i class="t"></i><i></i><i></i><i class="f"></i><i></i><em>${i + 1}쪽</em></span>`).join('');
+    case 'crop': return `<span class="s-pp crop" style="--k:#0f9bb8"><i class="t"></i><i></i><i></i><i class="f"></i><i></i><i></i><span class="frame"></span></span>`;
+    case 'yt': return `<span class="vplay">${I.play}</span><span class="wave">${Array.from({ length: 22 }, (_, i) => `<i style="--h:${[30, 55, 80, 45, 95, 60, 35, 70, 100, 50, 25, 65, 90, 40, 75, 55, 85, 30, 60, 45, 70, 35][i]}"></i>`).join('')}</span>`;
+    default: return TOOLS.filter(t => t.status === 'soon').slice(0, 4).map((t, i) => `<span class="s-pp s-sm s-soon s${i}" style="--k:#34c759"><i class="t"></i><i></i><i></i><em>${esc(t.name.split(/[ ,]/)[0])}</em></span>`).join('');
+  }
+}
+function buildScenes() {
+  $('scenes').innerHTML = SCENES.map((sc, i) => `<section class="scn" id="sc-${sc.id}" data-s="${sc.id}" style="--c:${sc.color};--fg:${sc.ink}" aria-labelledby="h-${sc.id}">
+   <div class="sin"><div class="s-stx">
+    <p class="s-no"><b>${i + 1}</b>${esc(sc.name)}</p>
+    <h2 id="h-${sc.id}">${sc.lines.map(esc).join('<br>')}</h2>
+    <p class="slead">${esc(sc.lead)}</p>
+    <p class="s-tags">${sc.tags.map(t => `<span>${esc(t)}</span>`).join('')}</p>
+    ${sc.acts.length ? `<div class="s-acts">${sc.acts.map((a, j) => `<button type="button" class="s-go${j ? ' sub' : ''}" data-go="${sc.id}" data-a="${j}"></button>`).join('')}</div><p class="s-need" data-need="${sc.id}"></p>`
+      : `<ul class="soonl2">${TOOLS.filter(t => t.status === 'soon').map(t => `<li><b>${esc(t.name)}</b><span>${esc(t.desc)}</span></li>`).join('')}</ul>`}
+   </div><div class="s-stage st-${sc.stage}" aria-hidden="true">${stageHtml(sc)}</div></div>
+  </section>`).join('');
+  $('rail').innerHTML = [{ id: 'intro', name: '처음' }, ...SCENES, { id: 'end', name: '만든 파일' }].map(s => `<button type="button" data-to="${s.id}" aria-label="${esc(s.name)} 장면으로"><span>${esc(s.name)}</span></button>`).join('');
+  $('jump').innerHTML = SCENES.map(sc => `<a href="#home" data-jump="${sc.id}" style="--c:${sc.color};--fg:${sc.ink}">${esc(sc.name)}</a>`).join('');
+}
+
+/* ---------- 들고 있는 것 ---------- */
+const fits = a => DESK.filter(o => !o.bad && a.takes.includes(o.kind));
+const canDo = a => fits(a).length >= (a.min || 1);
+// 방금 든 것에 맞는 장면을 먼저 골라요. 유튜브 주소를 들었으면 PDF가 있어도 소리·영상 장면으로 가요.
+function sceneFor(kinds = []) {
+  for (const sc of SCENES) for (const a of sc.acts) if (canDo(a) && a.takes.some(k => kinds.includes(k))) return sc;
+  for (const sc of SCENES) for (const a of sc.acts) if (canDo(a)) return sc;
+  return null;
+}
+function renderHeld(added = 0) {
+  const has = DESK.length > 0;
+  $('held').hidden = !has;
+  $('objs').innerHTML = DESK.map((o, i) => `<div class="obj${i >= DESK.length - added ? ' enter' : ''}">${objThumb(o)}<span class="ot"><span class="nm">${esc(o.name)}</span><span class="meta">${esc(o.meta)}</span></span><button type="button" class="x" data-ox="${i}" aria-label="${esc(o.name)} 내려놓기">${I.x}</button></div>`).join('');
+  DESK.forEach(o => o.kind !== 'yt' && deskThumb(o));
+  // 버튼 글자와 필요한 것 안내
+  SCENES.forEach(sc => sc.acts.forEach((a, j) => {
+    const b = document.querySelector(`[data-go="${sc.id}"][data-a="${j}"]`); if (!b) return;
+    const f = fits(a), ok = canDo(a);
+    b.classList.toggle('ready', ok);
+    b.innerHTML = ok ? `${esc(a.label)}<small>${f.length > 1 ? f.length + '개' : esc(f[f.length - 1].name)}</small>` : esc({ '#pdf-merge': '합치기 열기', '#pdf-split': '나누기 열기', '#pdf-pages': '쪽 정리 열기', '#pdf-crop': '여백 자르기 열기' }[a.href] || a.label);
+  }));
+  SCENES.forEach(sc => {
+    const n = document.querySelector(`[data-need="${sc.id}"]`); if (!n || !sc.acts.length) return;
+    const a = sc.acts[0], f = fits(a);
+    n.textContent = canDo(a) ? '' : !DESK.length ? '맨 위에서 파일을 들고 오면 그 파일이 들어간 채로 열려요.'
+      : a.takes.includes('yt') ? '유튜브 주소를 들면 바로 받을 수 있어요.'
+      : a.min && f.length ? `${a.min}개 이상 들면 바로 합칠 수 있어요. 지금은 ${f.length}개예요.` : 'PDF를 들면 그 파일로 바로 열려요.';
+  });
+  document.querySelectorAll('#jump a').forEach(l => { const sc = SCENES.find(s => s.id === l.dataset.jump); l.classList.toggle('fit', !!DESK.length && sc.acts.some(canDo)); l.classList.toggle('dim', !!DESK.length && !sc.acts.some(canDo)); });
+  // 위쪽 막대의 들고 있는 것
+  const c = $('carry'); c.hidden = !has;
+  if (has) { const o = DESK[DESK.length - 1]; $('carryMini').className = 'mini ' + o.kind; $('carryTxt').textContent = DESK.length > 1 ? `${DESK.length}개 들고 있어요` : `${o.name}`; c.setAttribute('aria-label', `들고 있는 것: ${DESK.map(x => x.name).join(', ')}. 누르면 맨 위로 가요`); }
+}
+const objThumb = o => o.kind === 'pdf' ? `<span class="s-th pdf" data-th="${o.id}"><i class="t"></i><i></i><i></i><i class="f"></i><i></i></span>`
+  : o.kind === 'img' ? `<span class="s-th photo" data-th="${o.id}"></span>` : `<span class="s-th vid">${I.play}</span>`;
+async function deskThumb(o) {
+  const el = document.querySelector(`[data-th="${o.id}"]`); if (!el) return;
+  try {
+    if (o.kind === 'img') { o.src ||= URL.createObjectURL(o.file); el.style.backgroundImage = `url("${o.src}")`; el.classList.add('real'); return; }
+    if (o.bad) return;
+    if (!o.cv) { const lib = await pdfjs(); const pdf = await lib.getDocument({ data: await readBytes(o.file) }).promise; o.cv = (await renderPage(pdf, 0, 72)).cv; pdf.destroy(); }
+    const c = o.cv.cloneNode(); c.getContext('2d').drawImage(o.cv, 0, 0); el.replaceChildren(c); el.classList.add('real');
+  } catch { /* 미리보기가 안 돼도 종이 모양으로 둬요 */ }
+}
+// 들자마자: 파일이 위쪽 막대로 날아가 자리 잡고, 맞는 장면으로 내려가요.
+function flyToCarry(from) {
+  if (reduce || !from) return;
+  const c = $('carry'), a = from.getBoundingClientRect(), b = c.getBoundingClientRect(); if (!b.width) return;
+  const g = document.createElement('span'); g.className = 's-ghost'; document.body.append(g);
+  g.animate([{ transform: `translate(${a.left + a.width / 2 - 20}px,${a.top + a.height / 2 - 26}px) rotate(-8deg) scale(1.2)`, opacity: 1 },
+    { transform: `translate(${(a.left + b.left) / 2}px,${Math.min(a.top, b.top) - 60}px) rotate(6deg) scale(1)`, opacity: 1, offset: .55 },
+    { transform: `translate(${b.left + 4}px,${b.top + 2}px) rotate(0) scale(.6)`, opacity: .2 }], { duration: 700, easing: 'cubic-bezier(.5,0,.3,1)' }).onfinish = () => { g.remove(); c.animate([{ transform: 'scale(1.12)' }, { transform: 'none' }], { duration: 380, easing: 'cubic-bezier(.32,.72,0,1)' }); };
+}
+let lastFrom = null;
+function afterHold(n) {
+  renderHeld(n); flyToCarry(lastFrom); lastFrom = null;
+  const sc = sceneFor(DESK.slice(-n).map(o => o.kind));
+  toast(sc ? `${sc.name} 장면으로 갈게요. 다른 일은 내려서 골라요` : '내려서 할 일을 골라 보세요');
+  if (sc) setTimeout(() => jumpTo(sc.id), reduce ? 0 : 750);
+}
+async function deskAdd(files) {
+  const ok = files.filter(kindOf);
+  if (ok.length < files.length) toast('PDF, JPG, PNG만 들 수 있어요');
+  for (const f of ok) {
+    const o = { id: ++deskSeq, kind: kindOf(f), file: f, name: f.name, meta: kb(f.size) };
+    if (o.kind === 'pdf') { try { const n = await PdfOps.pageCount(await readBytes(f)); o.pages = n; o.meta = `${n}쪽, ${kb(f.size)}`; } catch (e) { o.bad = e.message; o.meta = '읽지 못한 PDF예요'; } }
+    DESK.push(o);
+  }
+  if (!ok.length) return;
+  if (curTool !== 'home') { pendingHold = ok.length; location.hash = 'home'; } else afterHold(ok.length);
+}
+let pendingHold = 0;
+function deskUrl(v) {
+  let u; try { u = new URL(v.trim()); } catch {}
+  if (!u || !YT_HOSTS.test(u.hostname)) { toast('유튜브 영상 주소를 넣어 주세요'); return false; }
+  const id = u.searchParams.get('v') || u.pathname.split('/').filter(Boolean).pop() || '';
+  DESK.push({ id: ++deskSeq, kind: 'yt', url: u.href, name: '유튜브 영상', meta: id ? `youtube ${id.slice(0, 11)}` : u.hostname });
+  if (curTool !== 'home') { pendingHold = 1; location.hash = 'home'; } else afterHold(1);
+  return true;
+}
+function renderHome() {
+  renderHeld();
+  if (pendingHold) { const n = pendingHold; pendingHold = 0; requestAnimationFrame(() => afterHold(n)); }
+  requestAnimationFrame(() => { onScroll(); watchScenes(); });
+}
+
+/* ---------- 장면 넘기기 ---------- */
+function jumpTo(id) {
+  const el = id === 'end' ? document.querySelector('.scn.end') : $('sc-' + id);
+  if (el) scrollTo({ top: el.getBoundingClientRect().top + scrollY - (id === 'intro' ? 0 : 56), behavior: reduce ? 'auto' : 'smooth' });
+}
+let io = null;
+function watchScenes() {
+  io?.disconnect();
+  io = new IntersectionObserver(es => es.forEach(e => {
+    if (!e.isIntersecting || curTool !== 'home') return;
+    const id = e.target.dataset.s; paint(sceneOf(id));
+    if (id === 'intro' || id === 'end') document.querySelectorAll('#rail button').forEach(b => b.setAttribute('aria-current', String(b.dataset.to === id)));
+  }), { rootMargin: '-62px 0px -88% 0px' });  // 머리 막대 바로 아래 띠에 걸린 장면의 색을 따라가요
+  document.querySelectorAll('.scn').forEach(s => io.observe(s));
+}
+// 스크롤하는 만큼 그림이 움직여요: 장면이 아래에서 들어와 가운데에 닿을 때까지 --p가 0에서 1로 가요.
+function onScroll() {
+  if (curTool !== 'home') return;
+  const vh = innerHeight;
+  document.querySelectorAll('.scn .s-stage').forEach(st => {
+    const r = st.closest('.scn').getBoundingClientRect();
+    if (r.bottom < -vh || r.top > vh * 2) return;
+    const p = reduce ? 1 : Math.min(1, Math.max(0, (vh * .95 - r.top) / (vh * .75)));
+    st.style.setProperty('--p', p.toFixed(3));
+  });
+  document.querySelectorAll('.scn .s-stx').forEach(t => { if (t.getBoundingClientRect().top < vh * .82) t.classList.add('s-on'); });
+  $('rail').classList.toggle('show', scrollY > vh * .4);
+}
+addEventListener('scroll', () => requestAnimationFrame(onScroll), { passive: true });
+addEventListener('resize', () => requestAnimationFrame(onScroll));
+
+/* ---------- 장면에서 도구로: 그 색이 화면을 덮었다가 도구가 열려요 ---------- */
+async function goScene(b) {
+  const sc = SCENES.find(s => s.id === b.dataset.go), a = sc.acts[+b.dataset.a], f = fits(a), ok = canDo(a);
   b.disabled = true;
   try {
-    if (o.kind === 'yt') { $('ytUrl').value = o.url; $('ytInfo').innerHTML = ''; }
-    else if (sub === 'merge') { M.items = []; await addToMerge(DESK.filter(x => x.file && !x.bad).map(x => x.file)); }
-    else await openDoc(o.file);
-    location.hash = href.slice(1);
-    if (o.kind === 'yt') setTimeout(() => $('ytInfoGo').click(), 50);
+    // 색이 화면을 다 덮은 다음에 파일을 넣고 도구로 넘어가요. 그래서 넘어가는 동안 화면이 튀지 않아요.
+    await flood(b, sc.color);
+    if (ok) {
+      if (a.takes.includes('yt')) { $('ytUrl').value = f[f.length - 1].url; $('ytInfo').innerHTML = ''; }
+      else if (a.href === '#pdf-merge') { M.items = []; await addToMerge(f.map(x => x.file)); }
+      else await openDoc(f[f.length - 1].file);
+    }
+    location.hash = a.href.slice(1);
+    if (location.hash === a.href) requestAnimationFrame(unflood);
+    if (ok && a.takes.includes('yt')) setTimeout(() => $('ytInfoGo').click(), 50);
   } finally { b.disabled = false; }
+}
+function flood(from, color) {
+  if (reduce) return Promise.resolve();
+  const fl = $('flood'), r = from.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+  const R = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+  fl.style.background = color; fl.classList.add('on');
+  return new Promise(res => fl.animate([{ clipPath: `circle(0px at ${x}px ${y}px)` }, { clipPath: `circle(${R}px at ${x}px ${y}px)` }], { duration: 480, easing: 'cubic-bezier(.65,0,.35,1)', fill: 'forwards' }).onfinish = res);
+}
+// 도구가 열리면 덮었던 색이 위쪽 막대로 걷혀 올라가요.
+function unflood() {
+  const fl = $('flood'); if (!fl.classList.contains('on') || curTool === 'home') return;
+  const an = fl.animate([{ clipPath: 'inset(0 0 0 0)' }, { clipPath: 'inset(0 0 100% 0)' }], { duration: 520, easing: 'cubic-bezier(.65,0,.35,1)', fill: 'forwards' });
+  an.onfinish = () => { fl.classList.remove('on'); fl.getAnimations().forEach(x => x.cancel()); };
+}
+
+/* ---------- 이벤트 ---------- */
+$('main').addEventListener('click', e => {
+  const g = e.target.closest('[data-go]'); if (g && !g.disabled) { goScene(g); return; }
+  const j = e.target.closest('[data-jump]'); if (j) { e.preventDefault(); jumpTo(j.dataset.jump); return; }
+  const x = e.target.closest('[data-ox]');
+  if (x) { const i = +x.dataset.ox, [gone] = DESK.splice(i, 1); gone?.src && URL.revokeObjectURL(gone.src); renderHeld(); toast(`${gone.name}${josa(gone.name, '을', '를')} 내려놨어요`); }
 });
-$('clearDesk').addEventListener('click', () => { const was = DESK.splice(0); renderDesk(); toast(`책상을 비웠어요`); was.forEach(o => o.src && URL.revokeObjectURL(o.src)); });
-dropZone($('tray'), $('homeFile'), deskAdd);
-$('moreFile').addEventListener('change', e => { deskAdd([...e.target.files]); e.target.value = ''; });
-[['urlForm', 'homeUrl'], ['urlForm2', 'homeUrl2']].forEach(([f, i]) => $(f).addEventListener('submit', e => { e.preventDefault(); if (deskUrl($(i).value)) $(i).value = ''; }));
-// 책상 화면에서 유튜브 주소를 붙여 넣으면 입력 칸이 아니어도 책상에 올려요.
+$('rail').addEventListener('click', e => { const b = e.target.closest('[data-to]'); if (b) jumpTo(b.dataset.to); });
+$('carry').addEventListener('click', () => { if (curTool !== 'home') location.hash = 'home'; else jumpTo('intro'); });
+$('clearDesk').addEventListener('click', () => { const was = DESK.splice(0); renderHeld(); toast('모두 내려놨어요'); was.forEach(o => o.src && URL.revokeObjectURL(o.src)); });
+dropZone($('tray'), $('homeFile'), files => { lastFrom = $('tray'); deskAdd(files); });
+$('homeFile').addEventListener('click', () => lastFrom = $('tray'));
+$('moreFile').addEventListener('change', e => { lastFrom = e.target.closest('label'); deskAdd([...e.target.files]); e.target.value = ''; });
+$('urlForm').addEventListener('submit', e => { e.preventDefault(); lastFrom = $('homeUrl'); if (deskUrl($('homeUrl').value)) $('homeUrl').value = ''; });
+// 첫 화면에서 유튜브 주소나 파일을 붙여 넣으면 입력 칸이 아니어도 들어요.
 addEventListener('paste', e => {
   if (curTool !== 'home' || /input|textarea/i.test(document.activeElement?.tagName)) return;
   const t = e.clipboardData?.getData('text') || ''; if (/youtu\.?be/.test(t)) { e.preventDefault(); deskUrl(t); }
   else if (e.clipboardData?.files?.length) { e.preventDefault(); deskAdd([...e.clipboardData.files]); }
 });
-// 만든 파일: 다시 받기와 이어서 손보기
+// 만든 파일: 다시 받기와 다시 들기
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-rec]'); if (b) { const r = R[+b.dataset.rec]; r && saveFile(r.name, r.blob, true); }
-  const c = e.target.closest('[data-cont]'); if (c) { const r = R[+c.dataset.cont]; if (r) deskAdd([new File([r.blob], r.name, { type: r.blob.type || MIME.pdf })]); }
+  const c = e.target.closest('[data-cont]'); if (c) { const r = R[+c.dataset.cont]; if (r) { lastFrom = c; deskAdd([new File([r.blob], r.name, { type: r.blob.type || MIME.pdf })]); } }
 });
+buildScenes();
 
 /* ====================== 모든 도구 ======================
    올리는 것의 종류로 묶어요. 찾기는 할 일 이름뿐 아니라 '합치기', 'mp3' 같은 다른 이름까지 찾아요. */
@@ -916,14 +1057,14 @@ const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 // 화면에 들어올 때 머리와 카드가 차례로 떠올라요.
 function enter(v) {
   if (!v || reduce) return;
-  const els = v.querySelectorAll('.tray:not([hidden]) > *, .obj, .verbs > h2, .verb, .ph, .callout, .bh, .utabs, .sub:not([hidden]) > .card, .sub:not([hidden]) > .drop, .ytgrid > *, .notice, .pipe > div, .res, .recent');
+  const els = v.querySelectorAll('.intro .sin > *:not([hidden]), .ph, .callout, .bh, .utabs, .sub:not([hidden]) > .card, .sub:not([hidden]) > .drop, .ytgrid > *, .notice, .pipe > div, .res, .recent');
   els.forEach((e, i) => { e.classList.add('rv'); e.style.setProperty('--i', i); });
   v.classList.remove('enter'); void v.offsetWidth; v.classList.add('enter');
   clearTimeout(v._t); v._t = setTimeout(() => v.classList.remove('enter'), 1200);
 }
 // 카드와 분류 표지 위에서 커서를 따라 빛이 번져요.
 document.addEventListener('pointermove', e => {
-  const c = e.target.closest?.('.verb, .obj, .tray'); if (!c) return;
+  const c = e.target.closest?.('.go, .obj, .jump a'); if (!c) return;
   const r = c.getBoundingClientRect();
   c.style.setProperty('--mx', (e.clientX - r.left) + 'px'); c.style.setProperty('--my', (e.clientY - r.top) + 'px');
 }, { passive: true });
