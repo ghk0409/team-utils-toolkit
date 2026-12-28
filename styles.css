@@ -789,3 +789,13 @@ textarea.in{height:auto;min-height:96px;padding:10px 12px;line-height:1.5;resize
 .cpres b{text-align:right;font-variant-numeric:tabular-nums}
 @keyframes cpgrow{from{transform:scaleX(0)}}
 @media (prefers-reduced-motion:reduce){.cpres .bar i{animation:none}}
+
+/* 자르기: 미리보기와 구간 막대 */
+#clVid{display:block;width:100%;max-height:420px;border-radius:var(--r-md,14px);background:#000}
+#clVid.audio{height:54px;background:transparent}
+.cltrack{position:relative;align-self:stretch;width:100%;box-sizing:border-box;height:14px;margin-top:12px;border-radius:var(--pill);background:color-mix(in srgb,currentColor 10%,transparent);cursor:pointer}
+.cltrack .sel{position:absolute;top:0;bottom:0;border-radius:inherit;background:var(--sc,#ff9500);transition:left .25s var(--spring),width .25s var(--spring)}
+.cltrack .head{position:absolute;top:-4px;bottom:-4px;width:3px;margin-left:-1.5px;border-radius:2px;background:var(--ink-deep)}
+.twoc{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.row.gap{display:flex;flex-wrap:wrap;gap:8px}
+@media (prefers-reduced-motion:reduce){.cltrack .sel{transition:none}}

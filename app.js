@@ -103,6 +103,7 @@ async function saveFile(name, data, again) {
 const readBytes = f => f.arrayBuffer().then(b => new Uint8Array(b));
 const isPdf = f => /pdf$/i.test(f.type) || /\.pdf$/i.test(f.name);
 const isImg = f => /^image\/(png|jpe?g)$/i.test(f.type) || /\.(png|jpe?g)$/i.test(f.name);
+const isMedia = f => /^(video|audio)\//.test(f.type) || /\.(mp4|m4v|mov|webm|mkv|mp3|m4a|aac|wav|ogg|oga|opus|flac)$/i.test(f.name);
 
 /* ---------- PDF.js (thumbnails, previews) ---------- */
 const loadScript = src => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => no(new Error('라이브러리를 불러오지 못했어요')); document.head.append(s); });
@@ -141,7 +142,7 @@ async function renderPage(pdf, n, cssW, cv) {
    주소: #home, #cat-분류id, #search, #files, #도구id, #도구id-세부id (예: #pdf-merge), #settings */
 const { INPUTS, TOOLS } = window.TOOLKIT;
 // 더 붙은 도구(more.js): PDF를 그림으로, 사진 바꾸기, 쪽 번호·워터마크, QR 코드, 개인정보 가리기
-const MORE = ['pdf2img', 'imgconv', 'stamp', 'qr', 'redact', 'compress'];
+const MORE = ['pdf2img', 'imgconv', 'stamp', 'qr', 'redact', 'compress', 'clip'];
 const VIEWS = ['home', 'files', 'pdf', 'youtube', 'settings', ...MORE];
 const TOOL_VIEWS = ['pdf', 'youtube', ...MORE];
 const ALIAS = { merge: 'pdf-merge', split: 'pdf-split', pages: 'pdf-pages', crop: 'pdf-crop', server: 'settings', ideas: 'home', all: 'home' };
@@ -670,7 +671,7 @@ $('cropGo').addEventListener('click', () => {
    들고 있는 것과 만든 파일 목록은 이 브라우저 창 안에만 있어요. */
 const { SCENES } = window.TOOLKIT;
 const DESK = []; let deskSeq = 0;
-const kindOf = f => isPdf(f) ? 'pdf' : isImg(f) ? 'img' : null;
+const kindOf = f => isPdf(f) ? 'pdf' : isImg(f) ? 'img' : isMedia(f) ? 'media' : null;
 const ACTS = () => TOOLS.flatMap(t => t.subs ? t.subs.map(([sid, tab, d, act, takes]) => ({ tool: t, sid, title: act || tab, desc: d || '', takes: takes || t.takes, href: `#${t.id}-${sid}`, ready: t.status === 'ready' }))
   : [{ tool: t, sid: null, title: t.name, desc: t.desc, takes: t.takes, href: '#' + t.id, ready: t.status === 'ready' }]);
 function markTop(view) { document.querySelectorAll('.top a[href^="#"]').forEach(a => a.getAttribute('href').slice(1) === view ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')); }
@@ -761,6 +762,7 @@ function needText(a) {
   if (a.takes.includes('yt')) return any ? '지금 든 것은 유튜브 주소가 아니에요. 맨 위에 주소를 붙여 넣으면 그 영상으로 바로 받아요.' : '맨 위에 유튜브 주소를 붙여 넣으면 그 영상으로 바로 받아요.';
   if (a.min) return f.length ? `${a.min}개 이상 들면 바로 합칠 수 있어요. 지금은 ${f.length}개예요.` : '맨 위에서 PDF나 사진을 두 개 이상 들면 그 파일들로 바로 합쳐요.';
   if (a.takes.includes('link')) return '열고 링크나 글자를 넣으면 바로 만들어져요.';
+  if (a.takes.includes('media')) return any ? '지금 든 것 중에 영상이나 녹음이 없어요. MP4나 MP3를 들면 그 파일로 바로 열려요.' : '맨 위에서 영상이나 녹음 파일을 들면 그 파일이 들어간 채로 열려요.';
   if (a.takes.includes('img') && !a.takes.includes('pdf')) return any ? '지금 든 것 중에 사진이 없어요. JPG나 PNG를 들면 그 사진으로 바로 열려요.' : '맨 위에서 사진(JPG, PNG)을 들면 그 사진이 들어간 채로 열려요.';
   return any ? '지금 든 것 중에 PDF가 없어요. PDF를 들면 그 파일로 바로 열려요.' : '맨 위에서 PDF를 들면 그 파일이 들어간 채로 열려요.';
 }
@@ -808,13 +810,14 @@ function afterHold(n) {
   // 방금 든 것이 모두 열 수 없는 파일이면 장면으로 내려가지 않고 이유만 알려요.
   const fresh = DESK.slice(-n);
   if (fresh.length && fresh.every(o => o.bad)) { toast(fresh[fresh.length - 1].bad); return; }
-  const sc = sceneFor(fresh.filter(o => !o.bad).map(o => o.kind));
+  const kinds = fresh.filter(o => !o.bad).map(o => o.kind), sc = sceneFor(kinds);
   toast(sc ? `${sc.name} 장면으로 갈게요. 다른 일은 내려서 골라요` : '내려서 할 일을 골라 보세요');
-  if (sc) setTimeout(() => jumpTo(sc.id, sc.steps ? 0 : null), reduce ? 0 : 750);
+  const k = sc?.steps ? Math.max(0, sc.steps.findIndex(st => { const a = sc.acts[st.act]; return canDo(a) && a.takes.some(t => kinds.includes(t)); })) : null;
+  if (sc) setTimeout(() => jumpTo(sc.id, k), reduce ? 0 : 750);
 }
 async function deskAdd(files) {
   const ok = files.filter(kindOf);
-  if (ok.length < files.length) toast('PDF, JPG, PNG만 들 수 있어요');
+  if (ok.length < files.length) toast('PDF, 사진(JPG, PNG), 영상, 녹음 파일만 들 수 있어요');
   for (const f of ok) {
     const o = { id: ++deskSeq, kind: kindOf(f), file: f, name: f.name, meta: kb(f.size) };
     if (o.kind === 'pdf') { try { const n = await PdfOps.pageCount(await readBytes(f)); o.pages = n; o.meta = `${n}쪽, ${kb(f.size)}`; } catch (e) { o.bad = e.message; o.meta = e.code === 'encrypted' ? '암호가 걸려 있어 열 수 없어요' : '깨졌거나 PDF가 아니라 열 수 없어요'; } }

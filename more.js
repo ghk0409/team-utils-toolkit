@@ -5,7 +5,7 @@
   'use strict';
   const { $, esc, kb, toast, say, saveFile, readBytes, isPdf, dropZone, baseName, fillIcons, placeAll, loadAny, pdfjs, renderPage } = window.TK;
   const PdfOps = window.PdfOps;
-  const MORE_HREF = { '#pdf2img': 'pdf2img', '#imgconv': 'imgconv', '#stamp': 'stamp', '#qr': 'qr', '#redact': 'redact', '#compress': 'compress' };
+  const MORE_HREF = { '#pdf2img': 'pdf2img', '#imgconv': 'imgconv', '#stamp': 'stamp', '#qr': 'qr', '#redact': 'redact', '#compress': 'compress', '#clip': 'clip' };
   const MAX_PX = 16e6;                 // 브라우저가 그릴 수 있는 그림 한 장의 넉넉한 한계(가로×세로)
   const pressed = (box, v) => box.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === v)));
   const pick = (id, cb) => { const box = $(id); box.addEventListener('click', e => { const b = e.target.closest('button[data-v]'); if (!b) return; pressed(box, b.dataset.v); cb(b.dataset.v); placeAll?.(); }); return () => box.querySelector('[aria-pressed=true]')?.dataset.v; };
@@ -518,6 +518,7 @@
       else if (id === 'stamp') await ST.open(f);
       else if (id === 'redact') await RP.open(f);
       else if (id === 'compress') await CP.open(f);
+      else if (id === 'clip') await window.Clip?.open(f);
       else if (id === 'imgconv') { IC.items.splice(0).forEach(g => g.thumb && URL.revokeObjectURL(g.thumb)); await icAdd(files); }
     },
     show(view, sub) {
@@ -526,6 +527,7 @@
       if (view === 'qr') { setTimeout(() => $('qrText').focus(), 60); qrLib().catch(() => say('qrMsg', 'QR 코드 도구를 불러오지 못했어요. 인터넷 연결을 확인하고 새로 고쳐 주세요.', 'err')); }
       if (view === 'imgconv') icRender();
       if (view === 'redact') rdReady();
+      if (view === 'clip') window.Clip?.show(sub);
       requestAnimationFrame(() => placeAll?.());
     }
   };

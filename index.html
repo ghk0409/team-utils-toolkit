@@ -33,14 +33,14 @@
    <h1 id="h-intro">파일 하나,<br><span class="grad">할 일은 장면마다</span></h1>
    <p class="lead">PDF나 사진을 올리거나 유튜브 주소를 붙여 넣으면 맞는 장면으로 데려다 드려요. 그냥 내려 보면 할 수 있는 일이 한 장면씩 나와요.</p>
    <div class="pick" id="tray">
-    <label class="btn pri lg">파일 고르기<input type="file" id="homeFile" multiple accept="application/pdf,.pdf,image/png,image/jpeg"></label>
+    <label class="btn pri lg">파일 고르기<input type="file" id="homeFile" multiple accept="application/pdf,.pdf,image/png,image/jpeg,video/*,audio/*"></label>
     <form class="paste" id="urlForm"><label class="sr" for="homeUrl">유튜브 주소</label><input class="in" id="homeUrl" placeholder="유튜브 주소 붙여 넣기" autocomplete="off" inputmode="url"><button class="btn ghost" type="submit">들기</button></form>
-    <p class="fine">놓아도 돼요. PDF, JPG, PNG는 이 브라우저 안에서만 다뤄요.</p>
+    <p class="fine">놓아도 돼요. PDF, 사진, 영상, 녹음은 이 브라우저 안에서만 다뤄요.</p>
    </div>
    <div class="held" id="held" hidden>
     <h2 class="hh">들고 있는 것</h2>
     <div class="objs" id="objs"></div>
-    <div class="hmore"><label class="addmore"><input type="file" id="moreFile" multiple accept="application/pdf,.pdf,image/png,image/jpeg"><span data-i="plus"></span>더 들기</label><button class="linkbtn" id="clearDesk" type="button">모두 내려놓기</button></div>
+    <div class="hmore"><label class="addmore"><input type="file" id="moreFile" multiple accept="application/pdf,.pdf,image/png,image/jpeg,video/*,audio/*"><span data-i="plus"></span>더 들기</label><button class="linkbtn" id="clearDesk" type="button">모두 내려놓기</button></div>
    </div>
    <nav class="jump" id="jump" aria-label="장면 바로 가기"></nav>
   </div>
@@ -249,6 +249,56 @@
 </section>
 
 <!-- PDF를 그림으로 -->
+<section class="view tool" id="v-clip" hidden>
+ <div class="page">
+ <nav class="crumb" aria-label="위치"><a href="#home" class="back"><span data-i="back"></span>장면으로</a></nav>
+ <div class="th">
+  <div class="ph"><span class="pico" style="margin-top:20px"><span data-i="video"></span></span><h1>영상 자르기, GIF 만들기</h1><p class="lead">영상이나 녹음에서 필요한 부분만 잘라요. 짧은 장면은 GIF로 만들어요.</p></div>
+  <div class="acts"><span class="badge ok"><span data-i="lock"></span>브라우저에서 처리</span></div>
+ </div>
+ <div class="utabs" id="clSubs" role="tablist" aria-label="할 일">
+  <a href="#clip-cut" data-s="cut" role="tab" aria-selected="true">자르기</a>
+  <a href="#clip-gif" data-s="gif" role="tab" id="clGifTab">GIF 만들기</a>
+ </div>
+  <label class="drop" id="clDrop">
+   <input type="file" id="clFile" accept="video/*,audio/*,.mkv,.m4a">
+   <span class="dico" data-i="upload"></span>
+   <b>영상이나 녹음 파일 하나를 놓거나 골라 주세요</b>
+   <span class="dsub">MP4, MOV, WebM, MP3, M4A, WAV. 파일은 이 브라우저 밖으로 나가지 않아요</span>
+  </label>
+  <div class="card docbar" id="clBar" hidden>
+   <span class="ficon" data-i="video"></span>
+   <div class="nm"><b id="clName"></b><span id="clMeta"></span></div>
+   <label class="btn ghost sm">다른 파일<input type="file" id="clSwap" accept="video/*,audio/*,.mkv,.m4a"></label>
+  </div>
+  <div class="duo" id="clMain" hidden>
+   <div class="pvcard">
+    <video id="clVid" controls playsinline preload="metadata"></video>
+    <div class="cltrack" id="clTrack" aria-hidden="true"><span class="sel" id="clSel"></span><span class="head" id="clHead"></span></div>
+   </div>
+   <div class="card pad">
+    <h3>어디부터 어디까지</h3>
+    <div class="twoc" style="margin-top:12px">
+     <label class="fld"><span>시작 (분:초)</span><input class="in" id="clStart" inputmode="decimal" autocomplete="off"></label>
+     <label class="fld"><span>끝 (분:초)</span><input class="in" id="clEnd" inputmode="decimal" autocomplete="off"></label>
+    </div>
+    <div class="row gap" style="margin-top:8px"><button type="button" class="btn ghost sm" id="clSetS">지금 보는 곳을 시작으로</button><button type="button" class="btn ghost sm" id="clSetE">지금 보는 곳을 끝으로</button></div>
+    <div id="clCut" style="margin-top:14px">
+     <label class="chk"><input type="checkbox" id="clExact"> 고른 시각에 정확히 맞추기 (영상을 다시 변환해서 더 걸려요)</label>
+     <label class="chk" style="margin-top:8px"><input type="checkbox" id="clMute"> 소리 빼기</label>
+    </div>
+    <div id="clGif" hidden style="margin-top:14px">
+     <div class="twoc">
+      <label class="fld"><span>폭</span><select class="in" id="clGw"><option value="320">작게 (320px)</option><option value="480" selected>보통 (480px)</option><option value="640">크게 (640px)</option></select></label>
+      <label class="fld"><span>초당 장면</span><select class="in" id="clGf"><option value="8">8장 (가볍게)</option><option value="12" selected>12장</option><option value="15">15장 (부드럽게)</option></select></label>
+     </div>
+     <p class="fine" style="margin-top:8px">GIF는 소리가 없고 20초까지 만들 수 있어요. 길수록 파일이 커져요.</p>
+    </div>
+    <div class="act"><p class="msg" id="clMsg" aria-live="polite"></p><button class="btn pri" id="clGo">잘라서 받기</button></div>
+   </div>
+  </div>
+ </div>
+</section>
 <section class="view tool" id="v-compress" hidden>
  <div class="page">
  <nav class="crumb" aria-label="위치"><a href="#home" class="back"><span data-i="back"></span>장면으로</a></nav>
@@ -523,7 +573,7 @@
 
 <div class="page"><footer class="foot">
   <p><b>팀 유틸 툴킷</b>은 <a href="https://toolkit.weissflow.dev">팀 AI 툴킷</a>의 형제 도구예요.</p>
-  <details class="lic"><summary>오픈소스 고지</summary><p>pdf-lib (MIT), PDF.js (Apache-2.0), qrcode-generator (MIT, Kazuhiko Arase), MuPDF (AGPL-3.0, Artifex, <a href="https://mupdf.com/releases" target="_blank" rel="noopener">소스 코드</a>), yt-dlp (Unlicense), FFmpeg (LGPL/GPL), FastAPI (MIT), Pretendard (OFL).</p><p>팀 유틸 툴킷은 AGPL-3.0으로 공개돼 있어요. 전체 소스 코드는 <a href="https://github.com/ghk0409/team-utils-toolkit" target="_blank" rel="noopener">GitHub</a>에서 받을 수 있어요.</p></details>
+  <details class="lic"><summary>오픈소스 고지</summary><p>pdf-lib (MIT), PDF.js (Apache-2.0), qrcode-generator (MIT, Kazuhiko Arase), Mediabunny (MPL-2.0), gifenc (MIT), MuPDF (AGPL-3.0, Artifex, <a href="https://mupdf.com/releases" target="_blank" rel="noopener">소스 코드</a>), yt-dlp (Unlicense), FFmpeg (LGPL/GPL), FastAPI (MIT), Pretendard (OFL).</p><p>팀 유틸 툴킷은 AGPL-3.0으로 공개돼 있어요. 전체 소스 코드는 <a href="https://github.com/ghk0409/team-utils-toolkit" target="_blank" rel="noopener">GitHub</a>에서 받을 수 있어요.</p></details>
 </footer></div>
 </main>
 <nav class="rail" id="rail" aria-label="장면" hidden></nav>
@@ -538,6 +588,7 @@
 <script src="tools.js"></script>
 <script src="app.js"></script>
 <script src="more.js"></script>
+<script src="clip.js"></script>
 <script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
 </body>
 </html>

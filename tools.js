@@ -64,12 +64,13 @@ window.TOOLKIT = {
         { name: '개인정보 가리기', lines: ['보이면 안 될 곳은', '까맣게'], lead: '이름, 연락처, 주민번호를 가리고, 가린 곳의 글자와 그림은 파일에서 지워요. 나머지 글자는 그대로 검색돼요.', tags: ['직접 칠하기', '찾아서 가리기', '원문 안 남김'], act: 1 }
       ], views: ['stamp', 'redact'] },
     { id: 'yt', name: '소리·영상 받기', color: '#ff9500', ink: '#1d1d1f', lines: ['영상에서', '소리만 쏙'], stage: 'yt',
-      lead: '유튜브 주소로 MP3나 MP4를 받아요.', tags: ['유튜브', '사내 서버'], note: '연구·분석용 사내 전용이에요. 받은 파일은 밖에 다시 올리지 말아 주세요.',
-      acts: [{ href: '#youtube-audio', label: '이 영상에서 소리 받기', idle: '소리 받기 열기', takes: ['yt'] }, { href: '#youtube-video', label: '이 영상 그대로 받기', idle: '영상 받기 열기', takes: ['yt'] }],
+      lead: '유튜브 주소로 MP3나 MP4를 받고, 받은 파일에서 필요한 장면만 잘라요.', tags: ['유튜브', '자르기·GIF'], note: '연구·분석용 사내 전용이에요. 받은 파일은 밖에 다시 올리지 말아 주세요.',
+      acts: [{ href: '#youtube-audio', label: '이 영상에서 소리 받기', idle: '소리 받기 열기', takes: ['yt'] }, { href: '#youtube-video', label: '이 영상 그대로 받기', idle: '영상 받기 열기', takes: ['yt'] }, { href: '#clip', label: '이 파일 자르기', idle: '자르기·GIF 열기', takes: ['media'] }],
       steps: [
         { name: '소리 받기', lines: ['영상에서', '소리만 쏙'], lead: '강연, 인터뷰, 회의 녹화를 MP3, M4A, WAV로 받아요. 음질과 필요한 구간만 골라 받을 수 있어요.', tags: ['MP3, M4A, WAV', '음질 선택', '구간 선택'], act: 0 },
-        { name: '영상 받기', lines: ['영상은', '화질 그대로'], lead: '연구 자료로 쓸 영상을 MP4로 받아요. 4K부터 360p까지 화질과 필요한 구간을 골라요.', tags: ['MP4', '화질 선택', '구간 선택'], act: 1 }
-      ], views: ['youtube'] },
+        { name: '영상 받기', lines: ['영상은', '화질 그대로'], lead: '연구 자료로 쓸 영상을 MP4로 받아요. 4K부터 360p까지 화질과 필요한 구간을 골라요.', tags: ['MP4', '화질 선택', '구간 선택'], act: 1 },
+        { name: '자르기·GIF', lines: ['필요한 장면만', '잘라 내고'], lead: '받은 영상이나 녹음에서 필요한 부분만 잘라요. 짧은 장면은 GIF로 만들어 문서나 메신저에 붙여요.', tags: ['다시 변환 없이 빠르게', 'GIF', '브라우저 안'], act: 2 }
+      ], views: ['youtube', 'clip'] },
     { id: 'soon', name: '곧 생길 일', color: '#34c759', ink: '#08210f', lines: ['곧 생길', '도구들'], stage: 'soon',
       lead: '사내 서버로 처리할 도구들이에요. 생기면 맞는 장면에 걸음으로 더해져요.', tags: ['준비 중'], acts: [], views: [] }
   ],
@@ -98,8 +99,9 @@ window.TOOLKIT = {
       desc: 'Word·PowerPoint·Excel을 PDF로 바꿔요. HWP는 따로 확인이 필요해요.', keys: 'word ppt excel docx pptx xlsx hwp 변환' },
     { id: 'transcribe', cat: 'media', icon: 'audio', name: '받아쓰기', takes: 'media', where: 'server', status: 'soon',
       desc: '회의 녹음이나 추출한 오디오를 SRT 자막·텍스트로 바꿔요.', keys: 'whisper 자막 srt 받아쓰기 녹음 transcribe' },
-    { id: 'clip', cat: 'media', icon: 'video', name: '영상 자르기, GIF 만들기', takes: 'media', where: 'server', status: 'soon',
-      desc: '받은 영상에서 장면만 잘라 MP4나 GIF로 만들어요.', keys: 'gif clip 영상 자르기 ffmpeg' },
+    { id: 'clip', cat: 'media', icon: 'video', name: '영상 자르기, GIF 만들기', takes: 'media', where: 'browser', status: 'ready',
+      desc: '영상이나 녹음에서 필요한 부분만 잘라요. 짧은 장면은 GIF로 만들어요.', subs: [['cut', '자르기', '다시 변환 없이 빠르게', '자르기', 'media'], ['gif', 'GIF', '짧은 장면을 움직이는 그림으로', 'GIF 만들기', 'media']],
+      keys: 'gif clip trim cut video audio mp4 mp3 영상 동영상 녹음 자르기 잘라내기 구간 움짤' },
     { id: 'imgconv', cat: 'image', icon: 'img', name: '사진 크기, 형식 바꾸기', takes: 'img', where: 'browser', status: 'ready',
       desc: '여러 장을 한 번에 줄이고 JPG·PNG·WebP로 바꿔요.', keys: 'image photo resize webp jpg jpeg png 사진 이미지 리사이즈 줄이기 용량 변환' },
     { id: 'qr', cat: 'text', icon: 'qr', name: 'QR 코드 만들기', takes: 'link', where: 'browser', status: 'ready',
