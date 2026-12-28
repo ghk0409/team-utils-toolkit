@@ -7,14 +7,17 @@
 | 도구 | 세부 기능 | 어디서 처리 |
 | --- | --- | --- |
 | PDF 편집기 | 합치기 (PDF·JPG·PNG, 파일마다 쪽 범위), 나누기 (범위·몇 쪽씩·한 쪽씩, ZIP), 페이지 편집 (순서·회전·빼기·되돌리기), 자르기 (mm·%, 잘라 낸 부분 파일에서 지우기) | 브라우저 |
+| PDF 용량 줄이기 | 조금·보통·많이, 사진만 줄이고 글자·책갈피·입력 칸은 그대로 | 브라우저 |
 | PDF를 그림으로 | 쪽마다 PNG·JPG, 해상도 96·150·300dpi, 여러 쪽은 ZIP | 브라우저 |
 | 사진 바꾸기 | JPG·PNG·WebP 바꾸기, 크기 줄이기, 품질, 사진 방향(EXIF) 바로잡기, 위치 정보 빼기 | 브라우저 |
 | 쪽 번호·워터마크 | 쪽 번호 (자리·모양·시작 번호), 글자 워터마크 (한글, 각도, 투명도), 누운 쪽도 보이는 방향대로 | 브라우저 |
 | QR 코드 | 링크나 글을 QR로, PNG·SVG | 브라우저 |
 | 개인정보 가리기 | 직접 칠하기, 전화번호·이메일·주민등록번호·낱말 찾기, 가린 곳의 글자·그림·도형을 파일에서 지우기 | 브라우저 |
+| 글자 인식 (OCR) | 스캔 PDF·사진에서 한국어·영어 읽기, 보이지 않는 글자 층을 얹은 검색되는 PDF, TXT | 브라우저 |
+| 영상 자르기, GIF | 영상·녹음 자르기 (다시 변환 없이 빠르게, 또는 정확하게), 소리 빼기, GIF (폭·초당 장면, 20초까지) | 브라우저 |
 | 유튜브 추출 | 영상 MP4, 오디오 MP3·M4A·WAV, 화질·음질·구간 선택 | 사내 서버 |
 
-준비 중인 도구(PDF 용량 줄이기, OCR, 문서를 PDF로, 받아쓰기, 영상 자르기)는 "곧 생길 도구들" 장면과 "모든 도구" 창에 흐리게 보여요.
+준비 중인 도구(문서를 PDF로, 받아쓰기)는 "곧 생길 도구들" 장면과 "모든 도구" 창에 흐리게 보여요.
 
 PDF와 사진 도구는 파일을 서버로 보내지 않아요. 브라우저 안에서 [pdf-lib](https://github.com/Hopding/pdf-lib), [PDF.js](https://github.com/mozilla/pdf.js), [MuPDF](https://mupdf.com) (WebAssembly)로 처리해요.
 
@@ -31,10 +34,12 @@ index.html     화면
 styles.css     디자인 (기준은 DESIGN.md)
 app.js         화면 동작
 pdfops.js      PDF 처리 함수 (합치기·나누기·회전·자르기·ZIP)
-more.js        새 도구 화면 (그림으로, 사진 바꾸기, 쪽 번호·워터마크, QR, 가리기)
-pdfmu.js       MuPDF로 지우기 (가리기, 잘라 낸 부분 지우기)
+more.js        새 도구 화면 (그림으로, 사진 바꾸기, 쪽 번호·워터마크, QR, 가리기, 용량 줄이기)
+clip.js        영상·녹음 자르기와 GIF (Mediabunny, gifenc)
+ocr.js         글자 인식 (Tesseract.js, 한국어·영어 모델)
+pdfmu.js       MuPDF로 하는 일 (가리기, 잘라 낸 부분 지우기, 책갈피 살려 합치기·나누기, 용량 줄이기)
 pdfwork.js     pdfmu.js를 돌리는 Web Worker
-vendor/        MuPDF 1.28.6 (npm 패키지 mupdf에서 그대로 가져옴, AGPL-3.0)
+vendor/        MuPDF 1.28.6 (AGPL-3.0), Mediabunny 1.66.8 (MPL-2.0), gifenc 1.0.3 (MIT), Tesseract.js 7.0.0와 tesseract.js-core (Apache-2.0), 한국어·영어 모델 tessdata_best (Apache-2.0). 모두 npm 패키지를 바꾸지 않고 그대로 넣었어요
 server/        유튜브 추출 서버 (FastAPI + yt-dlp + ffmpeg)
 tools.js       도구 목록과 장면 (받는 것, 도구, 세부 기능, 상태, 장면 색)
 DESIGN.md      디자인 기준 (색으로 넘기는 장면)
@@ -174,6 +179,6 @@ TOOLKIT_TOKEN=팀에서-정한-값 WEB_DIR=.. LOG_DIR=logs uvicorn app:app --hos
 
 함께 쓰는 라이브러리와 글꼴은 각자의 라이선스를 따라요.
 
-pdf-lib (MIT), PDF.js (Apache-2.0), qrcode-generator (MIT), MuPDF (AGPL-3.0), yt-dlp (Unlicense), FFmpeg (LGPL/GPL), FastAPI (MIT), Pretendard (OFL).
+pdf-lib (MIT), PDF.js (Apache-2.0), qrcode-generator (MIT), MuPDF (AGPL-3.0), Mediabunny (MPL-2.0), gifenc (MIT), Tesseract.js (Apache-2.0), tessdata_best (Apache-2.0), yt-dlp (Unlicense), FFmpeg (LGPL/GPL), FastAPI (MIT), Pretendard (OFL).
 
 MuPDF는 [Artifex](https://artifex.com)의 AGPL-3.0 소프트웨어예요. `vendor/mupdf-1.28.6/`에 바꾸지 않은 그대로 들어 있고, 라이선스 전문은 같은 폴더의 `LICENSE`, 소스 코드는 <https://mupdf.com/releases>와 npm 패키지 `mupdf@1.28.6`에 있어요. MuPDF가 툴킷 페이지와 함께 사용자 브라우저로 내려가므로, 툴킷 화면의 오픈소스 고지에 이 저장소 주소를 적어 두었어요. 저장소를 비공개로 바꾸면 소스를 받을 다른 방법을 고지에 적어 주세요.

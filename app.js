@@ -103,6 +103,7 @@ async function saveFile(name, data, again) {
 const readBytes = f => f.arrayBuffer().then(b => new Uint8Array(b));
 const isPdf = f => /pdf$/i.test(f.type) || /\.pdf$/i.test(f.name);
 const isImg = f => /^image\/(png|jpe?g)$/i.test(f.type) || /\.(png|jpe?g)$/i.test(f.name);
+const isMedia = f => /^(video|audio)\//.test(f.type) || /\.(mp4|m4v|mov|webm|mkv|mp3|m4a|aac|wav|ogg|oga|opus|flac)$/i.test(f.name);
 
 /* ---------- PDF.js (thumbnails, previews) ---------- */
 const loadScript = src => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => no(new Error('라이브러리를 불러오지 못했어요')); document.head.append(s); });
@@ -141,7 +142,7 @@ async function renderPage(pdf, n, cssW, cv) {
    주소: #home, #cat-분류id, #search, #files, #도구id, #도구id-세부id (예: #pdf-merge), #settings */
 const { INPUTS, TOOLS } = window.TOOLKIT;
 // 더 붙은 도구(more.js): PDF를 그림으로, 사진 바꾸기, 쪽 번호·워터마크, QR 코드, 개인정보 가리기
-const MORE = ['pdf2img', 'imgconv', 'stamp', 'qr', 'redact'];
+const MORE = ['pdf2img', 'imgconv', 'stamp', 'qr', 'redact', 'compress', 'clip', 'ocr'];
 const VIEWS = ['home', 'files', 'pdf', 'youtube', 'settings', ...MORE];
 const TOOL_VIEWS = ['pdf', 'youtube', ...MORE];
 const ALIAS = { merge: 'pdf-merge', split: 'pdf-split', pages: 'pdf-pages', crop: 'pdf-crop', server: 'settings', ideas: 'home', all: 'home' };
@@ -211,7 +212,13 @@ async function addToMerge(files) {
   renderMerge();
 }
 // 책갈피(목차)나 입력 칸이 있는 PDF를 합치거나 나누면 그 둘은 결과 파일에 남지 않아요. 미리 알려 줘요.
-const featText = (f, verb) => f && (f.outline || f.form) ? `${[f.outline && '책갈피(목차)', f.form && `입력 칸 ${f.form}개`].filter(Boolean).join('와 ')}${f.form && !f.outline ? '은' : '는'} ${verb} 결과 파일에 남지 않아요. 쪽 내용은 그대로예요.` : '';
+const featText = (f, verb) => f && (f.outline || f.form) ? `${[f.outline && '책갈피(목차)', f.form && `입력 칸 ${f.form}개`].filter(Boolean).join('와 ')}${f.form && !f.outline ? '은' : '는'} ${verb} 새 쪽 번호에 맞춰 그대로 옮겨요. 결과에 없는 쪽을 가리키는 책갈피는 빠져요.` : '';
+// 책갈피나 입력 칸이 있으면 PDF 엔진(MuPDF)으로 옮겨요. 엔진을 못 띄우는 창에서는 예전 방식으로 만들고 그렇다고 알려 줘요.
+async function keepRun(arg, msgId) {
+  try { return { files: (await window.More.muRun('assemble', new Uint8Array(0), arg, { msg: t => say(msgId, t) })).files, kept: true }; }
+  catch (e) { if (e.stop) throw e; if (!/엔진|Worker|import|fetch|module|wasm/i.test(e.message)) throw e; console.warn(e); return { files: null, kept: false }; }
+}
+const lostNote = ' 이 창에서는 PDF 엔진을 띄울 수 없어서 책갈피와 입력 칸은 빠졌어요.';
 function renderMerge() {
   const fw = M.items.filter(it => it.feat);
   $('mergeWarn').hidden = !fw.length;
@@ -260,9 +267,22 @@ dropZone($('mergeDrop'), $('mergeFile'), addToMerge);
 $('mergeGo').addEventListener('click', async () => {
   const b = $('mergeGo'); b.disabled = true; say('mergeMsg', '합치는 중이에요…');
   try {
-    const out = await PdfOps.merge(M.items.filter(x => !x.bad), { imageFit: $('mergeFit').value, title: $('mergeName').value });
+    const items = M.items.filter(x => !x.bad); let out = null, note = '';
+    if (items.some(x => x.feat)) {
+      const docs = [], names = [], plan = [];
+      for (const it of items) {
+        const d = docs.length;
+        if (it.kind === 'img') { docs.push(await PdfOps.imagePdf(it.bytes, it.mime, $('mergeFit').value)); names.push(it.name); plan.push({ d, p: 0 }); continue; }
+        docs.push(it.bytes); names.push(it.name);
+        const idx = it.range && it.range.trim() ? PdfOps.parseRanges(it.range, it.pages).flatMap(g => g.pages) : Array.from({ length: it.pages }, (_, i) => i);
+        idx.forEach(p => plan.push({ d, p }));
+      }
+      const r = await keepRun({ docs, names, groups: [plan], fileHeads: true, title: $('mergeName').value }, 'mergeMsg');
+      if (r.kept) { out = r.files[0]; note = ' 책갈피와 입력 칸도 옮겼어요.'; } else note = lostNote;
+    }
+    out ||= await PdfOps.merge(items, { imageFit: $('mergeFit').value, title: $('mergeName').value });
     const name = baseName($('mergeName').value || '합친파일') + '.pdf';
-    say('mergeMsg', `${name} 파일(${kb(out.length)})을 만들었어요.`, 'ok');
+    say('mergeMsg', `${name} 파일(${kb(out.length)})을 만들었어요.${note}`, 'ok');
     await saveFile(name, out);
   } catch (e) { say('mergeMsg', e.message, 'err'); }
   b.disabled = false;
@@ -355,15 +375,23 @@ $('splitGo').addEventListener('click', async () => {
   const b = $('splitGo'); b.disabled = true; say('splitMsg', '나누는 중이에요…');
   const base = baseName(D.name);
   try {
-    let files;
-    if (splitMode === 'ranges' && $('splitJoin').checked) {
+    let files = null, note = '';
+    const value = splitMode === 'every' ? $('splitEvery').value : $('splitRange').value;
+    if (D.feat) {
+      const join = splitMode === 'ranges' && $('splitJoin').checked;
+      const gs = join ? [{ label: '', pages: splitGroups().flatMap(x => x.pages) }] : PdfOps.splitGroups(D.pages, splitMode, value);
+      const r = await keepRun({ docs: [D.bytes], groups: gs.map(g => g.pages.map(p => ({ d: 0, p }))) }, 'splitMsg');
+      if (r.kept) { files = gs.map((g, i) => ({ name: join ? `${base}_추출.pdf` : PdfOps.splitName(base, D.pages, g), pages: g.pages, bytes: r.files[i] })); note = ' 책갈피와 입력 칸도 쪽 번호에 맞춰 옮겼어요.'; }
+      else note = lostNote;
+    }
+    if (!files && splitMode === 'ranges' && $('splitJoin').checked) {
       const g = splitGroups(); const order = g.flatMap(x => x.pages).map(i => ({ i }));
       files = [{ name: `${base}_추출.pdf`, pages: order.map(o => o.i), bytes: await PdfOps.build(D.bytes, order) }];
-    } else files = await PdfOps.split(D.bytes, splitMode, splitMode === 'every' ? $('splitEvery').value : $('splitRange').value, base);
+    } else if (!files) files = await PdfOps.split(D.bytes, splitMode, value, base);
     S.files = files;
     $('splitOut').innerHTML = `<div class="card list"><div class="rhead"><b>나눈 파일 ${files.length}개</b>${files.length > 1 ? '<button class="btn pri sm" id="splitZip">ZIP으로 모두 받기</button>' : ''}</div>
       ${files.map((f, i) => `<div class="rec"><span class="ficon">${I.doc}</span><div><b>${esc(f.name)}</b><span>${f.pages.length}쪽, ${kb(f.bytes.length)}</span></div><button class="btn ghost sm" data-dl="${i}">받기</button></div>`).join('')}</div>`;
-    say('splitMsg', `파일 ${files.length}개를 만들었어요.`, 'ok');
+    say('splitMsg', `파일 ${files.length}개를 만들었어요.${note}`, 'ok');
     if (files.length === 1) await saveFile(files[0].name, files[0].bytes);
   } catch (e) { say('splitMsg', e.message, 'err'); }
   b.disabled = false;
@@ -499,9 +527,14 @@ async function pagesSave(onlySel) {
   if (!list.length) { say('pMsg', '남은 쪽이 없어요.', 'err'); return; }
   say('pMsg', '만드는 중이에요…');
   try {
-    const out = await PdfOps.build(D.bytes, list.map(x => ({ i: x.i, rot: x.rot })));
+    let out = null, note = '';
+    if (D.feat) {
+      const r = await keepRun({ docs: [D.bytes], groups: [list.map(x => ({ d: 0, p: x.i, rot: x.rot }))] }, 'pMsg');
+      if (r.kept) { out = r.files[0]; note = ' 책갈피와 입력 칸도 옮겼어요.'; } else note = lostNote;
+    }
+    out ||= await PdfOps.build(D.bytes, list.map(x => ({ i: x.i, rot: x.rot })));
     const name = baseName($('pName').value || baseName(D.name) + '_편집') + (onlySel ? '_선택' : '') + '.pdf';
-    say('pMsg', `${list.length}쪽짜리 파일(${kb(out.length)})을 만들었어요.`, 'ok');
+    say('pMsg', `${list.length}쪽짜리 파일(${kb(out.length)})을 만들었어요.${note}`, 'ok');
     await saveFile(name, out);
   } catch (e) { say('pMsg', e.message, 'err'); }
 }
@@ -638,7 +671,7 @@ $('cropGo').addEventListener('click', () => {
    들고 있는 것과 만든 파일 목록은 이 브라우저 창 안에만 있어요. */
 const { SCENES } = window.TOOLKIT;
 const DESK = []; let deskSeq = 0;
-const kindOf = f => isPdf(f) ? 'pdf' : isImg(f) ? 'img' : null;
+const kindOf = f => isPdf(f) ? 'pdf' : isImg(f) ? 'img' : isMedia(f) ? 'media' : null;
 const ACTS = () => TOOLS.flatMap(t => t.subs ? t.subs.map(([sid, tab, d, act, takes]) => ({ tool: t, sid, title: act || tab, desc: d || '', takes: takes || t.takes, href: `#${t.id}-${sid}`, ready: t.status === 'ready' }))
   : [{ tool: t, sid: null, title: t.name, desc: t.desc, takes: t.takes, href: '#' + t.id, ready: t.status === 'ready' }]);
 function markTop(view) { document.querySelectorAll('.top a[href^="#"]').forEach(a => a.getAttribute('href').slice(1) === view ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')); }
@@ -729,6 +762,7 @@ function needText(a) {
   if (a.takes.includes('yt')) return any ? '지금 든 것은 유튜브 주소가 아니에요. 맨 위에 주소를 붙여 넣으면 그 영상으로 바로 받아요.' : '맨 위에 유튜브 주소를 붙여 넣으면 그 영상으로 바로 받아요.';
   if (a.min) return f.length ? `${a.min}개 이상 들면 바로 합칠 수 있어요. 지금은 ${f.length}개예요.` : '맨 위에서 PDF나 사진을 두 개 이상 들면 그 파일들로 바로 합쳐요.';
   if (a.takes.includes('link')) return '열고 링크나 글자를 넣으면 바로 만들어져요.';
+  if (a.takes.includes('media')) return any ? '지금 든 것 중에 영상이나 녹음이 없어요. MP4나 MP3를 들면 그 파일로 바로 열려요.' : '맨 위에서 영상이나 녹음 파일을 들면 그 파일이 들어간 채로 열려요.';
   if (a.takes.includes('img') && !a.takes.includes('pdf')) return any ? '지금 든 것 중에 사진이 없어요. JPG나 PNG를 들면 그 사진으로 바로 열려요.' : '맨 위에서 사진(JPG, PNG)을 들면 그 사진이 들어간 채로 열려요.';
   return any ? '지금 든 것 중에 PDF가 없어요. PDF를 들면 그 파일로 바로 열려요.' : '맨 위에서 PDF를 들면 그 파일이 들어간 채로 열려요.';
 }
@@ -776,13 +810,14 @@ function afterHold(n) {
   // 방금 든 것이 모두 열 수 없는 파일이면 장면으로 내려가지 않고 이유만 알려요.
   const fresh = DESK.slice(-n);
   if (fresh.length && fresh.every(o => o.bad)) { toast(fresh[fresh.length - 1].bad); return; }
-  const sc = sceneFor(fresh.filter(o => !o.bad).map(o => o.kind));
+  const kinds = fresh.filter(o => !o.bad).map(o => o.kind), sc = sceneFor(kinds);
   toast(sc ? `${sc.name} 장면으로 갈게요. 다른 일은 내려서 골라요` : '내려서 할 일을 골라 보세요');
-  if (sc) setTimeout(() => jumpTo(sc.id, sc.steps ? 0 : null), reduce ? 0 : 750);
+  const k = sc?.steps ? Math.max(0, sc.steps.findIndex(st => { const a = sc.acts[st.act]; return canDo(a) && a.takes.some(t => kinds.includes(t)); })) : null;
+  if (sc) setTimeout(() => jumpTo(sc.id, k), reduce ? 0 : 750);
 }
 async function deskAdd(files) {
   const ok = files.filter(kindOf);
-  if (ok.length < files.length) toast('PDF, JPG, PNG만 들 수 있어요');
+  if (ok.length < files.length) toast('PDF, 사진(JPG, PNG), 영상, 녹음 파일만 들 수 있어요');
   for (const f of ok) {
     const o = { id: ++deskSeq, kind: kindOf(f), file: f, name: f.name, meta: kb(f.size) };
     if (o.kind === 'pdf') { try { const n = await PdfOps.pageCount(await readBytes(f)); o.pages = n; o.meta = `${n}쪽, ${kb(f.size)}`; } catch (e) { o.bad = e.message; o.meta = e.code === 'encrypted' ? '암호가 걸려 있어 열 수 없어요' : '깨졌거나 PDF가 아니라 열 수 없어요'; } }

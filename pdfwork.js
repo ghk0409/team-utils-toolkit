@@ -10,7 +10,8 @@ self.onmessage = async e => {
     if (!mu) self.postMessage({ id, progress: 'PDF 엔진을 준비하는 중이에요. 처음 한 번만 조금 걸려요…' });
     await lib();
     const r = ops[op](mu, bytes, arg, t => self.postMessage({ id, progress: t }));
-    self.postMessage({ id, ok: true, bytes: r.bytes, fallback: r.fallback }, [r.bytes.buffer]);
+    if (r.files) self.postMessage({ id, ok: true, files: r.files }, r.files.map(f => f.buffer));
+    else self.postMessage({ id, ok: true, bytes: r.bytes, fallback: r.fallback }, [r.bytes.buffer]);
   } catch (err) {
     self.postMessage({ id, ok: false, error: err?.message || String(err) });
   }
