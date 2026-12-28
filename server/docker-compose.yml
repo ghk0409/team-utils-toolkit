@@ -18,12 +18,38 @@ services:
       # cloudflared 컨테이너 주소. 이 주소에서 온 요청만 터널을 거친 요청으로 봐요.
       TRUSTED_PROXIES: 172.31.250.2
       LOG_DIR: /app/logs
+      # 문서를 PDF로: 아래 converter 컨테이너에 넘겨요.
+      CONVERT_URL: http://converter:8790
+      CONVERT_MAX_MB: ${CONVERT_MAX_MB:-50}
       TZ: ${TZ:-Asia/Seoul}
     volumes:
       - ./logs:/app/logs   # 접속 기록: server/logs/access.log
     networks:
       default: {}
       tunnel: { ipv4_address: 172.31.250.3 }
+      convert: {}
+    depends_on: [converter]
+    restart: unless-stopped
+
+  # 문서를 PDF로 바꾸는 LibreOffice 컨테이너. 남이 보낸 문서를 여는 곳이라 따로 가둬요.
+  #  - 인터넷과 끊긴 네트워크(convert, internal)에만 있고, 툴킷 서버만 여기에 닿아요.
+  #  - 권한 없는 사용자, 읽기 전용 디스크, 쓰기는 메모리 디스크(/tmp)만, 리눅스 권한 모두 뺌
+  #  - 메모리·CPU·프로세스 수 제한, 한 문서에 90초 넘으면 강제로 끝내요.
+  converter:
+    build: { context: .., dockerfile: server/converter/Dockerfile }
+    environment:
+      CONVERT_TIMEOUT: ${CONVERT_TIMEOUT:-90}
+      CONVERT_MAX_MB: ${CONVERT_MAX_MB:-50}
+      CONVERT_JOBS: ${CONVERT_JOBS:-1}
+    networks: [convert]
+    read_only: true
+    tmpfs: ["/tmp:size=768m,mode=1777"]
+    user: "65534:65534"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 1536m
+    cpus: 2
+    pids_limit: 200
     restart: unless-stopped
 
   cloudflared:
@@ -38,6 +64,8 @@ services:
     restart: unless-stopped
 
 networks:
+  convert:
+    internal: true   # 바깥 인터넷으로 나가는 길이 없어요
   tunnel:
     ipam:
       config: [{ subnet: 172.31.250.0/29 }]

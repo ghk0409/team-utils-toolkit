@@ -7,7 +7,7 @@ COPY server/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY server/app.py .
 # 툴킷 페이지도 같은 주소에서 내려줘요 (저장소 루트의 정적 파일)
-COPY index.html styles.css app.js pdfops.js tools.js more.js clip.js ocr.js pdfwork.js pdfmu.js favicon.svg favicon-32.png apple-touch-icon.png ./web/
+COPY index.html styles.css app.js pdfops.js tools.js more.js clip.js ocr.js convert.js pdfwork.js pdfmu.js favicon.svg favicon-32.png apple-touch-icon.png ./web/
 COPY vendor ./web/vendor
 ENV WEB_DIR=/app/web
 EXPOSE 8787

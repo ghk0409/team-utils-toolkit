@@ -563,7 +563,7 @@ body[data-tool] .top .tb .n,body[data-view=home][data-scene]:not([data-scene=""]
 .s-stx>*{opacity:0;transform:translateY(28px);transition:opacity .6s ease,transform .7s var(--ease)}
 .s-stx.s-on>*{opacity:1;transform:none}
 .s-stx>:nth-child(2){transition-delay:.06s}.s-stx>:nth-child(3){transition-delay:.12s}.s-stx>:nth-child(4){transition-delay:.18s}.s-stx>:nth-child(5){transition-delay:.24s}.s-stx>:nth-child(6){transition-delay:.3s}
-.scn.end{min-height:60svh;color:var(--ink-deep)}
+.scn.end{min-height:calc(100svh - 120px);color:var(--ink-deep)}  /* 마지막 장면 뒤에서도 머리 막대 아래까지 올라와 색이 풀리게 */
 .scn.end .sin{max-width:960px}
 .scn.end .bh h2{font-size:clamp(26px,3vw,36px);margin:0;color:var(--ink-deep);font-weight:800;letter-spacing:-.03em}
 
@@ -801,3 +801,27 @@ textarea.in{height:auto;min-height:96px;padding:10px 12px;line-height:1.5;resize
 @media (prefers-reduced-motion:reduce){.cltrack .sel{transition:none}}
 /* 휴대폰에서 "브라우저에서 처리" 표시와 그 아래 상자 사이 틈 */
 @media (max-width:640px){.view.tool .th + .drop,.view.tool .th + .card{margin-top:14px}}
+
+/* 문서를 PDF로: 세 문서가 가운데로 모여 PDF 한 장이 돼요 */
+.st-convert .cv-in{transform:translate(calc((var(--i,0) - 1) * 150px * (1 - var(--p))),calc((1 - var(--p)) * -40px)) rotate(calc((var(--i,0) - 1) * 10deg * (1 - var(--p))));opacity:calc(1 - var(--s) * 1.3)}
+.st-convert .c0{--i:0}.st-convert .c1{--i:1}.st-convert .c2{--i:2}
+.st-convert .cv-out{opacity:var(--s);transform:scale(calc(.7 + var(--s) * .3))}
+.st-convert .cv-out em{color:var(--k);font-size:15px;font-weight:800}
+/* 들고 있는 문서 썸네일 */
+.s-th.office{position:relative;width:40px;height:52px;border-radius:4px;background:var(--page);border:1px solid var(--page-line);padding:6px 5px;display:grid;gap:3px;align-content:start}
+.s-th.office i{display:block;height:3px;border-radius:2px;background:var(--page-line)}.s-th.office i.t{width:60%;height:4px;background:#2b579a}
+.s-th.office em{position:absolute;left:0;right:0;bottom:3px;text-align:center;font:700 8px/1 var(--font, inherit);font-style:normal;color:var(--steel)}
+/* 바꿀 문서 목록 */
+.cvlist{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:8px}
+.cvlist li{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px 12px;border-radius:var(--r-md,10px);background:var(--soft)}
+.cvlist .ficon svg{width:22px;height:22px;color:var(--sc,var(--steel))}
+.cvlist .nm{display:grid;min-width:0}.cvlist .nm b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cvlist .nm span{font-size:13px;color:var(--steel)}
+.cvlist li.err .nm span{color:var(--critical)}.cvlist li.done .nm span{color:var(--success)}
+.cvlist .x{border:0;background:none;font-size:20px;line-height:1;color:var(--steel);cursor:pointer;padding:4px 8px;border-radius:6px}
+.cvlist .x:hover{background:var(--surface)}
+.cvlist .spin{width:18px;height:18px;border-radius:50%;border:2.5px solid color-mix(in srgb,var(--sc,#888) 30%,transparent);border-top-color:var(--sc,#888);animation:cvspin .8s linear infinite}
+@keyframes cvspin{to{transform:rotate(360deg)}}
+#cvSrv:empty{display:none}#cvSrv{margin-top:12px}
+@media (prefers-reduced-motion:reduce){.cvlist .spin{animation:none;border-top-color:var(--sc,#888)}}
+#v-convert .notice{margin-top:18px}#cvMain{margin-top:16px}

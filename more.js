@@ -5,7 +5,7 @@
   'use strict';
   const { $, esc, kb, toast, say, saveFile, readBytes, isPdf, dropZone, baseName, fillIcons, placeAll, loadAny, pdfjs, renderPage } = window.TK;
   const PdfOps = window.PdfOps;
-  const MORE_HREF = { '#pdf2img': 'pdf2img', '#imgconv': 'imgconv', '#stamp': 'stamp', '#qr': 'qr', '#redact': 'redact', '#compress': 'compress', '#clip': 'clip', '#ocr': 'ocr' };
+  const MORE_HREF = { '#pdf2img': 'pdf2img', '#imgconv': 'imgconv', '#stamp': 'stamp', '#qr': 'qr', '#redact': 'redact', '#compress': 'compress', '#clip': 'clip', '#ocr': 'ocr', '#convert': 'convert' };
   const MAX_PX = 16e6;                 // 브라우저가 그릴 수 있는 그림 한 장의 넉넉한 한계(가로×세로)
   const pressed = (box, v) => box.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === v)));
   const pick = (id, cb) => { const box = $(id); box.addEventListener('click', e => { const b = e.target.closest('button[data-v]'); if (!b) return; pressed(box, b.dataset.v); cb(b.dataset.v); placeAll?.(); }); return () => box.querySelector('[aria-pressed=true]')?.dataset.v; };
@@ -163,6 +163,26 @@
     cx.font = `${weight} ${px}px ${FONT}`; cx.fillStyle = color; cx.textBaseline = 'alphabetic'; cx.fillText(text, padd, padd + asc);
     const b = await toBlob(cv, 'image/png'); const out = { bytes: new Uint8Array(await b.arrayBuffer()), w: cv.width / S, h: cv.height / S }; free(cv); return out;
   }
+  /* 쪽 번호는 글자마다(0~9, /, -, 쪽 같은) 그림을 한 번만 만들어 이어 붙여요.
+     쪽마다 번호 그림을 새로 만들면 300쪽에 몇십 초가 걸려서예요. 모양은 통째로 그린 것과 같아요. */
+  async function glyphSet(doc, pt, color, weight) {
+    try { await document.fonts.load(`${weight} 40px Pretendard`); } catch {}
+    const S = 4, px = pt * S, cv = document.createElement('canvas'), cx = cv.getContext('2d');
+    cx.font = `${weight} ${px}px ${FONT}`;
+    const fm = cx.measureText('0123456789쪽-/');
+    const asc = Math.ceil(fm.fontBoundingBoxAscent || fm.actualBoundingBoxAscent || px * .9), desc = Math.ceil(fm.fontBoundingBoxDescent || fm.actualBoundingBoxDescent || px * .25), padd = Math.ceil(px * .08);
+    const glyphs = new Map();
+    async function get(ch) {
+      if (glyphs.has(ch)) return glyphs.get(ch);
+      cx.font = `${weight} ${px}px ${FONT}`; const adv = cx.measureText(ch).width;
+      const c = document.createElement('canvas'); c.width = Math.max(1, Math.ceil(adv) + padd * 2); c.height = asc + desc + padd * 2;
+      const g = c.getContext('2d'); g.font = `${weight} ${px}px ${FONT}`; g.fillStyle = color; g.textBaseline = 'alphabetic';
+      let img = null; if (ch.trim()) { g.fillText(ch, padd, padd + asc); img = await doc.embedPng(new Uint8Array(await (await toBlob(c, 'image/png')).arrayBuffer())); }
+      const out = { img, adv: adv / S, w: c.width / S }; free(c); glyphs.set(ch, out); return out;
+    }
+    free(cv);
+    return { get, h: (asc + desc + padd * 2) / S, padd: padd / S };
+  }
   // 화면에서 보이는 자리(왼쪽 아래 기준 u, v)를 PDF 쪽의 자리로 바꿔요.
   function toPage(box, rot, u, v) {
     switch (rot) {
@@ -189,15 +209,22 @@
         const n = opts.start + i - (opts.skip ? 1 : 0), last = opts.start + total - 1 - (opts.skip ? 1 : 0);
         text = { n: `${n}`, of: `${n} / ${last}`, dash: `- ${n} -`, jjok: `${n}쪽` }[opts.fmt]; pt = opts.pt; color = COLORS.black; weight = 500;
       } else { text = opts.text; pt = opts.pt; color = COLORS[opts.color] || COLORS.gray; weight = 800; angle = opts.angle; opacity = opts.op; }
+      let u, v;
+      if (opts.kind === 'num') {
+        const key = pt + '|' + color + '|' + weight;
+        if (!cache.has(key)) cache.set(key, await glyphSet(doc, pt, color, weight));
+        const G = cache.get(key), parts = []; let adv = 0;
+        for (const ch of text) { const g = await G.get(ch); parts.push([g, adv]); adv += g.adv; }
+        const w = adv + G.padd * 2, h = G.h, m = opts.mm * 72 / 25.4, [vert, hor] = [opts.pos[0], opts.pos[1]];
+        u = hor === 'l' ? m : hor === 'r' ? vw - m - w : (vw - w) / 2;
+        v = vert === 'b' ? m : vh - m - h;
+        for (const [g, dx] of parts) { if (!g.img) continue; const at = toPage(box, rot, u + dx, v); p.drawImage(g.img, { x: at.x, y: at.y, width: g.w, height: h, rotate: degrees(rot) }); }
+        continue;
+      }
       const key = text + '|' + pt + '|' + color;
       if (!cache.has(key)) { const t = await textPng(text, pt, color, weight); cache.set(key, { ...t, img: await doc.embedPng(t.bytes) }); }
       let { w, h, img } = cache.get(key);
-      let u, v;
-      if (opts.kind === 'num') {
-        const m = opts.mm * 72 / 25.4, [vert, hor] = [opts.pos[0], opts.pos[1]];
-        u = hor === 'l' ? m : hor === 'r' ? vw - m - w : (vw - w) / 2;
-        v = vert === 'b' ? m : vh - m - h;
-      } else {
+      {
         const a = angle * Math.PI / 180, bw = w * Math.abs(Math.cos(a)) + h * Math.abs(Math.sin(a)), bh = w * Math.abs(Math.sin(a)) + h * Math.abs(Math.cos(a));
         const s = Math.min(1, vw * .9 / bw, vh * .9 / bh); w *= s; h *= s;   // 쪽보다 크면 쪽 안에 들어오게 줄여요
         u = vw / 2 - (w / 2 * Math.cos(a) - h / 2 * Math.sin(a)); v = vh / 2 - (w / 2 * Math.sin(a) + h / 2 * Math.cos(a));
@@ -520,6 +547,7 @@
       else if (id === 'compress') await CP.open(f);
       else if (id === 'clip') await window.Clip?.open(f);
       else if (id === 'ocr') await window.Ocr?.open(f);
+      else if (id === 'convert') await window.Conv?.open(files);
       else if (id === 'imgconv') { IC.items.splice(0).forEach(g => g.thumb && URL.revokeObjectURL(g.thumb)); await icAdd(files); }
     },
     show(view, sub) {
@@ -530,6 +558,7 @@
       if (view === 'redact') rdReady();
       if (view === 'clip') window.Clip?.show(sub);
       if (view === 'ocr') window.Ocr?.show();
+      if (view === 'convert') window.Conv?.show();
       requestAnimationFrame(() => placeAll?.());
     }
   };
