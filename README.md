@@ -22,7 +22,6 @@ app.js         화면 동작
 pdfops.js      PDF 처리 함수 (합치기·나누기·회전·자르기·ZIP)
 server/        유튜브 추출 서버 (FastAPI + yt-dlp + ffmpeg)
 tools.js       도구 목록과 장면 (받는 것, 도구, 세부 기능, 상태, 장면 색)
-tools/         서버 코드를 페이지에 다시 넣는 스크립트
 DESIGN.md      디자인 기준 (색으로 넘기는 장면)
 ```
 
@@ -100,6 +99,7 @@ curl http://localhost:8787/api/health   # "ok": true, "ffmpeg": true, "deno": tr
 - **긴 영상:** 받기는 작업으로 나눠서 해요(시작 → 진행 확인 → 받기). Cloudflare는 응답 없이 125초가 지나면 연결을 끊는데, 이 방식에서는 요청 하나하나가 금방 끝나서 긴 영상도 끊기지 않아요.
 - **내 작업은 나만:** 작업 번호는 추측할 수 없는 값이고, 작업 목록을 보는 길은 없어요. Access로 로그인한 사람이 만든 작업은 그 사람만 진행 상황을 보고 파일을 받을 수 있어요.
 - **파일 정리:** 받은 파일은 5분 뒤, 아무도 받지 않은 파일은 30분(`JOB_TTL_MIN`) 뒤 서버에서 지워요. 서버를 다시 켤 때도 남은 파일을 지워요.
+- **배포해도 화면이 섞이지 않게:** 서버는 페이지(HTML)를 내줄 때 css·js 주소에 파일 내용으로 만든 판 번호(`styles.css?v=…`)를 붙여요. 판 번호가 맞는 파일만 브라우저와 Cloudflare에 오래 보관하고, HTML은 매번 서버에 확인하게 해서(`Cache-Control: no-cache`) 새로 배포하면 일반 새로 고침만으로 새 판이 한꺼번에 들어와요.
 - **접속 기록:** `server/logs/access.log`에 한 줄씩 남아요(10MB씩 10개까지). 예: `2026-12-24T13:05:00+09:00 | 203.0.113.7 | kim@example.com | tunnel | POST /api/jobs | 202 | 11ms`. 실제 접속한 사람의 IP(`CF-Connecting-IP`)는 cloudflared에서 온 요청일 때만 믿어요. 직접 들어온 요청은 그 연결의 IP를 남겨요.
 
 ### Docker 없이 파이썬으로
@@ -120,7 +120,7 @@ TOOLKIT_TOKEN=팀에서-정한-값 WEB_DIR=.. LOG_DIR=logs uvicorn app:app --hos
 
 | 이름 | 기본 | 하는 일 |
 | --- | --- | --- |
-| `TOOLKIT_TOKEN` | 비어 있음 | 값을 넣으면 페이지의 서버 연결 화면에 같은 토큰을 넣어야 유튜브 추출을 써요 |
+| `TOOLKIT_TOKEN` | 비어 있음 | 값을 넣으면 쓰는 사람이 서버 연결 화면의 "접속 코드" 칸에 같은 값을 넣어야 유튜브 추출을 써요 |
 | `TUNNEL_TOKEN` | 비어 있음 | Cloudflare Tunnel 토큰 (`--profile tunnel`일 때) |
 | `CF_ACCESS_TEAM_DOMAIN`, `CF_ACCESS_AUD` | 비어 있음 | Access 토큰 확인용. 터널로 열 때 꼭 필요해요 |
 | `BIND_ADDR` | `127.0.0.1` | 8787 포트를 열 주소. 사내망에서도 쓰려면 `0.0.0.0` |
@@ -135,16 +135,23 @@ TOOLKIT_TOKEN=팀에서-정한-값 WEB_DIR=.. LOG_DIR=logs uvicorn app:app --hos
 
 - https인 GitHub Pages에서 http 서버를 부를 수는 없어요. 서버 주소에서 페이지를 열어 주세요. 도메인으로 배포하면 `https://utils.weissflow.dev` 하나로 다 돼요.
 - 유튜브가 바뀌면 받기가 막혀요. `docker compose -f server/docker-compose.yml --profile tunnel build --no-cache`로 이미지를 다시 만들면 yt-dlp가 최신으로 올라가요.
-- 받기가 안 되면 `/api/health`에서 `ffmpeg`와 `deno`가 `true`인지 먼저 봐 주세요.
+- 받기가 안 되면 `/api/health`에서 `ffmpeg`와 `deno`가 `true`인지 먼저 봐 주세요. 파이썬으로 띄웠다면 `pip install -U "yt-dlp[default]"`로 yt-dlp를 올려요.
+- 쓰는 사람 화면에는 쉬운 말로 된 오류만 나와요("관리자에게 알려 주세요"). yt-dlp의 원래 오류 문장은 서버 기록(`docker compose -f server/docker-compose.yml logs app`)에 남아요.
+- 페이지의 서버 연결 화면은 일반 사용자용이라 연결 확인과 접속 코드 칸만 있어요. 띄우는 방법과 API는 이 README에만 있어요.
 - 유튜브는 가끔 파일 주소를 바로 403으로 거절해요. 서버가 3초 쉬었다가 새 주소로 한 번 더 받고, 그래도 거절되면 오류를 보여 줘요. 자주 거절되면 여러 번 누르기보다 잠시 쉬었다 받아 주세요.
 
-## 서버 코드를 고쳤다면
+### API
 
-페이지의 "서버 코드 전체 보기"에 `server/app.py`가 들어 있어요. 고친 뒤 한 번 실행해 주세요.
+`TOOLKIT_TOKEN`을 정했다면 모든 요청에 `X-Toolkit-Token` 헤더를 붙여요.
 
-```bash
-python3 tools/sync_server_code.py
-```
+| 요청 | 하는 일 |
+| --- | --- |
+| `GET /api/health` | 서버 상태, yt-dlp 버전, ffmpeg·deno 여부 |
+| `GET /api/info?url=` | 제목·채널·길이·받을 수 있는 화질 |
+| `POST /api/jobs` | 받기 작업 시작. `url` `kind` `height` `audio_format` `bitrate` `start` `end`를 받고 작업 번호를 돌려줘요 |
+| `GET /api/jobs/{id}` | 진행 상황 (기다림, 받는 중, 다시 받는 중, 바꾸는 중, 끝남) |
+| `GET /api/jobs/{id}/file` | 다 된 파일 받기 |
+| `DELETE /api/jobs/{id}` | 취소하고 파일 지우기 |
 
 ## 라이선스
 

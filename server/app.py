@@ -22,7 +22,8 @@
 만든 작업은 그 사람만 볼 수 있어요. 받은 파일은 5분 뒤, 아무도 안 받은 파일은 JOB_TTL_MIN 뒤에 지워요.
 
 환경 변수:
-    TOOLKIT_TOKEN          비워 두면 토큰 없이 열려요. 값을 넣으면 X-Toolkit-Token 헤더가 같아야 해요.
+    TOOLKIT_TOKEN          비워 두면 접속 코드 없이 열려요. 값을 넣으면 X-Toolkit-Token 헤더가 같아야 해요.
+                           Access로 로그인해 터널로 들어온 사람은 접속 코드 없이 써요.
     ALLOWED_ORIGINS        다른 주소에 둔 툴킷 페이지에서 부를 때 허용할 주소, 쉼표로 구분.
     MAX_DURATION_MIN       이보다 긴 영상은 거절해요. 기본 180분.
     MAX_JOBS               동시에 처리할 작업 수. 기본 2.
@@ -41,6 +42,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import ipaddress
 import logging
 import os
@@ -63,7 +65,7 @@ from urllib.parse import quote, urlparse
 import jwt
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
 from yt_dlp import YoutubeDL
 from yt_dlp.utils import DownloadCancelled, DownloadError, download_range_func
@@ -165,10 +167,13 @@ async def who_and_log(request: Request, call_next):
     claims = access_claims(request)
     email = (claims or {}).get("email") or ""
     request.state.user = email or None
+    # 로그인 확인은 서버가 직접 검증한 Access 토큰(서명, 발급처, AUD, 만료)과
+    # cloudflared에서 온 요청(TRUSTED_PROXIES)일 때만 인정해요. 이메일 헤더나 쿠키가 있다는 것만으로는 믿지 않아요.
+    request.state.signed_in = bool(tunnel and claims)
     if tunnel and not ACCESS_ON:
-        resp = JSONResponse({"detail": "터널로 들어온 요청인데 서버에 Cloudflare Access 설정이 없어요. README의 배포 안내를 확인해 주세요."}, 503)
+        resp = JSONResponse({"detail": "서버 설정이 아직 끝나지 않아 받을 수 없어요. 관리자에게 알려 주세요."}, 503)
     elif tunnel and not claims:
-        resp = JSONResponse({"detail": "Cloudflare Access 로그인이 필요해요."}, 403)
+        resp = JSONResponse({"detail": "로그인이 필요해요. 페이지를 새로 고쳐 다시 로그인해 주세요."}, 403)
     else:
         resp = await call_next(request)
     ms = (time.perf_counter() - t0) * 1000
@@ -179,9 +184,17 @@ async def who_and_log(request: Request, call_next):
     return resp
 
 
-def check_token(x_toolkit_token: Optional[str] = Header(default=None)) -> None:
-    if TOKEN and not secrets.compare_digest(x_toolkit_token or "", TOKEN):
-        raise HTTPException(401, "토큰이 맞지 않아요.")
+def code_ok(request: Request, given: Optional[str]) -> bool:
+    """Access로 로그인한 사람(터널로 들어온 요청)은 접속 코드 없이 통과해요. 그 밖에는 TOOLKIT_TOKEN이 맞아야 해요.
+    로그인한 사람의 브라우저에 예전에 넣은 틀린 코드가 남아 있어도 문제없게, 로그인한 경우에는 코드를 보지 않아요."""
+    if getattr(request.state, "signed_in", False) or not TOKEN:
+        return True
+    return secrets.compare_digest(given or "", TOKEN)
+
+
+def check_token(request: Request, x_toolkit_token: Optional[str] = Header(default=None)) -> None:
+    if not code_ok(request, x_toolkit_token):
+        raise HTTPException(401, "접속 코드가 맞지 않아요. 관리자에게 받은 코드를 서버 연결 화면에 넣어 주세요.")
 
 
 def check_url(url: str) -> str:
@@ -203,10 +216,12 @@ def base_opts() -> dict:
 
 
 @app.get("/api/health")
-def health():
+def health(request: Request, x_toolkit_token: Optional[str] = Header(default=None)):
     from yt_dlp.version import __version__
 
     return {
+        "signed_in": bool(getattr(request.state, "signed_in", False)),
+        "code_ok": code_ok(request, x_toolkit_token),
         "ok": True,
         "yt_dlp": __version__,
         "ffmpeg": bool(shutil.which("ffmpeg")),
@@ -227,7 +242,7 @@ async def info(url: str = Query(...)):
     try:
         data = await asyncio.to_thread(run)
     except DownloadError as e:
-        raise HTTPException(422, f"영상 정보를 가져오지 못했어요: {friendly(e)}")
+        raise HTTPException(422, friendly(e))
     heights = sorted({f.get("height") for f in data.get("formats", []) if f.get("height") and f.get("vcodec") != "none"}, reverse=True)
     return {
         "id": data.get("id"),
@@ -332,15 +347,15 @@ def do_download(job: Job) -> None:
             if not is_403(e) or job.cancel:
                 raise
             if attempt > RETRY_403:
-                raise ValueError("유튜브가 연달아 받기를 거절했어요 (403). 잠시 뒤 다시 받아 주세요. "
-                                 "계속 거절되면 서버의 yt-dlp를 최신으로 올려 주세요.") from e
+                raise ValueError("유튜브가 연달아 받기를 거절했어요. 몇 분 뒤 다시 받아 주세요. "
+                                 "계속 거절되면 관리자에게 알려 주세요.") from e
             job.retried += 1
             job.state, job.progress = "retrying", None
             wait_or_cancel(job, RETRY_WAIT)
 
 
 def friendly(e: BaseException) -> str:
-    """yt-dlp의 영어 오류를 흔한 경우만 한국어로 바꿔요. 모르는 오류는 앞머리만 떼고 그대로 보여 줘요."""
+    """yt-dlp의 영어 오류를 쓰는 사람이 알아들을 한국어로 바꿔요."""
     msg = str(getattr(e, "msg", None) or e)
     low = msg.lower()
     if "private video" in low or "video is private" in low:
@@ -348,12 +363,14 @@ def friendly(e: BaseException) -> str:
     if "confirm your age" in low or "age-restricted" in low:
         return "연령 제한 영상이라 로그인 없이는 받을 수 없어요."
     if "not a bot" in low:
-        return "유튜브가 서버를 자동 접근으로 막았어요. 잠시 뒤 다시 해 보고, 계속되면 서버의 yt-dlp를 최신으로 올려 주세요."
+        return "유튜브가 잠시 받기를 막았어요. 몇 분 뒤 다시 해 보고, 계속되면 관리자에게 알려 주세요."
     if "video unavailable" in low or "has been removed" in low:
         return "볼 수 없는 영상이에요. 지워졌거나, 나라 제한이 걸렸거나, 주소가 틀렸을 수 있어요."
     if "members-only" in low or "join this channel" in low:
         return "채널 회원 전용 영상이라 받을 수 없어요."
-    return re.sub(r"^(ERROR:\s*)?(\[[^\]]+\]\s*[\w-]+:\s*)?", "", msg).strip() or "받지 못했어요."
+    # 모르는 오류는 쓰는 사람에게는 쉬운 말로, 원래 문장은 관리자가 볼 수 있게 서버 기록에 남겨요.
+    logging.getLogger("toolkit").warning("yt-dlp error: %s", msg[:500])
+    return "유튜브에서 가져오지 못했어요. 잠시 뒤 다시 해 보고, 계속되면 관리자에게 알려 주세요."
 
 
 def is_403(e: BaseException) -> bool:
@@ -399,7 +416,7 @@ def run_job(job: Job) -> None:
         except DownloadCancelled:
             job.state = "cancelled"
         except DownloadError as e:
-            job.state, job.error = "error", f"받지 못했어요: {friendly(e)}"
+            job.state, job.error = "error", friendly(e)
         except Exception as e:  # noqa: BLE001 - 사용자에게 이유를 보여 줘요
             job.state, job.error = "error", str(e) or "받지 못했어요."
         finally:
@@ -483,15 +500,50 @@ def job_cancel(job_id: str, request: Request):
 
 # 툴킷 페이지 파일만 골라서 내려줘요. 폴더 전체를 열면 .git 같은 파일까지 보이게 돼요.
 WEB_FILES = {"index.html", "styles.css", "app.js", "pdfops.js", "tools.js", "favicon.svg", "favicon-32.png", "apple-touch-icon.png"}
+# 배포하면 페이지(HTML)와 모양(css)·동작(js)이 늘 같은 판으로 맞아야 해요.
+# Cloudflare와 브라우저는 css·js를 따로 오래 보관해서, 새 HTML에 옛 css·js가 섞이면 화면이 깨져요.
+# 그래서 HTML이 부르는 css·js 주소에 파일 내용으로 만든 판 번호(?v=)를 붙여 내려주고,
+# 판 번호가 맞는 요청만 오래 보관하게 해요. HTML과 판 번호 없는 요청은 매번 서버에 확인하게 해요.
+NO_CACHE = {"Cache-Control": "no-cache"}
+KEEP = {"Cache-Control": "public, max-age=31536000, immutable"}
 if WEB_DIR and Path(WEB_DIR).is_dir():
     web = Path(WEB_DIR).resolve()
+    _page: dict = {"key": None, "html": "", "ver": {}}
+
+    def web_page() -> tuple[str, dict]:
+        """index.html의 css·js·아이콘 주소에 판 번호를 붙여요. 파일이 바뀌면(배포) 다시 만들어요."""
+        files = sorted(n for n in WEB_FILES if (web / n).is_file())
+        key = tuple((n, (web / n).stat().st_mtime_ns, (web / n).stat().st_size) for n in files)
+        if key != _page["key"]:
+            ver = {n: hashlib.sha256((web / n).read_bytes()).hexdigest()[:10] for n in files if n != "index.html"}
+            html = (web / "index.html").read_text(encoding="utf-8")
+            for n, v in ver.items():
+                html = re.sub(r'((?:href|src)=")' + re.escape(n) + r'(")', lambda m, n=n, v=v: f"{m.group(1)}{n}?v={v}{m.group(2)}", html)
+            ver["index.html"] = hashlib.sha256(html.encode()).hexdigest()[:10]
+            _page.update(key=key, html=html, ver=ver)
+        return _page["html"], _page["ver"]
+
+    def unchanged(request: Request, tag: str) -> bool:
+        """브라우저가 가진 판과 같으면 본문 없이 304로 답해요. 매번 확인해도 가볍게요."""
+        # Cloudflare가 압축하면서 W/"..." 꼴로 바꿔 보낼 수 있어서 앞의 W/는 떼고 비교해요.
+        return tag in [t.strip().removeprefix("W/") for t in request.headers.get("if-none-match", "").split(",")]
 
     @app.get("/", include_in_schema=False)
-    def page_index():
-        return FileResponse(web / "index.html")
+    def page_index(request: Request):
+        html, ver = web_page()
+        tag = f'"{ver["index.html"]}"'
+        if unchanged(request, tag):
+            return Response(status_code=304, headers={**NO_CACHE, "ETag": tag})
+        return HTMLResponse(html, headers={**NO_CACHE, "ETag": tag})
 
     @app.get("/{name}", include_in_schema=False)
-    def page_file(name: str):
+    def page_file(request: Request, name: str, v: str | None = Query(None, max_length=40)):
         if name not in WEB_FILES or not (web / name).is_file():
             raise HTTPException(404, "없는 파일이에요.")
-        return FileResponse(web / name)
+        if name == "index.html":
+            return page_index(request)
+        current = web_page()[1].get(name, "")
+        tag, cache = f'"{current}"', (KEEP if v and v == current else NO_CACHE)
+        if unchanged(request, tag):
+            return Response(status_code=304, headers={**cache, "ETag": tag})
+        return FileResponse(web / name, headers={**cache, "ETag": tag})
