@@ -41,6 +41,11 @@
 *{box-sizing:border-box;min-width:0}
 html{scroll-padding-top:80px;overflow-x:clip;-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--canvas);color:var(--ink);font:16px/1.55 var(--font);overflow-x:clip;word-break:keep-all;-webkit-font-smoothing:antialiased}
+/* 아이콘 상자: 글자 기준선에 놓인 svg 아래로 줄 높이 여백이 남아 아이콘이 위로 떠 보였어요.
+   상자를 글자 높이와 상관없이 svg 크기에 딱 맞추고, 버튼 안에서는 가운데에 놓이게 해요.
+   :where로 우선순위를 0으로 두어서, .ficon처럼 따로 모양을 정한 곳은 그 규칙을 따라요. */
+:where([data-i]){display:inline-flex;align-items:center;justify-content:center;flex:none;line-height:0;vertical-align:middle}
+:where([data-i])>svg{display:block;flex:none}
 ::selection{background:var(--primary-tint)}
 h1,h2,h3{margin:0;color:var(--ink-deep);letter-spacing:-.015em}
 p{margin:0}
@@ -329,7 +334,8 @@ a.pill:hover{background:var(--hair)}
 
 /* youtube */
 .notice{display:grid;grid-template-columns:22px minmax(0,1fr);gap:12px;padding:14px 18px;border-radius:var(--r-lg);background:light-dark(#fbf3db,#2d2610);font-size:14.5px;line-height:1.55;color:var(--ink)}
-.notice svg{width:20px;height:20px;color:var(--attention);margin-top:1px}
+.notice svg{width:20px;height:20px;color:var(--attention)}
+.notice>[data-i]{align-self:start;height:calc(14.5px*1.55)}  /* 여러 줄이어도 아이콘은 첫 줄 가운데에 */
 .ytgrid{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:16px;align-items:start}
 @media(max-width:1000px){.ytgrid{grid-template-columns:minmax(0,1fr)}}
 .yside{display:grid;gap:16px}
