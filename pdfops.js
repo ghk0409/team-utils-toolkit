@@ -115,10 +115,13 @@
     return out.save();
   }
 
-  /* mode: 'ranges' | 'every' | 'each'. 결과: [{name, pages:[..], bytes}] */
-  async function split(bytes, mode, value, base) {
-    const src = await load(bytes);
-    const total = src.getPageCount();
+  /* 사진 한 장을 한 쪽짜리 PDF로 (책갈피를 살려 합칠 때 써요) */
+  async function imagePdf(bytes, mime, fit) {
+    const d = await newDoc(); await addImagePage(d, bytes, mime, fit || 'a4'); return d.save();
+  }
+
+  /* 나누기 묶음: [{label, pages:[..]}] */
+  function splitGroups(total, mode, value) {
     let groups;
     if (mode === 'each') groups = src.getPageIndices().map(i => ({ label: String(i + 1), pages: [i] }));
     else if (mode === 'every') {
@@ -130,13 +133,20 @@
         groups.push({ label: pages.length > 1 ? `${i + 1}-${i + pages.length}` : String(i + 1), pages });
       }
     } else groups = parseRanges(value, total);
+    return groups;
+  }
+  const splitName = (base, total, g) => `${base}_p${g.label.split('-').map(n => n.padStart(String(total).length, '0')).join('-')}.pdf`;
+
+  /* mode: 'ranges' | 'every' | 'each'. 결과: [{name, pages:[..], bytes}] */
+  async function split(bytes, mode, value, base) {
+    const src = await load(bytes);
+    const total = src.getPageCount();
+    const groups = splitGroups(total, mode, value);
     const files = [];
-    const pad = String(total).length;
     for (const g of groups) {
       const out = await newDoc();
       (await out.copyPages(src, g.pages)).forEach(p => out.addPage(p));
-      const lab = g.label.split('-').map(n => n.padStart(pad, '0')).join('-');
-      files.push({ name: `${base}_p${lab}.pdf`, pages: g.pages, bytes: await out.save() });
+      files.push({ name: splitName(base, total, g), pages: g.pages, bytes: await out.save() });
     }
     return files;
   }
@@ -215,5 +225,5 @@
     return new Blob([...parts, ...central, new Uint8Array(end.buffer)], { type: 'application/zip' });
   }
 
-  root.PdfOps = { parseRanges, load, pageCount, info, merge, build, split, crop, visualToBox, zip, crc32 };
+  root.PdfOps = { parseRanges, load, pageCount, info, merge, build, split, crop, visualToBox, zip, crc32, imagePdf, splitGroups, splitName };
 })(typeof window !== 'undefined' ? window : globalThis);

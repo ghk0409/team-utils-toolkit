@@ -211,7 +211,13 @@ async function addToMerge(files) {
   renderMerge();
 }
 // 책갈피(목차)나 입력 칸이 있는 PDF를 합치거나 나누면 그 둘은 결과 파일에 남지 않아요. 미리 알려 줘요.
-const featText = (f, verb) => f && (f.outline || f.form) ? `${[f.outline && '책갈피(목차)', f.form && `입력 칸 ${f.form}개`].filter(Boolean).join('와 ')}${f.form && !f.outline ? '은' : '는'} ${verb} 결과 파일에 남지 않아요. 쪽 내용은 그대로예요.` : '';
+const featText = (f, verb) => f && (f.outline || f.form) ? `${[f.outline && '책갈피(목차)', f.form && `입력 칸 ${f.form}개`].filter(Boolean).join('와 ')}${f.form && !f.outline ? '은' : '는'} ${verb} 새 쪽 번호에 맞춰 그대로 옮겨요. 결과에 없는 쪽을 가리키는 책갈피는 빠져요.` : '';
+// 책갈피나 입력 칸이 있으면 PDF 엔진(MuPDF)으로 옮겨요. 엔진을 못 띄우는 창에서는 예전 방식으로 만들고 그렇다고 알려 줘요.
+async function keepRun(arg, msgId) {
+  try { return { files: (await window.More.muRun('assemble', new Uint8Array(0), arg, { msg: t => say(msgId, t) })).files, kept: true }; }
+  catch (e) { if (e.stop) throw e; if (!/엔진|Worker|import|fetch|module|wasm/i.test(e.message)) throw e; console.warn(e); return { files: null, kept: false }; }
+}
+const lostNote = ' 이 창에서는 PDF 엔진을 띄울 수 없어서 책갈피와 입력 칸은 빠졌어요.';
 function renderMerge() {
   const fw = M.items.filter(it => it.feat);
   $('mergeWarn').hidden = !fw.length;
@@ -260,9 +266,22 @@ dropZone($('mergeDrop'), $('mergeFile'), addToMerge);
 $('mergeGo').addEventListener('click', async () => {
   const b = $('mergeGo'); b.disabled = true; say('mergeMsg', '합치는 중이에요…');
   try {
-    const out = await PdfOps.merge(M.items.filter(x => !x.bad), { imageFit: $('mergeFit').value, title: $('mergeName').value });
+    const items = M.items.filter(x => !x.bad); let out = null, note = '';
+    if (items.some(x => x.feat)) {
+      const docs = [], names = [], plan = [];
+      for (const it of items) {
+        const d = docs.length;
+        if (it.kind === 'img') { docs.push(await PdfOps.imagePdf(it.bytes, it.mime, $('mergeFit').value)); names.push(it.name); plan.push({ d, p: 0 }); continue; }
+        docs.push(it.bytes); names.push(it.name);
+        const idx = it.range && it.range.trim() ? PdfOps.parseRanges(it.range, it.pages).flatMap(g => g.pages) : Array.from({ length: it.pages }, (_, i) => i);
+        idx.forEach(p => plan.push({ d, p }));
+      }
+      const r = await keepRun({ docs, names, groups: [plan], fileHeads: true, title: $('mergeName').value }, 'mergeMsg');
+      if (r.kept) { out = r.files[0]; note = ' 책갈피와 입력 칸도 옮겼어요.'; } else note = lostNote;
+    }
+    out ||= await PdfOps.merge(items, { imageFit: $('mergeFit').value, title: $('mergeName').value });
     const name = baseName($('mergeName').value || '합친파일') + '.pdf';
-    say('mergeMsg', `${name} 파일(${kb(out.length)})을 만들었어요.`, 'ok');
+    say('mergeMsg', `${name} 파일(${kb(out.length)})을 만들었어요.${note}`, 'ok');
     await saveFile(name, out);
   } catch (e) { say('mergeMsg', e.message, 'err'); }
   b.disabled = false;
@@ -355,15 +374,23 @@ $('splitGo').addEventListener('click', async () => {
   const b = $('splitGo'); b.disabled = true; say('splitMsg', '나누는 중이에요…');
   const base = baseName(D.name);
   try {
-    let files;
-    if (splitMode === 'ranges' && $('splitJoin').checked) {
+    let files = null, note = '';
+    const value = splitMode === 'every' ? $('splitEvery').value : $('splitRange').value;
+    if (D.feat) {
+      const join = splitMode === 'ranges' && $('splitJoin').checked;
+      const gs = join ? [{ label: '', pages: splitGroups().flatMap(x => x.pages) }] : PdfOps.splitGroups(D.pages, splitMode, value);
+      const r = await keepRun({ docs: [D.bytes], groups: gs.map(g => g.pages.map(p => ({ d: 0, p }))) }, 'splitMsg');
+      if (r.kept) { files = gs.map((g, i) => ({ name: join ? `${base}_추출.pdf` : PdfOps.splitName(base, D.pages, g), pages: g.pages, bytes: r.files[i] })); note = ' 책갈피와 입력 칸도 쪽 번호에 맞춰 옮겼어요.'; }
+      else note = lostNote;
+    }
+    if (!files && splitMode === 'ranges' && $('splitJoin').checked) {
       const g = splitGroups(); const order = g.flatMap(x => x.pages).map(i => ({ i }));
       files = [{ name: `${base}_추출.pdf`, pages: order.map(o => o.i), bytes: await PdfOps.build(D.bytes, order) }];
-    } else files = await PdfOps.split(D.bytes, splitMode, splitMode === 'every' ? $('splitEvery').value : $('splitRange').value, base);
+    } else if (!files) files = await PdfOps.split(D.bytes, splitMode, value, base);
     S.files = files;
     $('splitOut').innerHTML = `<div class="card list"><div class="rhead"><b>나눈 파일 ${files.length}개</b>${files.length > 1 ? '<button class="btn pri sm" id="splitZip">ZIP으로 모두 받기</button>' : ''}</div>
       ${files.map((f, i) => `<div class="rec"><span class="ficon">${I.doc}</span><div><b>${esc(f.name)}</b><span>${f.pages.length}쪽, ${kb(f.bytes.length)}</span></div><button class="btn ghost sm" data-dl="${i}">받기</button></div>`).join('')}</div>`;
-    say('splitMsg', `파일 ${files.length}개를 만들었어요.`, 'ok');
+    say('splitMsg', `파일 ${files.length}개를 만들었어요.${note}`, 'ok');
     if (files.length === 1) await saveFile(files[0].name, files[0].bytes);
   } catch (e) { say('splitMsg', e.message, 'err'); }
   b.disabled = false;
@@ -499,9 +526,14 @@ async function pagesSave(onlySel) {
   if (!list.length) { say('pMsg', '남은 쪽이 없어요.', 'err'); return; }
   say('pMsg', '만드는 중이에요…');
   try {
-    const out = await PdfOps.build(D.bytes, list.map(x => ({ i: x.i, rot: x.rot })));
+    let out = null, note = '';
+    if (D.feat) {
+      const r = await keepRun({ docs: [D.bytes], groups: [list.map(x => ({ d: 0, p: x.i, rot: x.rot }))] }, 'pMsg');
+      if (r.kept) { out = r.files[0]; note = ' 책갈피와 입력 칸도 옮겼어요.'; } else note = lostNote;
+    }
+    out ||= await PdfOps.build(D.bytes, list.map(x => ({ i: x.i, rot: x.rot })));
     const name = baseName($('pName').value || baseName(D.name) + '_편집') + (onlySel ? '_선택' : '') + '.pdf';
-    say('pMsg', `${list.length}쪽짜리 파일(${kb(out.length)})을 만들었어요.`, 'ok');
+    say('pMsg', `${list.length}쪽짜리 파일(${kb(out.length)})을 만들었어요.${note}`, 'ok');
     await saveFile(name, out);
   } catch (e) { say('pMsg', e.message, 'err'); }
 }

@@ -90,3 +90,137 @@ export function cropWipe(mupdf, bytes, pageList, progress) {
   doc.destroy?.();
   return { bytes: out, fallback };
 }
+
+/* 합치기·나누기·쪽 정리를 책갈피와 입력 칸을 살려서 해요.
+   arg: { docs: [PDF 바이트…], names: [파일 이름…], groups: [[{ d, p, rot }…]…], title, fileHeads }
+   groups 하나가 결과 파일 하나예요. d는 docs 순번, p는 그 파일의 쪽 순번(0부터), rot는 더할 회전.
+   - 책갈피: 원래 파일의 책갈피를 새 쪽 번호로 옮겨요. 결과에 없는 쪽을 가리키는 책갈피는 빼고, 그 아래 책갈피는 위로 올려요.
+     fileHeads가 참이면(여러 파일을 합칠 때) 파일마다 파일 이름 책갈피를 만들고 그 아래에 원래 책갈피를 둬요.
+   - 입력 칸: 옮긴 쪽에 있는 칸만 양식 목록에 다시 넣어요. 다른 파일과 이름이 겹치면 뒤에 _2처럼 붙여 값이 섞이지 않게 해요. */
+export function assemble(mupdf, _bytes, arg, progress) {
+  const srcs = arg.docs.map(b => open(mupdf, b));
+  const outlines = srcs.map(s => { try { return s.loadOutline() || []; } catch { return []; } });
+  // MuPDF의 쪽 옮기기는 메모·입력 칸·링크(Annots)를 빼고 옮겨요. 그래서 따로 옮겨요.
+  // 옮기기 전에 원본(메모리 안 사본)에서 쪽을 가리키는 연결을 떼어 둬요. 안 그러면 원래 쪽 전체가 딸려 와요.
+  const linkTo = srcs.map(() => new Map());   // 링크 객체 번호 → 원래 쪽 순번
+  const annotsOf = srcs.map(src => {
+    const num = new Map(); for (let i = 0; i < src.countPages(); i++) { const o = src.loadPage(i).getObject(); if (o.isIndirect?.()) num.set(o.asIndirect(), i); }
+    const per = [];
+    for (let i = 0; i < src.countPages(); i++) {
+      const list = [], arr = src.loadPage(i).getObject().get('Annots');
+      if (arr && arr.isArray?.()) for (let a = 0; a < arr.length; a++) {
+        const ref = arr.get(a), ad = ref.resolve ? ref.resolve() : ref; if (!ad.isDictionary?.()) continue;
+        const st = ad.get('Subtype'), type = st && st.isName?.() ? st.asName() : '';
+        if (type === 'Popup') continue;
+        ad.delete('P'); ad.delete('Popup');
+        if (type === 'Link') {
+          let dest = ad.get('Dest'); const act = ad.get('A');
+          if ((!dest || dest.isNull?.()) && act && act.isDictionary?.() && act.get('S')?.asName?.() === 'GoTo') dest = act.get('D');
+          const isUri = act && act.isDictionary?.() && act.get('S')?.asName?.() === 'URI';
+          if (!isUri) {
+            const pg = dest && dest.isArray?.() && dest.length ? dest.get(0) : null;
+            const target = pg && pg.isIndirect?.() ? num.get(pg.asIndirect()) : undefined;
+            if (target === undefined || !ref.isIndirect?.()) continue;   // 이름으로 된 목적지 같은 건 빼요
+            ad.delete('Dest'); ad.delete('A'); linkTo[srcs.indexOf(src)].set(ref.asIndirect(), target);
+          }
+        }
+        list.push(ref);
+      }
+      per.push(list);
+    }
+    return per;
+  });
+  const files = [];
+  arg.groups.forEach((plan, gi) => {
+    if (arg.groups.length > 1) progress?.(`${gi + 1} / ${arg.groups.length}번째 파일을 만드는 중이에요…`);
+    const out = new mupdf.PDFDocument();
+    const maps = srcs.map(() => out.newGraftMap());
+    const where = new Map();           // "d:p" → 결과 쪽 번호(처음 나온 곳)
+    const fromDoc = [];                // 결과 쪽 번호 → 원래 파일 순번
+    plan.forEach((x, k) => {
+      maps[x.d].graftPage(-1, srcs[x.d], x.p);
+      const key = x.d + ':' + x.p; if (!where.has(key)) where.set(key, k);
+      fromDoc.push(x.d);
+      const add = (((x.rot || 0) % 360) + 360) % 360;
+      if (add) {
+        const pobj = out.loadPage(k).getObject(), cur = pobj.get('Rotate');
+        const now = cur && cur.isNumber?.() ? cur.asNumber() : 0;
+        pobj.put('Rotate', (((now + add) % 360) + 360) % 360);
+      }
+    });
+    if (!plan.length) throw new Error('남은 페이지가 없어요.');
+    // 메모·입력 칸·링크 옮기기
+    plan.forEach((x, k) => {
+      const list = annotsOf[x.d][x.p]; if (!list.length) return;
+      const pref = out.findPage(k), arr = out.newArray();
+      for (const ref of list) {
+        const target = ref.isIndirect?.() ? linkTo[x.d].get(ref.asIndirect()) : undefined;
+        if (linkTo[x.d].has(ref.asIndirect?.()) && !where.has(x.d + ':' + target)) continue;   // 결과에 없는 쪽으로 가는 링크는 빼요
+        const g = maps[x.d].graftObject(ref), gd = g.resolve ? g.resolve() : g;
+        gd.put('P', pref);
+        if (target !== undefined) { const dest = out.newArray(); dest.push(out.findPage(where.get(x.d + ':' + target))); dest.push(out.newName('Fit')); gd.put('Dest', dest); }
+        arr.push(g);
+      }
+      if (arr.length) pref.put('Annots', arr);
+    });
+
+    // 책갈피
+    const uri = n => out.formatLinkURI({ type: 'Fit', chapter: 0, page: n, x: 0, y: 0, width: 0, height: 0, zoom: 0 });
+    const remap = (d, items) => {
+      const res = [];
+      for (const x of items) {
+        const kids = remap(d, x.down || []);
+        const pg = typeof x.page === 'number' && x.page >= 0 ? where.get(d + ':' + x.page) : undefined;
+        if (pg !== undefined) res.push({ title: x.title || '', uri: uri(pg), down: kids });
+        else if (x.uri && !x.uri.startsWith('#') && x.page === undefined) res.push({ title: x.title || '', uri: x.uri, down: kids });
+        else res.push(...kids);   // 결과에 없는 쪽이면 이 책갈피는 빼고 아래 것을 올려요
+      }
+      return res;
+    };
+    let tree = [];
+    const used = [...new Set(plan.map(x => x.d))];
+    if (arg.fileHeads && used.length > 1 && used.some(d => outlines[d].length)) {
+      for (const d of used) {
+        const first = fromDoc.indexOf(d);
+        tree.push({ title: arg.names?.[d] || `파일 ${d + 1}`, uri: uri(first), down: remap(d, outlines[d]) });
+      }
+    } else for (const d of used) tree.push(...remap(d, outlines[d]));
+    if (tree.length) {
+      const it = out.outlineIterator();
+      const write = items => { for (const x of items) { it.insert({ title: x.title, uri: x.uri, open: false }); if (x.down.length) { it.prev(); it.down(); write(x.down); it.up(); it.next(); } } };
+      write(tree);
+    }
+
+    // 입력 칸
+    const root = out.getTrailer().get('Root');
+    const fields = out.newArray(), seen = new Set(), names = new Map();
+    let form = null;
+    for (let k = 0; k < out.countPages(); k++) {
+      const annots = out.loadPage(k).getObject().get('Annots');
+      if (!annots || !annots.isArray?.()) continue;
+      for (let a = 0; a < annots.length; a++) {
+        let w = annots.get(a); const wd = w.resolve ? w.resolve() : w;
+        const st = wd.get('Subtype'); if (!st || st.asName?.() !== 'Widget') continue;
+        let top = w; for (let guard = 0; guard < 32; guard++) { const par = (top.resolve ? top.resolve() : top).get('Parent'); if (!par || par.isNull?.()) break; top = par; }
+        const id = top.isIndirect?.() ? top.asIndirect() : null; if (id == null || seen.has(id)) continue;
+        seen.add(id); fields.push(top);
+        const td = top.resolve ? top.resolve() : top, t = td.get('T'), nm = t && !t.isNull?.() ? t.asString() : '';
+        if (nm) {
+          const d = fromDoc[k];
+          if (names.has(nm) && names.get(nm) !== d) { let n = 2; while (names.has(`${nm}_${n}`)) n++; td.put('T', out.newString(`${nm}_${n}`)); names.set(`${nm}_${n}`, d); }
+          else names.set(nm, d);
+        }
+        if (!form) {
+          const sf = srcs[fromDoc[k]].getTrailer().get('Root').get('AcroForm');
+          form = out.newDictionary();
+          if (sf && sf.isDictionary?.()) for (const key of ['DR', 'DA', 'NeedAppearances', 'Q']) { const v = sf.get(key); if (v && !v.isNull?.()) form.put(key, maps[fromDoc[k]].graftObject(v)); }
+        }
+      }
+    }
+    if (form && fields.length) { form.put('Fields', fields); root.put('AcroForm', out.addObject(form)); }
+    if (arg.title) out.setMetaData('info:Title', arg.title);
+    out.setMetaData('info:Producer', '팀 유틸 툴킷');
+    files.push(out.saveToBuffer('garbage,compress').asUint8Array().slice());
+  });
+  return { files };
+}

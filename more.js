@@ -402,6 +402,7 @@
       try { while (!done) { if (tick) await tick(); await new Promise(r => setTimeout(r, 120)); } r = await p; }
       catch (e) { if (e.stop) { MW?.terminate(); MW = null; mwWait.clear(); throw e; } if (!e.noWorker) throw e; r = await muDirect(op, bytes, arg, msg); }
     } else r = await muDirect(op, bytes, arg, msg);
+    if (r.files) return { files: r.files.map(f => new Uint8Array(f)) };
     return { bytes: new Uint8Array(r.bytes), fallback: r.fallback || [] };
   }
   // 받기 전에 마지막으로: PDF.js로 결과 파일을 따로 열어, 칠한 곳 안에 글자가 하나라도 있는지 봐요(MuPDF와 다른 도구로 한 번 더).
