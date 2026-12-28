@@ -563,7 +563,7 @@ body[data-tool] .top .tb .n,body[data-view=home][data-scene]:not([data-scene=""]
 .s-stx>*{opacity:0;transform:translateY(28px);transition:opacity .6s ease,transform .7s var(--ease)}
 .s-stx.s-on>*{opacity:1;transform:none}
 .s-stx>:nth-child(2){transition-delay:.06s}.s-stx>:nth-child(3){transition-delay:.12s}.s-stx>:nth-child(4){transition-delay:.18s}.s-stx>:nth-child(5){transition-delay:.24s}.s-stx>:nth-child(6){transition-delay:.3s}
-.scn.end{min-height:60svh;color:var(--ink-deep)}
+.scn.end{min-height:calc(100svh - 120px);color:var(--ink-deep)}  /* 마지막 장면 뒤에서도 머리 막대 아래까지 올라와 색이 풀리게 */
 .scn.end .sin{max-width:960px}
 .scn.end .bh h2{font-size:clamp(26px,3vw,36px);margin:0;color:var(--ink-deep);font-weight:800;letter-spacing:-.03em}
 

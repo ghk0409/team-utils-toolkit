@@ -18,7 +18,7 @@
 | 유튜브 추출 | 영상 MP4, 오디오 MP3·M4A·WAV, 화질·음질·구간 선택 | 사내 서버 |
 | 문서를 PDF로 | Word·PowerPoint·Excel(DOCX, PPTX, XLSX, DOC, PPT, XLS, ODT, RTF, CSV)을 PDF로, 여러 개 한 번에, 50MB까지 | 사내 서버 (변환기 컨테이너) |
 
-준비 중인 도구(받아쓰기)는 "곧 생길 도구들" 장면과 "모든 도구" 창에 흐리게 보여요.
+지금은 준비 중인 도구가 없어요. 새 도구를 `tools.js`에 `status: 'soon'`으로 넣으면 "곧 생길 도구들" 장면과 "모든 도구" 창에 흐리게 보여요.
 
 PDF와 사진 도구는 파일을 서버로 보내지 않아요. 파일이 서버로 올라가는 건 "문서를 PDF로" 하나뿐이고, 화면에서도 그렇게 알려 줘요. 브라우저 안에서 [pdf-lib](https://github.com/Hopding/pdf-lib), [PDF.js](https://github.com/mozilla/pdf.js), [MuPDF](https://mupdf.com) (WebAssembly)로 처리해요.
 

@@ -669,7 +669,8 @@ $('cropGo').addEventListener('click', () => {
    오른쪽 그림이 스크롤하는 만큼 그 일을 보여 줘요. 올린 파일은 '들고 있는 것'이 되어 위쪽 막대에 따라다니고,
    맞는 장면의 버튼을 누르면 그 파일이 들어간 채로 도구가 열려요. 도구 화면도 그 장면의 색을 이어 써요.
    들고 있는 것과 만든 파일 목록은 이 브라우저 창 안에만 있어요. */
-const { SCENES } = window.TOOLKIT;
+// '곧 생길 일' 장면은 준비 중(status: 'soon')인 도구가 있을 때만 보여요.
+const SCENES = window.TOOLKIT.SCENES.filter(sc => sc.stage !== 'soon' || window.TOOLKIT.TOOLS.some(t => t.status === 'soon'));
 const DESK = []; let deskSeq = 0;
 const isOffice = f => /\.(docx?|odt|rtf|xlsx?|ods|csv|pptx?|odp)$/i.test(f.name);
 const kindOf = f => isPdf(f) ? 'pdf' : isImg(f) ? 'img' : isMedia(f) ? 'media' : isOffice(f) ? 'office' : null;

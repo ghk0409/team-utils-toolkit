@@ -5,7 +5,7 @@
    - INPUTS: 올릴 수 있는 것의 종류. '모든 도구' 창이 이 순서로 묶어요.
    - takes: 이 도구가 받는 것. INPUTS의 id예요. 세부 기능마다 다르면 subs에 적어요.
    - where: 'browser'(브라우저 안에서 처리) | 'server'(사내 서버 필요)
-   - status: 'ready'(사용 가능) | 'soon'(준비 중, 흐리게만 보여요)
+   - status: 'ready'(사용 가능) | 'soon'(준비 중, 흐리게만 보여요. 준비 중 도구가 있을 때만 '곧 생길 일' 장면이 나와요)
    - subs: 도구 안에서 바꾸는 세부 기능 [id, 탭 이름, 한 줄 설명, 할 일 이름, 받는 것]. 주소는 #도구id-세부id 예: #pdf-merge
    - keys: 찾기에 걸릴 다른 이름
    SCENES (첫 화면의 장면):
@@ -102,8 +102,6 @@ window.TOOLKIT = {
       desc: '사진이 많은 PDF를 메일로 보낼 만한 크기로 줄여요. 글자, 책갈피, 입력 칸은 그대로예요.', keys: 'pdf compress 압축 용량 줄이기 크기 가볍게 메일' },
     { id: 'convert', cat: 'doc', icon: 'doc', name: '문서를 PDF로', takes: 'office', where: 'server', status: 'ready',
       desc: 'Word, PowerPoint, Excel 문서를 PDF로 바꿔요. 이 도구만 파일이 팀 서버로 올라가고, 바꾸면 바로 지워요.', keys: 'word ppt powerpoint excel docx doc pptx xlsx xls odt rtf 워드 엑셀 파워포인트 피피티 문서 변환 pdf로' },
-    { id: 'transcribe', cat: 'media', icon: 'audio', name: '받아쓰기', takes: 'media', where: 'server', status: 'soon',
-      desc: '회의 녹음이나 추출한 오디오를 SRT 자막·텍스트로 바꿔요.', keys: 'whisper 자막 srt 받아쓰기 녹음 transcribe' },
     { id: 'clip', cat: 'media', icon: 'video', name: '영상 자르기, GIF 만들기', takes: 'media', where: 'browser', status: 'ready',
       desc: '영상이나 녹음에서 필요한 부분만 잘라요. 짧은 장면은 GIF로 만들어요.', subs: [['cut', '자르기', '다시 변환 없이 빠르게', '자르기', 'media'], ['gif', 'GIF', '짧은 장면을 움직이는 그림으로', 'GIF 만들기', 'media']],
       keys: 'gif clip trim cut video audio mp4 mp3 영상 동영상 녹음 자르기 잘라내기 구간 움짤' },
