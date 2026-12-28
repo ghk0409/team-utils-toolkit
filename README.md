@@ -16,10 +16,11 @@
 | 글자 인식 (OCR) | 스캔 PDF·사진에서 한국어·영어 읽기, 보이지 않는 글자 층을 얹은 검색되는 PDF, TXT | 브라우저 |
 | 영상 자르기, GIF | 영상·녹음 자르기 (다시 변환 없이 빠르게, 또는 정확하게), 소리 빼기, GIF (폭·초당 장면, 20초까지) | 브라우저 |
 | 유튜브 추출 | 영상 MP4, 오디오 MP3·M4A·WAV, 화질·음질·구간 선택 | 사내 서버 |
+| 문서를 PDF로 | Word·PowerPoint·Excel(DOCX, PPTX, XLSX, DOC, PPT, XLS, ODT, RTF, CSV)을 PDF로, 여러 개 한 번에, 50MB까지 | 사내 서버 (변환기 컨테이너) |
 
-준비 중인 도구(문서를 PDF로, 받아쓰기)는 "곧 생길 도구들" 장면과 "모든 도구" 창에 흐리게 보여요.
+준비 중인 도구(받아쓰기)는 "곧 생길 도구들" 장면과 "모든 도구" 창에 흐리게 보여요.
 
-PDF와 사진 도구는 파일을 서버로 보내지 않아요. 브라우저 안에서 [pdf-lib](https://github.com/Hopding/pdf-lib), [PDF.js](https://github.com/mozilla/pdf.js), [MuPDF](https://mupdf.com) (WebAssembly)로 처리해요.
+PDF와 사진 도구는 파일을 서버로 보내지 않아요. 파일이 서버로 올라가는 건 "문서를 PDF로" 하나뿐이고, 화면에서도 그렇게 알려 줘요. 브라우저 안에서 [pdf-lib](https://github.com/Hopding/pdf-lib), [PDF.js](https://github.com/mozilla/pdf.js), [MuPDF](https://mupdf.com) (WebAssembly)로 처리해요.
 
 ### 잘라 내기와 가리기는 어떻게 지우나요
 
@@ -37,10 +38,12 @@ pdfops.js      PDF 처리 함수 (합치기·나누기·회전·자르기·ZIP)
 more.js        새 도구 화면 (그림으로, 사진 바꾸기, 쪽 번호·워터마크, QR, 가리기, 용량 줄이기)
 clip.js        영상·녹음 자르기와 GIF (Mediabunny, gifenc)
 ocr.js         글자 인식 (Tesseract.js, 한국어·영어 모델)
+convert.js     문서를 PDF로 (팀 서버의 변환기로 보내요)
 pdfmu.js       MuPDF로 하는 일 (가리기, 잘라 낸 부분 지우기, 책갈피 살려 합치기·나누기, 용량 줄이기)
 pdfwork.js     pdfmu.js를 돌리는 Web Worker
 vendor/        MuPDF 1.28.6 (AGPL-3.0), Mediabunny 1.66.8 (MPL-2.0), gifenc 1.0.3 (MIT), Tesseract.js 7.0.0와 tesseract.js-core (Apache-2.0), 한국어·영어 모델 tessdata_best (Apache-2.0). 모두 npm 패키지를 바꾸지 않고 그대로 넣었어요
-server/        유튜브 추출 서버 (FastAPI + yt-dlp + ffmpeg)
+server/        사내 서버 (FastAPI + yt-dlp + ffmpeg)
+server/converter/  문서를 PDF로 바꾸는 LibreOffice 컨테이너 (인터넷과 끊긴 네트워크)
 tools.js       도구 목록과 장면 (받는 것, 도구, 세부 기능, 상태, 장면 색)
 DESIGN.md      디자인 기준 (색으로 넘기는 장면)
 ```
@@ -57,20 +60,20 @@ http://localhost:8000 을 열면 PDF 도구를 바로 쓸 수 있어요.
 
 `tools.js`에 한 줄 넣고 `index.html`에 화면 하나를 더하면 돼요. 장면에 버튼을 더하거나 새 장면을 만드는 순서는 DESIGN.md의 "장면과 도구를 더할 때"에 있어요.
 
-## 유튜브 추출 서버
+## 사내 서버 (유튜브 추출, 문서를 PDF로)
 
 연구·분석용이에요. 유튜브 약관은 허가 없는 다운로드를 막고 있으니, 허용한 사람만 쓰게 하고 받은 파일을 다시 배포하지 말아 주세요.
 
 ### 내 컴퓨터에서 띄우기 (Docker)
 
-서버 컴퓨터에 Docker만 있으면 돼요. ffmpeg와 deno가 이미지 안에 들어 있어요.
+서버 컴퓨터에 Docker만 있으면 돼요. ffmpeg와 deno가 이미지 안에 들어 있어요. 문서 변환기(LibreOffice)는 `converter`라는 따로 된 컨테이너로 같이 떠요. 처음 지을 때 LibreOffice와 한글 글꼴을 받느라 몇 분 걸리고, 이미지가 1GB 안팎 늘어요. Apple silicon(arm64)과 인텔 모두 Debian 공식 패키지로 지어요.
 
 ```bash
 git clone https://github.com/ghk0409/team-utils-toolkit.git
 cd team-utils-toolkit
 cp server/.env.example server/.env      # TOOLKIT_TOKEN 등을 채워요
 docker compose -f server/docker-compose.yml up -d --build
-curl http://localhost:8787/api/health   # "ok": true, "ffmpeg": true, "deno": true 이면 준비 끝
+curl http://localhost:8787/api/health   # "ok", "ffmpeg", "deno", "convert"가 true 이면 준비 끝
 ```
 
 기본은 그 컴퓨터(`127.0.0.1`)에서만 열려요. 사내망(Tailscale 등)의 다른 컴퓨터에서도 `http://서버주소:8787`로 열려면 `server/.env`에 `BIND_ADDR=0.0.0.0`을 넣어요.
@@ -120,6 +123,12 @@ curl http://localhost:8787/api/health   # "ok": true, "ffmpeg": true, "deno": tr
 - **내 작업은 나만:** 작업 번호는 추측할 수 없는 값이고, 작업 목록을 보는 길은 없어요. Access로 로그인한 사람이 만든 작업은 그 사람만 진행 상황을 보고 파일을 받을 수 있어요.
 - **파일 정리:** 받은 파일은 5분 뒤, 아무도 받지 않은 파일은 30분(`JOB_TTL_MIN`) 뒤 서버에서 지워요. 서버를 다시 켤 때도 남은 파일을 지워요.
 - **배포해도 화면이 섞이지 않게:** 서버는 페이지(HTML)를 내줄 때 css·js 주소에 파일 내용으로 만든 판 번호(`styles.css?v=…`)를 붙여요. 판 번호가 맞는 파일만 브라우저와 Cloudflare에 오래 보관하고, HTML은 매번 서버에 확인하게 해서(`Cache-Control: no-cache`) 새로 배포하면 일반 새로 고침만으로 새 판이 한꺼번에 들어와요.
+- **문서 변환기 가두기:** 남이 보낸 문서를 여는 곳이라 따로 된 `converter` 컨테이너에서 돌려요.
+  - 바깥 인터넷과 끊긴 네트워크(`convert`, internal)에만 있어서 툴킷 서버만 닿을 수 있어요. 포트도 열지 않아요.
+  - 권한 없는 사용자(65534), 읽기 전용 디스크, 리눅스 권한 모두 뺌(`cap_drop: ALL`), `no-new-privileges`. 쓰기는 메모리 디스크(`/tmp`, 768MB)만 돼요.
+  - 메모리 1.5GB, CPU 2개, 프로세스 200개로 제한해요. 한 문서가 90초(`CONVERT_TIMEOUT`)를 넘으면 LibreOffice를 통째로 끝내요.
+  - 문서마다 새 임시 폴더와 새 LibreOffice 설정으로 열고, 끝나면 폴더째 지워요. 설정에서 매크로 실행을 끄고(보안 수준 '아주 높음'), 문서 속 바깥 링크는 불러오지 않아요.
+  - 받기 전에 확장자와 파일 앞부분이 맞는지 봐요. 50MB(`CONVERT_MAX_MB`)보다 크면 받지 않아요. 툴킷 서버도 문서를 디스크에 두지 않고, 파일 이름은 접속 기록에 남기지 않아요.
 - **접속 기록:** `server/logs/access.log`에 한 줄씩 남아요(10MB씩 10개까지). 예: `2026-12-24T13:05:00+09:00 | 203.0.113.7 | kim@example.com | tunnel | POST /api/jobs | 202 | 11ms`. 실제 접속한 사람의 IP(`CF-Connecting-IP`)는 cloudflared에서 온 요청일 때만 믿어요. 직접 들어온 요청은 그 연결의 IP를 남겨요.
 
 ### Docker 없이 파이썬으로
@@ -149,6 +158,9 @@ TOOLKIT_TOKEN=팀에서-정한-값 WEB_DIR=.. LOG_DIR=logs uvicorn app:app --hos
 | `RETRY_403` | 1 | 유튜브가 403으로 거절하면 새 주소로 다시 받을 횟수 |
 | `RETRY_WAIT_SEC` | 3 | 다시 받기 전에 쉬는 시간(초) |
 | `JOB_TTL_MIN` | 30 | 아무도 받지 않은 파일을 지우기까지 |
+| `CONVERT_MAX_MB` | 50 | 문서를 PDF로에서 받을 최대 크기 |
+| `CONVERT_TIMEOUT` | 90 | 한 문서를 바꾸는 데 쓸 수 있는 시간(초) |
+| `CONVERT_JOBS` | 1 | 동시에 바꾸는 문서 수 |
 | `ALLOWED_ORIGINS` | 비어 있음 | 다른 주소(예: GitHub Pages)에 둔 페이지에서 부를 때 그 주소 |
 
 ### 알아 둘 점
@@ -159,6 +171,10 @@ TOOLKIT_TOKEN=팀에서-정한-값 WEB_DIR=.. LOG_DIR=logs uvicorn app:app --hos
 - 쓰는 사람 화면에는 쉬운 말로 된 오류만 나와요("관리자에게 알려 주세요"). yt-dlp의 원래 오류 문장은 서버 기록(`docker compose -f server/docker-compose.yml logs app`)에 남아요.
 - 페이지의 서버 연결 화면은 일반 사용자용이라 연결 확인과 접속 코드 칸만 있어요. 띄우는 방법과 API는 이 README에만 있어요.
 - 유튜브는 가끔 파일 주소를 바로 403으로 거절해요. 서버가 3초 쉬었다가 새 주소로 한 번 더 받고, 그래도 거절되면 오류를 보여 줘요. 자주 거절되면 여러 번 누르기보다 잠시 쉬었다 받아 주세요.
+
+- 문서를 PDF로는 나눔 글꼴로 바꿔 그려요. 맑은 고딕, 굴림, 바탕 같은 글꼴은 나눔고딕·나눔명조로 대신해서 줄바꿈이 원본과 조금 다를 수 있어요.
+- 한글(HWP, HWPX)은 아직 받지 않아요. 기본 LibreOffice는 예전 HWP만 읽고 새 형식은 깨질 수 있어요. H2Orestart 확장(GPL, Java 필요)을 넣으면 읽을 수 있다고 하지만, 실제 파일로 확인한 뒤에 열 생각이에요.
+- 변환기가 꺼져 있으면 화면에 "관리자에게 알려 주세요"가 나와요. `docker compose -f server/docker-compose.yml ps`에서 `converter`가 떠 있는지 봐 주세요.
 
 ### API
 
@@ -172,6 +188,7 @@ TOOLKIT_TOKEN=팀에서-정한-값 WEB_DIR=.. LOG_DIR=logs uvicorn app:app --hos
 | `GET /api/jobs/{id}` | 진행 상황 (기다림, 받는 중, 다시 받는 중, 바꾸는 중, 끝남) |
 | `GET /api/jobs/{id}/file` | 다 된 파일 받기 |
 | `DELETE /api/jobs/{id}` | 취소하고 파일 지우기 |
+| `POST /api/convert?name=` | 본문에 문서를 그대로 보내면 PDF를 돌려줘요. `name`은 원래 파일 이름(확장자로 형식을 봐요) |
 
 ## 라이선스
 

@@ -33,14 +33,14 @@
    <h1 id="h-intro">파일 하나,<br><span class="grad">할 일은 장면마다</span></h1>
    <p class="lead">PDF나 사진을 올리거나 유튜브 주소를 붙여 넣으면 맞는 장면으로 데려다 드려요. 그냥 내려 보면 할 수 있는 일이 한 장면씩 나와요.</p>
    <div class="pick" id="tray">
-    <label class="btn pri lg">파일 고르기<input type="file" id="homeFile" multiple accept="application/pdf,.pdf,image/png,image/jpeg,video/*,audio/*"></label>
+    <label class="btn pri lg">파일 고르기<input type="file" id="homeFile" multiple accept="application/pdf,.pdf,image/png,image/jpeg,video/*,audio/*,.doc,.docx,.odt,.rtf,.xls,.xlsx,.ods,.csv,.ppt,.pptx,.odp"></label>
     <form class="paste" id="urlForm"><label class="sr" for="homeUrl">유튜브 주소</label><input class="in" id="homeUrl" placeholder="유튜브 주소 붙여 넣기" autocomplete="off" inputmode="url"><button class="btn ghost" type="submit">들기</button></form>
     <p class="fine">놓아도 돼요. PDF, 사진, 영상, 녹음은 이 브라우저 안에서만 다뤄요.</p>
    </div>
    <div class="held" id="held" hidden>
     <h2 class="hh">들고 있는 것</h2>
     <div class="objs" id="objs"></div>
-    <div class="hmore"><label class="addmore"><input type="file" id="moreFile" multiple accept="application/pdf,.pdf,image/png,image/jpeg,video/*,audio/*"><span data-i="plus"></span>더 들기</label><button class="linkbtn" id="clearDesk" type="button">모두 내려놓기</button></div>
+    <div class="hmore"><label class="addmore"><input type="file" id="moreFile" multiple accept="application/pdf,.pdf,image/png,image/jpeg,video/*,audio/*,.doc,.docx,.odt,.rtf,.xls,.xlsx,.ods,.csv,.ppt,.pptx,.odp"><span data-i="plus"></span>더 들기</label><button class="linkbtn" id="clearDesk" type="button">모두 내려놓기</button></div>
    </div>
    <nav class="jump" id="jump" aria-label="장면 바로 가기"></nav>
   </div>
@@ -296,6 +296,29 @@
     </div>
     <div class="act"><p class="msg" id="clMsg" aria-live="polite"></p><button class="btn pri" id="clGo">잘라서 받기</button></div>
    </div>
+  </div>
+ </div>
+</section>
+<section class="view tool" id="v-convert" hidden>
+ <div class="page">
+ <nav class="crumb" aria-label="위치"><a href="#home" class="back"><span data-i="back"></span>장면으로</a></nav>
+ <div class="th">
+  <div class="ph"><span class="pico" style="margin-top:20px"><span data-i="doc"></span></span><h1>문서를 PDF로</h1><p class="lead">Word, PowerPoint, Excel 문서를 PDF로 바꿔요. 여러 개를 한 번에 넣어도 돼요.</p></div>
+  <div class="acts"><span class="badge srv"><span data-i="server"></span>팀 서버에서 처리</span></div>
+ </div>
+  <div class="notice"><span data-i="warn"></span><p><b>이 도구는 파일이 팀 서버로 올라가요.</b> 다른 도구와 달리 브라우저 안에서 바꿀 수 없어서, 팀 서버의 변환기가 바꿔요. 변환기는 인터넷과 끊겨 있고, 바꾸는 동안만 파일을 들고 있다가 바로 지워요.</p></div>
+  <label class="drop" id="cvDrop" style="margin-top:16px">
+   <input type="file" id="cvFile" multiple accept=".doc,.docx,.odt,.rtf,.txt,.xls,.xlsx,.ods,.csv,.ppt,.pptx,.odp">
+   <span class="dico" data-i="upload"></span>
+   <b>Word, PowerPoint, Excel 문서를 놓거나 골라 주세요</b>
+   <span class="dsub">DOCX, PPTX, XLSX와 예전 DOC, PPT, XLS, ODT, RTF, CSV를 받아요. 한 문서에 50MB까지예요</span>
+  </label>
+  <p class="msg" id="cvSrv" aria-live="polite"></p>
+  <div class="card pad" id="cvMain" hidden>
+   <h3>바꿀 문서</h3>
+   <ul class="cvlist" id="cvList"></ul>
+   <p class="fine" style="margin-top:10px">글꼴은 나눔 글꼴로 바꿔 그려서, 맑은 고딕으로 만든 문서는 줄바꿈이 원본과 조금 다를 수 있어요. 한글(HWP) 파일은 아직 바꿀 수 없어요.</p>
+   <div class="act"><p class="msg" id="cvMsg" aria-live="polite"></p><button class="btn pri" id="cvGo">PDF로 바꾸기</button></div>
   </div>
  </div>
 </section>
@@ -607,7 +630,7 @@
 
 <div class="page"><footer class="foot">
   <p><b>팀 유틸 툴킷</b>은 <a href="https://toolkit.weissflow.dev">팀 AI 툴킷</a>의 형제 도구예요.</p>
-  <details class="lic"><summary>오픈소스 고지</summary><p>pdf-lib (MIT), PDF.js (Apache-2.0), qrcode-generator (MIT, Kazuhiko Arase), Mediabunny (MPL-2.0), gifenc (MIT), Tesseract.js와 Tesseract 한국어·영어 모델 (Apache-2.0), MuPDF (AGPL-3.0, Artifex, <a href="https://mupdf.com/releases" target="_blank" rel="noopener">소스 코드</a>), yt-dlp (Unlicense), FFmpeg (LGPL/GPL), FastAPI (MIT), Pretendard (OFL).</p><p>팀 유틸 툴킷은 AGPL-3.0으로 공개돼 있어요. 전체 소스 코드는 <a href="https://github.com/ghk0409/team-utils-toolkit" target="_blank" rel="noopener">GitHub</a>에서 받을 수 있어요.</p></details>
+  <details class="lic"><summary>오픈소스 고지</summary><p>pdf-lib (MIT), PDF.js (Apache-2.0), qrcode-generator (MIT, Kazuhiko Arase), Mediabunny (MPL-2.0), gifenc (MIT), Tesseract.js와 Tesseract 한국어·영어 모델 (Apache-2.0), MuPDF (AGPL-3.0, Artifex, <a href="https://mupdf.com/releases" target="_blank" rel="noopener">소스 코드</a>), yt-dlp (Unlicense), FFmpeg (LGPL/GPL), LibreOffice (MPL-2.0), 나눔 글꼴과 Noto CJK (OFL), FastAPI (MIT), Pretendard (OFL).</p><p>팀 유틸 툴킷은 AGPL-3.0으로 공개돼 있어요. 전체 소스 코드는 <a href="https://github.com/ghk0409/team-utils-toolkit" target="_blank" rel="noopener">GitHub</a>에서 받을 수 있어요.</p></details>
 </footer></div>
 </main>
 <nav class="rail" id="rail" aria-label="장면" hidden></nav>
@@ -624,6 +647,7 @@
 <script src="more.js"></script>
 <script src="clip.js"></script>
 <script src="ocr.js"></script>
+<script src="convert.js"></script>
 <script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
 </body>
 </html>

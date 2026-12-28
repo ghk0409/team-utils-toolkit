@@ -1,6 +1,7 @@
-"""팀 유틸 툴킷 - 유튜브 추출 서버.
+"""팀 유틸 툴킷 - 유튜브 추출과 문서 변환 서버.
 
 연구·분석용 서버예요. yt-dlp로 받고 ffmpeg로 변환해서 파일을 돌려줘요.
+문서를 PDF로 바꾸는 일은 따로 된 변환기 컨테이너(server/converter)에 넘겨요.
 외부에 열 때는 Cloudflare Tunnel과 Cloudflare Access로 허용한 사람만 들어오게 해 주세요 (README 참고).
 
 실행:
@@ -35,6 +36,8 @@
     LOG_DIR                접속 기록(access.log)을 남길 폴더. 비우면 화면(표준 출력)에만 남겨요.
     CF_ACCESS_TEAM_DOMAIN  Cloudflare Access 팀 도메인. 예: https://우리팀.cloudflareaccess.com
     CF_ACCESS_AUD          Access 애플리케이션의 AUD 태그
+    CONVERT_URL            문서 변환기 주소. 예: http://converter:8790 (비우면 문서를 PDF로가 꺼져요)
+    CONVERT_MAX_MB         변환할 문서의 최대 크기(MB). 기본 50.
     TRUSTED_PROXIES        cloudflared가 붙는 주소(쉼표로 구분, CIDR 가능). 이 주소에서 온 요청만
                            터널을 거친 요청으로 보고 CF-Connecting-IP를 믿어요. 터널로 들어온 요청은
                            Access 토큰이 맞아야 통과해요.
@@ -54,6 +57,8 @@ import tempfile
 import threading
 import time
 import unicodedata
+import urllib.error
+import urllib.request
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -73,6 +78,9 @@ from yt_dlp.utils import DownloadCancelled, DownloadError, download_range_func
 TOKEN = os.getenv("TOOLKIT_TOKEN", "")
 ORIGINS = [o.strip() for o in os.getenv("ALLOWED_ORIGINS", "").split(",") if o.strip()]
 MAX_DURATION = int(os.getenv("MAX_DURATION_MIN", "180")) * 60
+CONVERT_URL = os.getenv("CONVERT_URL", "").rstrip("/")
+CONVERT_MAX = int(float(os.getenv("CONVERT_MAX_MB", "50")) * 1024 * 1024)
+CONVERT_EXTS = {"doc", "docx", "odt", "rtf", "txt", "xls", "xlsx", "ods", "csv", "ppt", "pptx", "odp"}
 MAX_JOBS = int(os.getenv("MAX_JOBS", "2"))
 MAX_QUEUE = int(os.getenv("MAX_QUEUE", "20"))
 JOB_TTL = int(os.getenv("JOB_TTL_MIN", "30")) * 60
@@ -228,7 +236,87 @@ def health(request: Request, x_toolkit_token: Optional[str] = Header(default=Non
         "deno": bool(shutil.which("deno")),
         "token": bool(TOKEN),
         "access": ACCESS_ON,
+        "convert": convert_ready(),
     }
+
+
+# ---------- 문서를 PDF로 ----------
+# 문서는 이 서버가 열지 않고, 인터넷과 끊긴 변환기 컨테이너에 그대로 넘겨요.
+# 이 서버도 변환기도 문서를 디스크에 오래 두지 않고, 파일 이름이나 내용은 기록하지 않아요.
+_cv_seen = {"t": 0.0, "ok": False}
+CONVERT_MSG = {
+    "type": "Word, PowerPoint, Excel 문서만 바꿀 수 있어요. (doc, docx, ppt, pptx, xls, xlsx, odt, rtf, txt, csv)",
+    "mismatch": "파일 이름과 실제 형식이 달라요. 원래 프로그램에서 다시 저장해서 올려 주세요.",
+    "too_big": f"{CONVERT_MAX // 1024 // 1024}MB보다 큰 문서는 바꿀 수 없어요.",
+    "empty": "빈 파일이에요.",
+    "timeout": "문서가 너무 크거나 복잡해서 시간 안에 바꾸지 못했어요. 나눠서 올려 주세요.",
+    "failed": "이 문서는 바꾸지 못했어요. 깨졌거나 암호가 걸려 있을 수 있어요.",
+    "busy": "다른 문서를 바꾸는 중이에요. 잠시 뒤 다시 해 주세요.",
+    "off": "문서 변환기가 꺼져 있어요. 관리자에게 알려 주세요.",
+}
+
+
+def convert_ready() -> bool:
+    if not CONVERT_URL:
+        return False
+    if time.time() - _cv_seen["t"] < 30:
+        return _cv_seen["ok"]
+    try:
+        with urllib.request.urlopen(CONVERT_URL + "/health", timeout=1.5) as r:
+            ok = r.status == 200
+    except Exception:
+        ok = False
+    _cv_seen.update(t=time.time(), ok=ok)
+    return ok
+
+
+def _convert_call(data: bytes, ext: str) -> bytes:
+    req = urllib.request.Request(CONVERT_URL + "/convert", data=data, method="POST",
+                                 headers={"X-Ext": ext, "Content-Type": "application/octet-stream"})
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # 변환기는 안쪽 네트워크에만 있어요
+    try:
+        with opener.open(req, timeout=110) as r:
+            return r.read()
+    except urllib.error.HTTPError as e:
+        try:
+            why = (__import__("json").loads(e.read() or b"{}").get("error")) or "failed"
+        except Exception:
+            why = "failed"
+        raise ValueError(why)
+    except Exception:
+        _cv_seen.update(t=0.0)
+        raise ValueError("off")
+
+
+@app.post("/api/convert", dependencies=[Depends(check_token)])
+async def convert_doc(request: Request, name: str = Query("document", max_length=300)):
+    if not CONVERT_URL:
+        raise HTTPException(503, CONVERT_MSG["off"])
+    name = safe_name(Path(name).name)
+    ext = name.rsplit(".", 1)[-1].lower() if "." in name else ""
+    if ext not in CONVERT_EXTS:
+        raise HTTPException(415, CONVERT_MSG["type"])
+    n = request.headers.get("content-length")
+    if n and n.isdigit() and int(n) > CONVERT_MAX:
+        raise HTTPException(413, CONVERT_MSG["too_big"])
+    buf = bytearray()
+    async for chunk in request.stream():
+        buf += chunk
+        if len(buf) > CONVERT_MAX:
+            raise HTTPException(413, CONVERT_MSG["too_big"])
+    if not buf:
+        raise HTTPException(400, CONVERT_MSG["empty"])
+    try:
+        pdf = await asyncio.to_thread(_convert_call, bytes(buf), ext)
+    except ValueError as e:
+        code = {"type": 415, "mismatch": 415, "too_big": 413, "busy": 503, "off": 503, "timeout": 422}.get(str(e), 422)
+        raise HTTPException(code, CONVERT_MSG.get(str(e), CONVERT_MSG["failed"]))
+    finally:
+        buf.clear()
+    out = name.rsplit(".", 1)[0] + ".pdf"
+    return Response(pdf, media_type="application/pdf", headers={
+        "Content-Disposition": f"attachment; filename=\"document.pdf\"; filename*=UTF-8''{quote(out)}",
+        "Cache-Control": "no-store"})
 
 
 @app.get("/api/info", dependencies=[Depends(check_token)])
@@ -499,7 +587,7 @@ def job_cancel(job_id: str, request: Request):
 
 
 # 툴킷 페이지 파일만 골라서 내려줘요. 폴더 전체를 열면 .git 같은 파일까지 보이게 돼요.
-WEB_FILES = {"index.html", "styles.css", "app.js", "pdfops.js", "tools.js", "more.js", "clip.js", "ocr.js", "pdfwork.js", "pdfmu.js", "favicon.svg", "favicon-32.png", "apple-touch-icon.png"}
+WEB_FILES = {"index.html", "styles.css", "app.js", "pdfops.js", "tools.js", "more.js", "clip.js", "ocr.js", "convert.js", "pdfwork.js", "pdfmu.js", "favicon.svg", "favicon-32.png", "apple-touch-icon.png"}
 # 배포하면 페이지(HTML)와 모양(css)·동작(js)이 늘 같은 판으로 맞아야 해요.
 # Cloudflare와 브라우저는 css·js를 따로 오래 보관해서, 새 HTML에 옛 css·js가 섞이면 화면이 깨져요.
 # 그래서 HTML이 부르는 css·js 주소에 파일 내용으로 만든 판 번호(?v=)를 붙여 내려주고,
