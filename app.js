@@ -47,6 +47,9 @@ const I = {
   clock: sv('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
   chev: sv('<path d="m9 6 6 6-6 6"/>'),
   star: sv('<path d="m12 3.5 2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/>'),
+  back: sv('<path d="M19 12H5"/><path d="m11 6-6 6 6 6"/>'),
+  grid: sv('<rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/>'),
+  plus: sv('<path d="M12 5v14M5 12h14"/>'),
   info: sv('<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>')
 };
 const fillIcons = (root = document) => root.querySelectorAll('[data-i]').forEach(e => { if (!e.firstChild) e.innerHTML = I[e.dataset.i] || ''; });
@@ -68,7 +71,7 @@ function renderRecent() {
   document.querySelectorAll('[data-recent]').forEach(el => {
     const lim = +el.dataset.recent || 99;
     if (!R.length) { el.innerHTML = '<p class="empty">아직 없어요. 이 창에서 도구로 만든 파일이 여기 쌓여서 다시 받을 수 있어요.</p>'; return; }
-    el.innerHTML = R.slice(0, lim).map((r, i) => { const ext = r.name.split('.').pop().toLowerCase(); return `<div class="rec"><span class="ficon">${ext === 'pdf' || ext === 'zip' ? I.doc : I.video}</span><div><b>${esc(r.name)}</b><span>${kb(r.size)}, ${r.at.toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' })}</span></div><button class="btn ghost sm" data-rec="${i}">다시 받기</button></div>`; }).join('');
+    el.innerHTML = R.slice(0, lim).map((r, i) => { const ext = r.name.split('.').pop().toLowerCase(); return `<div class="rec"><span class="ficon">${ext === 'pdf' || ext === 'zip' ? I.doc : I.video}</span><div><b>${esc(r.name)}</b><span>${kb(r.size)}, ${r.at.toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' })}</span></div><span class="ra">${ext === 'pdf' ? `<button class="btn ghost sm" data-cont="${i}">다시 들기</button>` : ''}<button class="btn ghost sm" data-rec="${i}">다시 받기</button></span></div>`; }).join('');
   });
 }
 async function saveFile(name, data, again) {
@@ -133,34 +136,35 @@ async function renderPage(pdf, n, cssW, cv) {
 
 /* ---------- router ----------
    주소: #home, #cat-분류id, #search, #files, #도구id, #도구id-세부id (예: #pdf-merge), #settings */
-const { CATS, TOOLS } = window.TOOLKIT;
-const VIEWS = ['home', 'cat', 'search', 'files', 'pdf', 'youtube', 'settings'];
+const { INPUTS, TOOLS } = window.TOOLKIT;
+const VIEWS = ['home', 'files', 'pdf', 'youtube', 'settings'];
 const TOOL_VIEWS = ['pdf', 'youtube'];
 const ALIAS = { merge: 'pdf-merge', split: 'pdf-split', pages: 'pdf-pages', crop: 'pdf-crop', server: 'settings', ideas: 'home', all: 'home' };
-let curTool = 'home', curCat = null, curSub = { pdf: 'merge', youtube: 'video' };
+let curTool = 'home', curSub = { pdf: 'merge', youtube: 'video' };
 function route() {
   let h = location.hash.slice(1) || 'home';
   if (ALIAS[h]) h = ALIAS[h];
   const [tool, sub] = h.split(/-(.+)/);
   let view = VIEWS.includes(tool) ? tool : 'home';
-  if (view === 'cat' && !CATS.some(c => c.id === sub)) view = 'home';
   curTool = view;
+  document.body.dataset.view = view;
   for (const v of VIEWS) $('v-' + v).hidden = v !== view;
   const t = TOOLS.find(x => x.id === view);
-  curCat = view === 'cat' ? sub : t ? t.cat : null;
-  if (view === 'cat') renderCat(sub);
-  if (view === 'search') renderSearch();
   if (view === 'pdf') showSub(sub && ['merge', 'split', 'pages', 'crop'].includes(sub) ? sub : curSub.pdf);
   if (view === 'youtube') { ytTab(sub === 'audio' || sub === 'video' ? sub : curSub.youtube); checkServer(); }
-  renderNav();
-  closeNav();
+  markTop(view);
+  $('rail').hidden = view !== 'home';
+  if (view === 'home') { paint(null); renderHome(); }
+  else toolColor(view, view === 'pdf' ? curSub.pdf : view === 'youtube' ? curSub.youtube : '');
   enter($('v-' + view));
-  const title = view === 'cat' ? catName(sub) : t ? t.name : { search: '찾기', files: '만든 파일', settings: '서버 연결' }[view];
+  const title = t ? t.name : { files: '만든 파일', settings: '서버 연결' }[view];
   document.title = title ? `${title} · 팀 유틸 툴킷` : '팀 유틸 툴킷';
-  if (view !== 'search') window.scrollTo({ top: 0 });
+  window.scrollTo({ top: 0 });
+  requestAnimationFrame(unflood);
 }
 function showSub(s) {
   curSub.pdf = s;
+  if (curTool === 'pdf') toolColor('pdf', s);
   for (const x of ['merge', 'split', 'pages', 'crop']) $('t-' + x).hidden = x !== s;
   document.querySelectorAll('#pdfSubs a').forEach(a => a.setAttribute('aria-selected', a.dataset.s === s));
   $('docArea').hidden = s === 'merge';
@@ -599,139 +603,263 @@ $('cropGo').addEventListener('click', async () => {
   } catch (e) { say('cropMsg', e.message, 'err'); $('cropGo').disabled = false; }
 });
 
-/* ====================== 사이드바, 홈, 분류, 찾기 ======================
-   사이드바가 도구 수에 버티는 방법
-   1) 쓸 수 있는 도구만 나와요. 준비 중인 도구는 분류 화면에만 있어요.
-   2) 분류는 접고 펼 수 있어요. 지금 보는 분류는 늘 펼치고, 나머지는 사용자가 정한 대로 기억해요.
-      처음 열 때는 도구가 NAV_OPEN_ALL개 이하면 모두 펼치고, 넘으면 모두 접어요.
-   3) 펼친 분류도 NAV_MAX개까지만 보이고, 나머지는 '모두 보기'로 분류 화면에 가요.
-   4) 자주 쓰는 도구는 즐겨찾기로 맨 위에 올려요.
-   5) 찾기는 도구뿐 아니라 '합치기', 'mp3' 같은 세부 기능까지 찾아요. */
-const NAV_MAX = 5, NAV_OPEN_ALL = 8;
-const catName = id => CATS.find(c => c.id === id)?.name || '';
-const catOf = id => CATS.find(c => c.id === id) || CATS[0];
-const readyOf = cat => TOOLS.filter(t => t.cat === cat && t.status === 'ready');
-const soonOf = cat => TOOLS.filter(t => t.cat === cat && t.status !== 'ready');
-const cico = (cat, icon) => `<span class="cico cat-${esc(cat)}">${I[icon || catOf(cat).icon] || I.doc}</span>`;
-const subHref = (t, sid) => `#${t.id}-${sid}`;
-const ACTIONS = () => TOOLS.filter(t => t.status === 'ready').flatMap(t => (t.subs || [[null, t.name, t.desc, t.name]]).map(([sid, tab, d, act]) => ({ tool: t, sid, title: act || tab, desc: d || '', href: sid ? subHref(t, sid) : '#' + t.id })));
-const jget = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
-const jset = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
-let favs = jget('utk.fav', []).filter(id => TOOLS.some(t => t.id === id && t.status === 'ready'));
-let openCats = jget('utk.open', null);
-if (!Array.isArray(openCats)) openCats = TOOLS.filter(t => t.status === 'ready').length <= NAV_OPEN_ALL ? CATS.map(c => c.id) : [];
-function renderNav() {
-  const here = location.hash.slice(1) || 'home';
-  const cur = (href) => { const h = href.slice(1); return h === here || (curTool !== 'cat' && TOOL_VIEWS.includes(curTool) && h === curTool) ? ' aria-current="page"' : ''; };
-  $('navFav').innerHTML = favs.length ? `<p class="sh">즐겨찾기</p>` + favs.map(id => { const t = TOOLS.find(x => x.id === id); return `<a class="sl" href="#${t.id}"${cur('#' + t.id)}>${cico(t.cat, t.icon)}${esc(t.name)}</a>`; }).join('') : '';
-  $('navTree').innerHTML = CATS.map(c => {
-    const r = readyOf(c.id), open = c.id === curCat || openCats.includes(c.id);
-    const tree = `<div class="treew" data-open="${open}"${open ? '' : ' inert'}><div><div class="tree" id="tree-${c.id}">${r.length ? r.slice(0, NAV_MAX).map(t => `<a class="sl" href="#${t.id}"${cur('#' + t.id)}>${esc(t.name)}</a>`).join('') + (r.length > NAV_MAX ? `<a class="sl more" href="#cat-${c.id}">${r.length - NAV_MAX}개 더 보기</a>` : '') : `<a class="sl more" href="#cat-${c.id}">준비 중인 도구 ${soonOf(c.id).length}개</a>`}</div></div></div>`;
-    return `<div class="crow"><button class="tw" data-tw="${c.id}" aria-expanded="${open}" aria-controls="tree-${c.id}" aria-label="${esc(c.name)} ${open ? '접기' : '펼치기'}">${I.chev}</button><a class="sl" href="#cat-${c.id}"${cur('#cat-' + c.id)}>${cico(c.id)}${esc(c.name)}<span class="n">${r.length || ''}</span></a></div>${tree}`;
-  }).join('');
-  document.querySelectorAll('.nav [data-nav]').forEach(a => a.dataset.nav === here ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
-  document.querySelectorAll('[data-star]').forEach(b => { const on = favs.includes(b.dataset.star); b.setAttribute('aria-pressed', on); b.lastChild.textContent = on ? '즐겨찾기 됨' : '즐겨찾기'; });
+/* ====================== 장면 ======================
+   첫 화면은 할 일의 묶음마다 장면 한 장이에요(tools.js의 SCENES). 내리면 바탕이 그 일의 색으로 바뀌고,
+   오른쪽 그림이 스크롤하는 만큼 그 일을 보여 줘요. 올린 파일은 '들고 있는 것'이 되어 위쪽 막대에 따라다니고,
+   맞는 장면의 버튼을 누르면 그 파일이 들어간 채로 도구가 열려요. 도구 화면도 그 장면의 색을 이어 써요.
+   들고 있는 것과 만든 파일 목록은 이 브라우저 창 안에만 있어요. */
+const { SCENES } = window.TOOLKIT;
+const DESK = []; let deskSeq = 0;
+const kindOf = f => isPdf(f) ? 'pdf' : isImg(f) ? 'img' : null;
+const ACTS = () => TOOLS.flatMap(t => t.subs ? t.subs.map(([sid, tab, d, act, takes]) => ({ tool: t, sid, title: act || tab, desc: d || '', takes: takes || t.takes, href: `#${t.id}-${sid}`, ready: t.status === 'ready' }))
+  : [{ tool: t, sid: null, title: t.name, desc: t.desc, takes: t.takes, href: '#' + t.id, ready: t.status === 'ready' }]);
+function markTop(view) { document.querySelectorAll('.top a[href^="#"]').forEach(a => a.getAttribute('href').slice(1) === view ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')); }
+function josa(w, a, b) {
+  const s = String(w).trim(), d = s.slice(-1), c = s.charCodeAt(s.length - 1);
+  if (/[0-9]/.test(d)) { const has = '013678'.includes(d); return a === '으로' ? (has && !'178'.includes(d) ? a : b) : has ? a : b; }
+  if (/[a-z]/i.test(d)) return /[lmn]/i.test(d) && a !== '으로' ? a : b;
+  if (c < 0xac00 || c > 0xd7a3) return b;
+  const j = (c - 0xac00) % 28; return a === '으로' ? (j === 0 || j === 8 ? b : a) : j ? a : b;
 }
-$('navTree').addEventListener('click', e => {
-  const b = e.target.closest('[data-tw]'); if (!b) return;
-  const id = b.dataset.tw, open = b.getAttribute('aria-expanded') === 'true';
-  openCats = open ? openCats.filter(x => x !== id) : [...new Set([...openCats, id])];
-  if (open && id === curCat) curCat = null; // 지금 분류도 접을 수 있게
-  jset('utk.open', openCats);
-  // 다시 그리지 않고 그 자리에서 접고 펴서, 부드럽게 열리고 닫혀요.
-  const w = b.closest('.crow').nextElementSibling;
-  b.setAttribute('aria-expanded', !open); b.setAttribute('aria-label', `${catName(id)} ${open ? '펼치기' : '접기'}`);
-  w.dataset.open = !open; w.toggleAttribute('inert', open);
-});
-document.addEventListener('click', e => {
-  const b = e.target.closest('[data-star]'); if (!b) return;
-  const id = b.dataset.star;
-  favs = favs.includes(id) ? favs.filter(x => x !== id) : [...favs, id];
-  jset('utk.fav', favs); renderNav(); renderHome();
-  toast(favs.includes(id) ? '왼쪽 목록 맨 위에 올렸어요' : '즐겨찾기에서 뺐어요');
-});
-// 좁은 화면: 사이드바를 서랍처럼 열고 닫아요.
-function openNav(focusSearch) { $('nav').classList.add('open'); $('scrim').classList.add('on'); $('navOpen').setAttribute('aria-expanded', 'true'); (focusSearch ? $('q') : $('nav').querySelector('a,button'))?.focus(); }
-function closeNav() { if (!$('nav').classList.contains('open')) return; $('nav').classList.remove('open'); $('scrim').classList.remove('on'); $('navOpen').setAttribute('aria-expanded', 'false'); }
-$('navOpen').addEventListener('click', () => openNav());
-$('navFind').addEventListener('click', () => openNav(true));
-$('scrim').addEventListener('click', closeNav);
-addEventListener('keydown', e => { if (e.key === 'Escape') closeNav(); });
 
+/* ---------- 색: 장면과 도구 화면이 같은 색을 이어 써요 ---------- */
+const sceneOf = key => SCENES.find(s => s.id === key || s.views.includes(key));
+function paint(sc) {
+  const r = document.documentElement.style;
+  if (sc && sc.color) { r.setProperty('--scbg', sc.color); r.setProperty('--scfg', sc.ink); r.setProperty('--sc', sc.color); document.body.dataset.scene = sc.id; }
+  else { r.removeProperty('--scbg'); r.removeProperty('--scfg'); document.body.dataset.scene = ''; }
+  document.querySelectorAll('#rail button').forEach(b => b.setAttribute('aria-current', String(!!sc && b.dataset.to === sc.id)));
+}
+// 도구 화면: 세부 기능의 장면 색을 강조색으로 써요(합치기 파랑, 나누기 분홍처럼).
+function toolColor(view, sub) {
+  const sc = sceneOf(`${view}-${sub}`) || sceneOf(view);
+  const r = document.documentElement.style;
+  if (sc) { r.setProperty('--sc', sc.color); r.setProperty('--scink', sc.ink); } else { r.removeProperty('--sc'); r.removeProperty('--scink'); }
+  r.removeProperty('--scbg'); r.removeProperty('--scfg'); document.body.dataset.scene = '';
+}
+
+/* ---------- 장면 그리기 ---------- */
+const sheetSvg = (k, n = '') => `<span class="s-pp" style="--k:${k}"><i class="t"></i><i></i><i></i><i class="f"></i><i></i><i></i>${n ? `<em>${n}</em>` : ''}</span>`;
+function stageHtml(sc) {
+  switch (sc.stage) {
+    case 'merge': return `${sheetSvg('#007aff', '12쪽')}${sheetSvg('#ff375f', '5쪽')}`;
+    case 'split': return `<span class="s-pp half l" style="--k:#ff375f"><i class="t"></i><i></i><i></i><i class="f"></i><i></i><i></i></span><span class="s-pp half r" style="--k:#ff375f"><i class="t"></i><i></i><i></i><i class="f"></i><i></i><i></i></span><span class="cut"></span>`;
+    case 'pages': return [0, 1, 2].map(i => `<span class="s-pp s-sm p${i}" style="--k:#5e5ce6"><i class="t"></i><i></i><i></i><i class="f"></i><i></i><em>${i + 1}쪽</em></span>`).join('');
+    case 'crop': return `<span class="s-pp crop" style="--k:#0f9bb8"><i class="t"></i><i></i><i></i><i class="f"></i><i></i><i></i><span class="frame"></span></span>`;
+    case 'yt': return `<span class="vplay">${I.play}</span><span class="wave">${Array.from({ length: 22 }, (_, i) => `<i style="--h:${[30, 55, 80, 45, 95, 60, 35, 70, 100, 50, 25, 65, 90, 40, 75, 55, 85, 30, 60, 45, 70, 35][i]}"></i>`).join('')}</span>`;
+    default: return TOOLS.filter(t => t.status === 'soon').slice(0, 4).map((t, i) => `<span class="s-pp s-sm s-soon s${i}" style="--k:#34c759"><i class="t"></i><i></i><i></i><em>${esc(t.name.split(/[ ,]/)[0])}</em></span>`).join('');
+  }
+}
+function buildScenes() {
+  $('scenes').innerHTML = SCENES.map((sc, i) => `<section class="scn" id="sc-${sc.id}" data-s="${sc.id}" style="--c:${sc.color};--fg:${sc.ink}" aria-labelledby="h-${sc.id}">
+   <div class="sin"><div class="s-stx">
+    <p class="s-no"><b>${i + 1}</b>${esc(sc.name)}</p>
+    <h2 id="h-${sc.id}">${sc.lines.map(esc).join('<br>')}</h2>
+    <p class="slead">${esc(sc.lead)}</p>
+    <p class="s-tags">${sc.tags.map(t => `<span>${esc(t)}</span>`).join('')}</p>
+    ${sc.acts.length ? `<div class="s-acts">${sc.acts.map((a, j) => `<button type="button" class="s-go${j ? ' sub' : ''}" data-go="${sc.id}" data-a="${j}"></button>`).join('')}</div><p class="s-need" data-need="${sc.id}"></p>`
+      : `<ul class="soonl2">${TOOLS.filter(t => t.status === 'soon').map(t => `<li><b>${esc(t.name)}</b><span>${esc(t.desc)}</span></li>`).join('')}</ul>`}
+   </div><div class="s-stage st-${sc.stage}" aria-hidden="true">${stageHtml(sc)}</div></div>
+  </section>`).join('');
+  $('rail').innerHTML = [{ id: 'intro', name: '처음' }, ...SCENES, { id: 'end', name: '만든 파일' }].map(s => `<button type="button" data-to="${s.id}" aria-label="${esc(s.name)} 장면으로"><span>${esc(s.name)}</span></button>`).join('');
+  $('jump').innerHTML = SCENES.map(sc => `<a href="#home" data-jump="${sc.id}" style="--c:${sc.color};--fg:${sc.ink}">${esc(sc.name)}</a>`).join('');
+}
+
+/* ---------- 들고 있는 것 ---------- */
+const fits = a => DESK.filter(o => !o.bad && a.takes.includes(o.kind));
+const canDo = a => fits(a).length >= (a.min || 1);
+// 방금 든 것에 맞는 장면을 먼저 골라요. 유튜브 주소를 들었으면 PDF가 있어도 소리·영상 장면으로 가요.
+function sceneFor(kinds = []) {
+  for (const sc of SCENES) for (const a of sc.acts) if (canDo(a) && a.takes.some(k => kinds.includes(k))) return sc;
+  for (const sc of SCENES) for (const a of sc.acts) if (canDo(a)) return sc;
+  return null;
+}
+function renderHeld(added = 0) {
+  const has = DESK.length > 0;
+  $('held').hidden = !has;
+  $('objs').innerHTML = DESK.map((o, i) => `<div class="obj${i >= DESK.length - added ? ' enter' : ''}">${objThumb(o)}<span class="ot"><span class="nm">${esc(o.name)}</span><span class="meta">${esc(o.meta)}</span></span><button type="button" class="x" data-ox="${i}" aria-label="${esc(o.name)} 내려놓기">${I.x}</button></div>`).join('');
+  DESK.forEach(o => o.kind !== 'yt' && deskThumb(o));
+  // 버튼 글자와 필요한 것 안내
+  SCENES.forEach(sc => sc.acts.forEach((a, j) => {
+    const b = document.querySelector(`[data-go="${sc.id}"][data-a="${j}"]`); if (!b) return;
+    const f = fits(a), ok = canDo(a);
+    b.classList.toggle('ready', ok);
+    b.innerHTML = ok ? `${esc(a.label)}<small>${f.length > 1 ? f.length + '개' : esc(f[f.length - 1].name)}</small>` : esc({ '#pdf-merge': '합치기 열기', '#pdf-split': '나누기 열기', '#pdf-pages': '쪽 정리 열기', '#pdf-crop': '여백 자르기 열기' }[a.href] || a.label);
+  }));
+  SCENES.forEach(sc => {
+    const n = document.querySelector(`[data-need="${sc.id}"]`); if (!n || !sc.acts.length) return;
+    const a = sc.acts[0], f = fits(a);
+    n.textContent = canDo(a) ? '' : !DESK.length ? '맨 위에서 파일을 들고 오면 그 파일이 들어간 채로 열려요.'
+      : a.takes.includes('yt') ? '유튜브 주소를 들면 바로 받을 수 있어요.'
+      : a.min && f.length ? `${a.min}개 이상 들면 바로 합칠 수 있어요. 지금은 ${f.length}개예요.` : 'PDF를 들면 그 파일로 바로 열려요.';
+  });
+  document.querySelectorAll('#jump a').forEach(l => { const sc = SCENES.find(s => s.id === l.dataset.jump); l.classList.toggle('fit', !!DESK.length && sc.acts.some(canDo)); l.classList.toggle('dim', !!DESK.length && !sc.acts.some(canDo)); });
+  // 위쪽 막대의 들고 있는 것
+  const c = $('carry'); c.hidden = !has;
+  if (has) { const o = DESK[DESK.length - 1]; $('carryMini').className = 'mini ' + o.kind; $('carryTxt').textContent = DESK.length > 1 ? `${DESK.length}개 들고 있어요` : `${o.name}`; c.setAttribute('aria-label', `들고 있는 것: ${DESK.map(x => x.name).join(', ')}. 누르면 맨 위로 가요`); }
+}
+const objThumb = o => o.kind === 'pdf' ? `<span class="s-th pdf" data-th="${o.id}"><i class="t"></i><i></i><i></i><i class="f"></i><i></i></span>`
+  : o.kind === 'img' ? `<span class="s-th photo" data-th="${o.id}"></span>` : `<span class="s-th vid">${I.play}</span>`;
+async function deskThumb(o) {
+  const el = document.querySelector(`[data-th="${o.id}"]`); if (!el) return;
+  try {
+    if (o.kind === 'img') { o.src ||= URL.createObjectURL(o.file); el.style.backgroundImage = `url("${o.src}")`; el.classList.add('real'); return; }
+    if (o.bad) return;
+    if (!o.cv) { const lib = await pdfjs(); const pdf = await lib.getDocument({ data: await readBytes(o.file) }).promise; o.cv = (await renderPage(pdf, 0, 72)).cv; pdf.destroy(); }
+    const c = o.cv.cloneNode(); c.getContext('2d').drawImage(o.cv, 0, 0); el.replaceChildren(c); el.classList.add('real');
+  } catch { /* 미리보기가 안 돼도 종이 모양으로 둬요 */ }
+}
+// 들자마자: 파일이 위쪽 막대로 날아가 자리 잡고, 맞는 장면으로 내려가요.
+function flyToCarry(from) {
+  if (reduce || !from) return;
+  const c = $('carry'), a = from.getBoundingClientRect(), b = c.getBoundingClientRect(); if (!b.width) return;
+  const g = document.createElement('span'); g.className = 's-ghost'; document.body.append(g);
+  g.animate([{ transform: `translate(${a.left + a.width / 2 - 20}px,${a.top + a.height / 2 - 26}px) rotate(-8deg) scale(1.2)`, opacity: 1 },
+    { transform: `translate(${(a.left + b.left) / 2}px,${Math.min(a.top, b.top) - 60}px) rotate(6deg) scale(1)`, opacity: 1, offset: .55 },
+    { transform: `translate(${b.left + 4}px,${b.top + 2}px) rotate(0) scale(.6)`, opacity: .2 }], { duration: 700, easing: 'cubic-bezier(.5,0,.3,1)' }).onfinish = () => { g.remove(); c.animate([{ transform: 'scale(1.12)' }, { transform: 'none' }], { duration: 380, easing: 'cubic-bezier(.32,.72,0,1)' }); };
+}
+let lastFrom = null;
+function afterHold(n) {
+  renderHeld(n); flyToCarry(lastFrom); lastFrom = null;
+  const sc = sceneFor(DESK.slice(-n).map(o => o.kind));
+  toast(sc ? `${sc.name} 장면으로 갈게요. 다른 일은 내려서 골라요` : '내려서 할 일을 골라 보세요');
+  if (sc) setTimeout(() => jumpTo(sc.id), reduce ? 0 : 750);
+}
+async function deskAdd(files) {
+  const ok = files.filter(kindOf);
+  if (ok.length < files.length) toast('PDF, JPG, PNG만 들 수 있어요');
+  for (const f of ok) {
+    const o = { id: ++deskSeq, kind: kindOf(f), file: f, name: f.name, meta: kb(f.size) };
+    if (o.kind === 'pdf') { try { const n = await PdfOps.pageCount(await readBytes(f)); o.pages = n; o.meta = `${n}쪽, ${kb(f.size)}`; } catch (e) { o.bad = e.message; o.meta = '읽지 못한 PDF예요'; } }
+    DESK.push(o);
+  }
+  if (!ok.length) return;
+  if (curTool !== 'home') { pendingHold = ok.length; location.hash = 'home'; } else afterHold(ok.length);
+}
+let pendingHold = 0;
+function deskUrl(v) {
+  let u; try { u = new URL(v.trim()); } catch {}
+  if (!u || !YT_HOSTS.test(u.hostname)) { toast('유튜브 영상 주소를 넣어 주세요'); return false; }
+  const id = u.searchParams.get('v') || u.pathname.split('/').filter(Boolean).pop() || '';
+  DESK.push({ id: ++deskSeq, kind: 'yt', url: u.href, name: '유튜브 영상', meta: id ? `youtube ${id.slice(0, 11)}` : u.hostname });
+  if (curTool !== 'home') { pendingHold = 1; location.hash = 'home'; } else afterHold(1);
+  return true;
+}
 function renderHome() {
-  const acts = ACTIONS();
-  const pinned = acts.filter(a => favs.includes(a.tool.id));
-  const list = [...pinned, ...acts.filter(a => !pinned.includes(a))].slice(0, 6);
-  $('homeQa').innerHTML = list.map(a => `<a class="cat-${esc(a.tool.cat)}" href="${a.href}">${cico(a.tool.cat, a.tool.icon)}<span><b>${esc(a.title)}</b><small>${esc(a.desc)}</small></span></a>`).join('');
-  $('homeCats').innerHTML = CATS.map(c => { const r = readyOf(c.id).length, n = soonOf(c.id).length; return `<a class="cat-${c.id}" href="#cat-${c.id}">${cico(c.id)}<span><b>${esc(c.name)}</b><small>${r ? `쓸 수 있는 도구 ${r}개` : '곧 추가돼요'}${n ? `, 준비 중 ${n}개` : ''}</small></span></a>`; }).join('');
+  renderHeld();
+  if (pendingHold) { const n = pendingHold; pendingHold = 0; requestAnimationFrame(() => afterHold(n)); }
+  requestAnimationFrame(() => { onScroll(); watchScenes(); });
 }
-function renderCat(id) {
-  const c = catOf(id), r = readyOf(c.id), n = soonOf(c.id);
-  // 분류 화면의 '바로 하기'는 세부 기능이 여러 개인 도구의 기능만, 6개까지 보여요. 나머지는 아래 도구 카드로 가요.
-  const acts = ACTIONS().filter(a => a.tool.cat === c.id && a.tool.subs?.length > 1).slice(0, 6);
-  $('catPage').innerHTML = `<div class="cat-${esc(c.id)}">
-    <div class="page"><nav class="crumb" aria-label="위치"><a href="#home">홈</a>${I.chev}<b>${esc(c.name)}</b></nav></div>
-    <div class="cover" aria-hidden="true"></div>
-    <div class="page"><div class="ph"><span class="pico">${I[c.icon] || I.doc}</span><h1>${esc(c.name)}</h1><p class="lead">${esc(c.lead || '')}</p>
-    ${c.note ? `<div class="callout">${c.id === 'media' ? I.server : I.lock}<span>${esc(c.note)}</span></div>` : ''}</div>
-    ${acts.length > 1 ? `<section class="block"><div class="bh"><h2>바로 하기</h2></div><div class="qa">${acts.map(a => `<a class="cat-${esc(c.id)}" href="${a.href}">${cico(c.id, a.tool.icon)}<span><b>${esc(a.title)}</b><small>${esc(a.desc)}</small></span></a>`).join('')}</div></section>` : ''}
-    <section class="block"><div class="bh"><h2>쓸 수 있는 도구</h2><span class="count">${r.length}개</span></div>
-    ${r.length ? `<div class="gal">${r.map(t => `<a class="gcard" href="#${t.id}"><div class="cv">${I[t.icon] || I.doc}</div><div class="cb"><b>${esc(t.name)}</b><p>${esc(t.desc)}</p><div class="props"><span class="pill ${t.where === 'browser' ? 'ok' : 'srv'}">${t.where === 'browser' ? '브라우저에서 처리' : '사내 서버에서 처리'}</span>${(t.subs || []).map(x => `<span class="pill">${esc(x[1])}</span>`).join('')}</div></div></a>`).join('')}</div>` : '<p class="empty">아직 쓸 수 있는 도구가 없어요. 아래 도구가 준비되고 있어요.</p>'}</section>
-    ${n.length ? `<section class="block"><div class="bh"><h2>준비 중</h2><span class="count">${n.length}개</span></div><div class="soonl">${n.map(t => `<div><span>${esc(t.name)}<small>${esc(t.desc)}</small></span></div>`).join('')}</div></section>` : ''}
-  </div></div>`;
-}
-let searchSel = 0;
-function searchHits(q) {
-  q = q.trim().toLowerCase(); if (!q) return { acts: [], tools: [] };
-  const words = q.split(/\s+/);
-  const has = txt => { txt = txt.toLowerCase(); return words.every(w => txt.includes(w)); };
-  // 할 일 이름·설명에 바로 맞는 것을 먼저, 도구의 다른 이름(keys)으로만 맞는 것을 뒤에 둬요.
-  const acts = ACTIONS().map(a => ({ a, s: has(a.title + ' ' + a.desc) ? 2 : has([a.title, a.desc, a.tool.name, a.tool.keys, catName(a.tool.cat)].join(' ')) ? 1 : 0 }))
-    .filter(x => x.s).sort((x, y) => y.s - x.s).map(x => x.a);
-  const tools = TOOLS.filter(t => has([t.name, t.desc, t.keys, catName(t.cat), ...(t.subs || []).map(x => x[1] + ' ' + (x[3] || ''))].join(' ')))
-    .sort((a, b) => (a.status === 'ready' ? 0 : 1) - (b.status === 'ready' ? 0 : 1));
-  return { acts, tools };
-}
-function renderSearch() {
-  const raw = $('q').value.trim(), { acts, tools } = searchHits(raw);
-  $('searchTitle').textContent = raw ? `"${raw}" 찾기` : '찾기';
-  $('searchLead').textContent = !raw ? '왼쪽 위 찾기 칸에 할 일이나 도구 이름을 적어 보세요. 예: 합치기, mp3, 워터마크' : acts.length + tools.length ? `할 일 ${acts.length}개, 도구 ${tools.length}개를 찾았어요. Enter를 누르면 첫 번째로 가요.` : '찾는 도구가 없어요. 다른 말로 찾아보세요.';
-  const row = (href, cat, icon, title, sub, go, soon) => soon ? `<div class="res soon">${cico(cat, icon)}<span><b>${esc(title)}</b><small>${esc(sub)}</small></span><span class="go">준비 중</span></div>` : `<a class="res" href="${href}">${cico(cat, icon)}<span><b>${esc(title)}</b><small>${esc(sub)}</small></span><span class="go">${esc(go)}</span></a>`;
-  $('searchOut').innerHTML = (acts.length ? `<div class="bh"><h2>할 일</h2></div>` + acts.map(a => row(a.href, a.tool.cat, a.tool.icon, a.title, a.desc, a.tool.name)).join('') : '') +
-    (tools.length ? `<div class="bh" style="margin-top:28px"><h2>도구</h2></div>` + tools.map(t => row('#' + t.id, t.cat, t.icon, t.name, t.desc, catName(t.cat), t.status !== 'ready')).join('') : '');
-  searchSel = 0; markSel();
-}
-const markSel = () => { const L = [...$('searchOut').querySelectorAll('a.res')]; L.forEach((a, i) => a.classList.toggle('on', i === searchSel)); return L; };
-$('q').addEventListener('input', () => {
-  if ($('q').value.trim()) { if (curTool !== 'search') location.hash = 'search'; else renderSearch(); }
-  else if (curTool === 'search') renderSearch();
-});
-$('q').addEventListener('keydown', e => {
-  const L = markSel();
-  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); searchSel = Math.max(0, Math.min(L.length - 1, searchSel + (e.key === 'ArrowDown' ? 1 : -1))); markSel(); }
-  if (e.key === 'Enter') { const a = L[searchSel]; if (a) { location.hash = a.getAttribute('href').slice(1); $('q').blur(); } }
-});
-addEventListener('keydown', e => { if (e.key === '/' && !/input|select|textarea/i.test(document.activeElement?.tagName)) { e.preventDefault(); if (matchMedia('(max-width:860px)').matches) openNav(true); else $('q').focus(); } });
-document.addEventListener('click', e => { const b = e.target.closest('[data-rec]'); if (b) { const r = R[+b.dataset.rec]; r && saveFile(r.name, r.blob, true); } });
 
-let homeFile = null;
-dropZone($('homeDrop'), $('homeFile'), files => homeFiles(files));
-async function homeFiles(files) {
-  const ok = files.filter(f => isPdf(f) || isImg(f));
-  if (!ok.length) { toast('PDF, JPG, PNG만 넣을 수 있어요'); return; }
-  if (ok.length > 1 || isImg(ok[0])) { await addToMerge(ok); location.hash = 'pdf-merge'; toast(`${ok.length}개 파일을 합치기에 넣었어요`); return; }
-  homeFile = ok[0];
-  $('homeChoose').hidden = false;
-  $('homeChooseTxt').textContent = `${homeFile.name}로 무엇을 할까요?`;
-  $('homeChips').innerHTML = [['pages', '페이지 편집'], ['split', '나누기'], ['crop', '자르기'], ['merge', '합치기에 넣기']].map(([h, t]) => `<button class="btn ghost sm" data-go="${h}">${t}</button>`).join('');
-
-  $('homeChoose').scrollIntoView({ block: 'nearest', behavior: reduce ? 'auto' : 'smooth' });
+/* ---------- 장면 넘기기 ---------- */
+function jumpTo(id) {
+  const el = id === 'end' ? document.querySelector('.scn.end') : $('sc-' + id);
+  if (el) scrollTo({ top: el.getBoundingClientRect().top + scrollY - (id === 'intro' ? 0 : 56), behavior: reduce ? 'auto' : 'smooth' });
 }
-$('homeChips').addEventListener('click', async e => {
-  const b = e.target.closest('[data-go]'); if (!b || !homeFile) return;
-  if (b.dataset.go === 'merge') await addToMerge([homeFile]); else await openDoc(homeFile);
-  $('homeChoose').hidden = true; location.hash = 'pdf-' + b.dataset.go;
+let io = null;
+function watchScenes() {
+  io?.disconnect();
+  io = new IntersectionObserver(es => es.forEach(e => {
+    if (!e.isIntersecting || curTool !== 'home') return;
+    const id = e.target.dataset.s; paint(sceneOf(id));
+    if (id === 'intro' || id === 'end') document.querySelectorAll('#rail button').forEach(b => b.setAttribute('aria-current', String(b.dataset.to === id)));
+  }), { rootMargin: '-62px 0px -88% 0px' });  // 머리 막대 바로 아래 띠에 걸린 장면의 색을 따라가요
+  document.querySelectorAll('.scn').forEach(s => io.observe(s));
+}
+// 스크롤하는 만큼 그림이 움직여요: 장면이 아래에서 들어와 가운데에 닿을 때까지 --p가 0에서 1로 가요.
+function onScroll() {
+  if (curTool !== 'home') return;
+  const vh = innerHeight;
+  document.querySelectorAll('.scn .s-stage').forEach(st => {
+    const r = st.closest('.scn').getBoundingClientRect();
+    if (r.bottom < -vh || r.top > vh * 2) return;
+    const p = reduce ? 1 : Math.min(1, Math.max(0, (vh * .95 - r.top) / (vh * .75)));
+    st.style.setProperty('--p', p.toFixed(3));
+  });
+  document.querySelectorAll('.scn .s-stx').forEach(t => { if (t.getBoundingClientRect().top < vh * .82) t.classList.add('s-on'); });
+  $('rail').classList.toggle('show', scrollY > vh * .4);
+}
+addEventListener('scroll', () => requestAnimationFrame(onScroll), { passive: true });
+addEventListener('resize', () => requestAnimationFrame(onScroll));
+
+/* ---------- 장면에서 도구로: 그 색이 화면을 덮었다가 도구가 열려요 ---------- */
+async function goScene(b) {
+  const sc = SCENES.find(s => s.id === b.dataset.go), a = sc.acts[+b.dataset.a], f = fits(a), ok = canDo(a);
+  b.disabled = true;
+  try {
+    // 색이 화면을 다 덮은 다음에 파일을 넣고 도구로 넘어가요. 그래서 넘어가는 동안 화면이 튀지 않아요.
+    await flood(b, sc.color);
+    if (ok) {
+      if (a.takes.includes('yt')) { $('ytUrl').value = f[f.length - 1].url; $('ytInfo').innerHTML = ''; }
+      else if (a.href === '#pdf-merge') { M.items = []; await addToMerge(f.map(x => x.file)); }
+      else await openDoc(f[f.length - 1].file);
+    }
+    location.hash = a.href.slice(1);
+    if (location.hash === a.href) requestAnimationFrame(unflood);
+    if (ok && a.takes.includes('yt')) setTimeout(() => $('ytInfoGo').click(), 50);
+  } finally { b.disabled = false; }
+}
+function flood(from, color) {
+  if (reduce) return Promise.resolve();
+  const fl = $('flood'), r = from.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+  const R = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+  fl.style.background = color; fl.classList.add('on');
+  return new Promise(res => fl.animate([{ clipPath: `circle(0px at ${x}px ${y}px)` }, { clipPath: `circle(${R}px at ${x}px ${y}px)` }], { duration: 480, easing: 'cubic-bezier(.65,0,.35,1)', fill: 'forwards' }).onfinish = res);
+}
+// 도구가 열리면 덮었던 색이 위쪽 막대로 걷혀 올라가요.
+function unflood() {
+  const fl = $('flood'); if (!fl.classList.contains('on') || curTool === 'home') return;
+  const an = fl.animate([{ clipPath: 'inset(0 0 0 0)' }, { clipPath: 'inset(0 0 100% 0)' }], { duration: 520, easing: 'cubic-bezier(.65,0,.35,1)', fill: 'forwards' });
+  an.onfinish = () => { fl.classList.remove('on'); fl.getAnimations().forEach(x => x.cancel()); };
+}
+
+/* ---------- 이벤트 ---------- */
+$('main').addEventListener('click', e => {
+  const g = e.target.closest('[data-go]'); if (g && !g.disabled) { goScene(g); return; }
+  const j = e.target.closest('[data-jump]'); if (j) { e.preventDefault(); jumpTo(j.dataset.jump); return; }
+  const x = e.target.closest('[data-ox]');
+  if (x) { const i = +x.dataset.ox, [gone] = DESK.splice(i, 1); gone?.src && URL.revokeObjectURL(gone.src); renderHeld(); toast(`${gone.name}${josa(gone.name, '을', '를')} 내려놨어요`); }
 });
+$('rail').addEventListener('click', e => { const b = e.target.closest('[data-to]'); if (b) jumpTo(b.dataset.to); });
+$('carry').addEventListener('click', () => { if (curTool !== 'home') location.hash = 'home'; else jumpTo('intro'); });
+$('clearDesk').addEventListener('click', () => { const was = DESK.splice(0); renderHeld(); toast('모두 내려놨어요'); was.forEach(o => o.src && URL.revokeObjectURL(o.src)); });
+dropZone($('tray'), $('homeFile'), files => { lastFrom = $('tray'); deskAdd(files); });
+$('homeFile').addEventListener('click', () => lastFrom = $('tray'));
+$('moreFile').addEventListener('change', e => { lastFrom = e.target.closest('label'); deskAdd([...e.target.files]); e.target.value = ''; });
+$('urlForm').addEventListener('submit', e => { e.preventDefault(); lastFrom = $('homeUrl'); if (deskUrl($('homeUrl').value)) $('homeUrl').value = ''; });
+// 첫 화면에서 유튜브 주소나 파일을 붙여 넣으면 입력 칸이 아니어도 들어요.
+addEventListener('paste', e => {
+  if (curTool !== 'home' || /input|textarea/i.test(document.activeElement?.tagName)) return;
+  const t = e.clipboardData?.getData('text') || ''; if (/youtu\.?be/.test(t)) { e.preventDefault(); deskUrl(t); }
+  else if (e.clipboardData?.files?.length) { e.preventDefault(); deskAdd([...e.clipboardData.files]); }
+});
+// 만든 파일: 다시 받기와 다시 들기
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-rec]'); if (b) { const r = R[+b.dataset.rec]; r && saveFile(r.name, r.blob, true); }
+  const c = e.target.closest('[data-cont]'); if (c) { const r = R[+c.dataset.cont]; if (r) { lastFrom = c; deskAdd([new File([r.blob], r.name, { type: r.blob.type || MIME.pdf })]); } }
+});
+buildScenes();
+
+/* ====================== 모든 도구 ======================
+   올리는 것의 종류로 묶어요. 찾기는 할 일 이름뿐 아니라 '합치기', 'mp3' 같은 다른 이름까지 찾아요. */
+function renderAll() {
+  const q = $('q').value.trim().toLowerCase(), words = q.split(/\s+/).filter(Boolean);
+  // 할 일 이름과 설명에 바로 맞는 것을 먼저, 도구의 다른 이름(keys)으로만 맞는 것을 뒤에 둬요.
+  const has = (t, w) => t.toLowerCase().includes(w);
+  const score = a => !words.length ? 1 : words.every(w => has(a.title + ' ' + a.desc, w)) ? 2 : words.every(w => has([a.title, a.desc, a.tool.name, a.tool.keys].join(' '), w)) ? 1 : 0;
+  const seen = new Set(), acts = ACTS().map(a => ({ ...a, s: score(a) })).filter(a => { const k = a.href + a.takes; if (seen.has(k) || !a.s) return false; seen.add(k); return true; });
+  const best = l => Math.max(...l.map(a => a.s + a.ready));
+  const groups = INPUTS.map(g => [g, acts.filter(a => a.takes === g.id).sort((a, b) => (b.s + b.ready) - (a.s + a.ready))]).filter(([, l]) => l.length).sort((x, y) => best(y[1]) - best(x[1]));
+  $('allBody').innerHTML = groups.length ? groups.map(([g, l]) => `<section><h3>${esc(g.name)}</h3><ul>${l.map(a => a.ready ? `<li><a href="${a.href}" data-all>${esc(a.title)}<small>${esc(a.desc)}</small></a></li>` : `<li class="soon"><span>${esc(a.title)}<small>${esc(a.desc)}</small></span><em>준비 중</em></li>`).join('')}</ul></section>`).join('')
+    : '<p class="empty">맞는 일이 없어요. 다른 말로 찾아보세요.</p>';
+}
+function openAll() { renderAll(); if (!$('all').open) $('all').showModal(); $('q').focus(); $('q').select(); }
+$('allOpen').addEventListener('click', openAll);
+$('allClose').addEventListener('click', () => $('all').close());
+$('all').addEventListener('click', e => { if (e.target === $('all')) $('all').close(); if (e.target.closest('[data-all]')) $('all').close(); });
+$('q').addEventListener('input', renderAll);
+$('q').addEventListener('keydown', e => { if (e.key === 'Enter') { const a = $('allBody').querySelector('a[data-all]'); if (a) { location.hash = a.getAttribute('href').slice(1); $('all').close(); } } });
+addEventListener('keydown', e => { if (e.key === '/' && !/input|select|textarea/i.test(document.activeElement?.tagName)) { e.preventDefault(); openAll(); } });
 
 /* ====================== YOUTUBE ====================== */
 const YT_HOSTS = /^(www\.|m\.|music\.)?(youtube\.com|youtu\.be)$/i;
@@ -929,14 +1057,14 @@ const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 // 화면에 들어올 때 머리와 카드가 차례로 떠올라요.
 function enter(v) {
   if (!v || reduce) return;
-  const els = v.querySelectorAll('.ph, .callout, .hdrop, .bh, .qa > a, .gal > a, .soonl > div, .utabs, .sub:not([hidden]) > .card, .sub:not([hidden]) > .drop, .ytgrid > *, .notice, .pipe > div, .res, .recent');
+  const els = v.querySelectorAll('.intro .sin > *:not([hidden]), .ph, .callout, .bh, .utabs, .sub:not([hidden]) > .card, .sub:not([hidden]) > .drop, .ytgrid > *, .notice, .pipe > div, .res, .recent');
   els.forEach((e, i) => { e.classList.add('rv'); e.style.setProperty('--i', i); });
   v.classList.remove('enter'); void v.offsetWidth; v.classList.add('enter');
   clearTimeout(v._t); v._t = setTimeout(() => v.classList.remove('enter'), 1200);
 }
 // 카드와 분류 표지 위에서 커서를 따라 빛이 번져요.
 document.addEventListener('pointermove', e => {
-  const c = e.target.closest?.('.qa a, .gcard, .cover'); if (!c) return;
+  const c = e.target.closest?.('.go, .obj, .jump a'); if (!c) return;
   const r = c.getBoundingClientRect();
   c.style.setProperty('--mx', (e.clientX - r.left) + 'px'); c.style.setProperty('--my', (e.clientY - r.top) + 'px');
 }, { passive: true });
@@ -980,16 +1108,14 @@ function flipPlay(box, sel, key, before) {
   addEventListener('drop', e => {
     if (!hasFiles(e) || !mine()) return; e.preventDefault(); depth = 0; ov.classList.remove('on');
     const files = [...e.dataTransfer.files]; if (!files.length) return;
-    if (curTool !== 'home') location.hash = 'home';
-    homeFiles(files);
+    deskAdd(files);
   });
 }
 // ⌘K / Ctrl+K로도 찾기 칸에 가요.
-addEventListener('keydown', e => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); if (matchMedia('(max-width:860px)').matches) openNav(true); else { $('q').focus(); $('q').select(); } } });
+addEventListener('keydown', e => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openAll(); } });
 
 /* ---------- start ---------- */
 fillIcons();
-renderHome();
 renderRecent();
 setKind('video');
 renderMerge();
