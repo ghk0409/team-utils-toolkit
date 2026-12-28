@@ -499,7 +499,7 @@ def job_cancel(job_id: str, request: Request):
 
 
 # 툴킷 페이지 파일만 골라서 내려줘요. 폴더 전체를 열면 .git 같은 파일까지 보이게 돼요.
-WEB_FILES = {"index.html", "styles.css", "app.js", "pdfops.js", "tools.js", "favicon.svg", "favicon-32.png", "apple-touch-icon.png"}
+WEB_FILES = {"index.html", "styles.css", "app.js", "pdfops.js", "tools.js", "more.js", "pdfwork.js", "pdfmu.js", "favicon.svg", "favicon-32.png", "apple-touch-icon.png"}
 # 배포하면 페이지(HTML)와 모양(css)·동작(js)이 늘 같은 판으로 맞아야 해요.
 # Cloudflare와 브라우저는 css·js를 따로 오래 보관해서, 새 HTML에 옛 css·js가 섞이면 화면이 깨져요.
 # 그래서 HTML이 부르는 css·js 주소에 파일 내용으로 만든 판 번호(?v=)를 붙여 내려주고,
@@ -536,6 +536,21 @@ if WEB_DIR and Path(WEB_DIR).is_dir():
             return Response(status_code=304, headers={**NO_CACHE, "ETag": tag})
         return HTMLResponse(html, headers={**NO_CACHE, "ETag": tag})
 
+    # PDF 엔진(MuPDF) 같은 큰 파일은 판 번호가 붙은 폴더에 있어요. 판이 바뀌면 주소가 바뀌어서 오래 보관해도 돼요.
+    VENDOR = {"mupdf-1.28.6": {"mupdf.js", "mupdf-wasm.js", "mupdf-wasm.wasm", "LICENSE"}}
+    VTYPE = {".js": "text/javascript; charset=utf-8", ".wasm": "application/wasm"}
+
+    @app.get("/vendor/{pkg}/{name}", include_in_schema=False)
+    def vendor_file(request: Request, pkg: str, name: str):
+        f = web / "vendor" / pkg / name
+        if name not in VENDOR.get(pkg, ()) or not f.is_file():
+            raise HTTPException(404, "없는 파일이에요.")
+        st = f.stat()
+        tag = f'"{st.st_size:x}-{int(st.st_mtime):x}"'
+        if unchanged(request, tag):
+            return Response(status_code=304, headers={**KEEP, "ETag": tag})
+        return FileResponse(f, media_type=VTYPE.get(f.suffix, "text/plain; charset=utf-8"), headers={**KEEP, "ETag": tag})
+
     @app.get("/{name}", include_in_schema=False)
     def page_file(request: Request, name: str, v: str | None = Query(None, max_length=40)):
         if name not in WEB_FILES or not (web / name).is_file():
@@ -546,4 +561,5 @@ if WEB_DIR and Path(WEB_DIR).is_dir():
         tag, cache = f'"{current}"', (KEEP if v and v == current else NO_CACHE)
         if unchanged(request, tag):
             return Response(status_code=304, headers={**cache, "ETag": tag})
-        return FileResponse(web / name, headers={**cache, "ETag": tag})
+        media = "text/javascript; charset=utf-8" if name.endswith(".js") else None
+        return FileResponse(web / name, media_type=media, headers={**cache, "ETag": tag})
