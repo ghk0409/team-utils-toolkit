@@ -46,6 +46,19 @@
     return (await load(bytes)).getPageCount();
   }
 
+  /* 합치거나 나누면 사라지는 것: 책갈피(목차)와 입력 칸(양식). 있으면 미리 알려 주려고 봐요. */
+  function features(doc) {
+    const { PDFName } = L();
+    let outline = false, form = 0;
+    try { outline = !!doc.catalog.lookup(PDFName.of('Outlines')); } catch {}
+    try { form = doc.getForm().getFields().length; } catch {}
+    return { outline, form };
+  }
+  async function info(bytes) {
+    const doc = await load(bytes);
+    return { pages: doc.getPageCount(), ...features(doc) };
+  }
+
   async function newDoc(title) {
     const d = await L().PDFDocument.create();
     if (title) d.setTitle(title);
@@ -202,5 +215,5 @@
     return new Blob([...parts, ...central, new Uint8Array(end.buffer)], { type: 'application/zip' });
   }
 
-  root.PdfOps = { parseRanges, load, pageCount, merge, build, split, crop, visualToBox, zip, crc32 };
+  root.PdfOps = { parseRanges, load, pageCount, info, merge, build, split, crop, visualToBox, zip, crc32 };
 })(typeof window !== 'undefined' ? window : globalThis);

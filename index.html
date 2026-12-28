@@ -66,7 +66,7 @@
 </section>
 
 <!-- PDF EDITOR -->
-<section class="view" id="v-pdf" hidden>
+<section class="view tool" id="v-pdf" hidden>
  <div class="page">
  <nav class="crumb" aria-label="위치"><a href="#home" class="back"><span data-i="back"></span>장면으로</a></nav>
  <div class="th cat-doc">
@@ -88,6 +88,7 @@
    <b>합칠 파일을 놓거나 골라 주세요</b>
    <span class="dsub">여러 개를 한 번에 넣어도 되고, 이미지는 한 장이 한 쪽이 돼요</span>
   </label>
+  <p class="callout" id="mergeWarn" hidden><span data-i="info"></span><span id="mergeWarnT"></span></p>
   <div class="card list" id="mergeWrap" hidden>
    <div class="lhead"><span>순서</span><span>파일</span><span>넣을 쪽</span><span></span></div>
    <div id="mergeList"></div>
@@ -115,6 +116,7 @@
    <div class="nm"><b id="docName"></b><span id="docMeta"></span></div>
    <label class="btn ghost sm">다른 파일<input type="file" id="docSwap" accept="application/pdf,.pdf"></label>
   </div>
+  <p class="callout" id="docWarn" hidden><span data-i="info"></span><span id="docWarnT"></span></p>
  </div>
 
  <!-- split -->
@@ -179,6 +181,9 @@
      <label class="fld"><span>적용할 쪽</span><select class="in" id="cropScope"><option value="all">전체 쪽</option><option value="this">지금 보는 쪽만</option><option value="range">범위 지정</option></select></label>
      <label class="fld" id="cropRangeF" hidden><span>범위</span><input class="in" id="cropRange" placeholder="예: 2-5, 8" autocomplete="off"></label>
     </div>
+    <label class="chk" style="margin-top:16px"><input type="checkbox" id="cropWipe" checked> 잘라 낸 부분 파일에서 지우기</label>
+    <p class="callout" id="cropWipeOff" hidden><span data-i="info"></span><span>지금은 보이는 범위만 줄여요. 잘라 낸 부분은 파일 안에 남아서 복사나 검색으로 꺼낼 수 있어요. 남으면 안 되는 내용이라면 위를 켜거나 <a href="#redact">개인정보 가리기</a>를 써 주세요.</span></p>
+    <p class="callout" id="cropWipeOn"><span data-i="info"></span><span>잘라 낸 부분의 글자, 그림, 도형을 파일에서 지워요. 남은 글자는 그대로 검색되고, 책갈피와 입력 칸도 남아요.</span></p>
     <div class="act"><p class="msg" id="cropMsg" aria-live="polite"></p><button class="btn pri" id="cropGo" disabled>잘라서 받기</button></div>
    </div>
   </div>
@@ -187,7 +192,7 @@
 </section>
 
 <!-- YOUTUBE -->
-<section class="view" id="v-youtube" hidden>
+<section class="view tool" id="v-youtube" hidden>
  <div class="page">
  <nav class="crumb" aria-label="위치"><a href="#home" class="back"><span data-i="back"></span>장면으로</a></nav>
  <div class="th cat-media">
@@ -243,6 +248,206 @@
  </div>
 </section>
 
+<!-- PDF를 그림으로 -->
+<section class="view tool" id="v-pdf2img" hidden>
+ <div class="page">
+ <nav class="crumb" aria-label="위치"><a href="#home" class="back"><span data-i="back"></span>장면으로</a></nav>
+ <div class="th">
+  <div class="ph"><span class="pico" style="margin-top:20px"><span data-i="img"></span></span><h1>PDF를 그림으로</h1><p class="lead">쪽마다 PNG나 JPG 그림으로 내보내요. 여러 쪽은 ZIP 하나로 받아요.</p></div>
+  <div class="acts"><span class="badge ok"><span data-i="lock"></span>브라우저에서 처리</span></div>
+ </div>
+  <label class="drop" id="p2Drop">
+   <input type="file" id="p2File" accept="application/pdf,.pdf">
+   <span class="dico" data-i="upload"></span>
+   <b>PDF 한 개를 놓거나 골라 주세요</b>
+   <span class="dsub">고른 쪽만 그림으로 바꿀 수도 있어요</span>
+  </label>
+  <div class="card docbar" id="p2Bar" hidden>
+   <span class="ficon" data-i="doc"></span>
+   <div class="nm"><b id="p2Name"></b><span id="p2Meta"></span></div>
+   <label class="btn ghost sm">다른 파일<input type="file" id="p2Swap" accept="application/pdf,.pdf"></label>
+  </div>
+  <div class="duo" id="p2Main" hidden>
+   <div class="pvcard"><div class="pv mini" id="p2Pv"><canvas id="p2Cv"></canvas></div><p class="fine" id="p2Pno"></p></div>
+   <div class="card pad">
+    <h3>어떻게 내보낼까요</h3>
+    <div class="fld" style="margin-top:14px"><span>해상도</span>
+     <div class="pills" id="p2Dpi" role="group" aria-label="해상도"><button type="button" data-v="96">화면용</button><button type="button" data-v="150" aria-pressed="true">보통</button><button type="button" data-v="300">인쇄용</button></div></div>
+    <div class="fld" style="margin-top:14px"><span>형식</span>
+     <div class="pills" id="p2Fmt" role="group" aria-label="형식"><button type="button" data-v="png" aria-pressed="true">PNG</button><button type="button" data-v="jpg">JPG</button></div></div>
+    <p class="fine" style="margin-top:8px">PNG는 글자가 또렷하고, JPG는 사진이 많은 쪽에서 파일이 작아요.</p>
+    <label class="fld" style="margin-top:14px"><span>쪽 범위 (비우면 전체)</span><input class="in" id="p2Range" placeholder="예: 1-3, 5" autocomplete="off"></label>
+    <div class="act"><p class="msg" id="p2Msg" aria-live="polite"></p><button class="btn pri" id="p2Go">그림으로 받기</button></div>
+   </div>
+  </div>
+ </div>
+</section>
+
+<!-- 사진 크기, 형식 바꾸기 -->
+<section class="view tool" id="v-imgconv" hidden>
+ <div class="page">
+ <nav class="crumb" aria-label="위치"><a href="#home" class="back"><span data-i="back"></span>장면으로</a></nav>
+ <div class="th">
+  <div class="ph"><span class="pico" style="margin-top:20px"><span data-i="img"></span></span><h1>사진 크기, 형식 바꾸기</h1><p class="lead">여러 장을 한 번에 줄이고 JPG, PNG, WebP로 바꿔요. 위치 같은 사진 정보는 빠져요.</p></div>
+  <div class="acts"><span class="badge ok"><span data-i="lock"></span>브라우저에서 처리</span></div>
+ </div>
+  <label class="drop" id="icDrop">
+   <input type="file" id="icFile" multiple accept="image/*">
+   <span class="dico" data-i="upload"></span>
+   <b>사진을 놓거나 골라 주세요</b>
+   <span class="dsub">JPG, PNG, WebP, GIF 등. 여러 장을 한 번에 넣어도 돼요</span>
+  </label>
+  <div class="duo" id="icMain" hidden>
+   <div class="card list"><div class="lhead"><span>사진</span><button class="btn ghost sm" id="icClear">모두 빼기</button></div><div id="icList"></div></div>
+   <div class="card pad">
+    <h3>어떻게 바꿀까요</h3>
+    <div class="fld" style="margin-top:14px"><span>형식</span>
+     <div class="pills" id="icFmt" role="group" aria-label="형식"><button type="button" data-v="same" aria-pressed="true">그대로</button><button type="button" data-v="jpg">JPG</button><button type="button" data-v="png">PNG</button><button type="button" data-v="webp">WebP</button></div></div>
+    <p class="fine" id="icBgNote" hidden style="margin-top:8px">JPG는 투명한 곳이 없어서 흰 바탕으로 채워요.</p>
+    <div class="fld" style="margin-top:14px"><span>크기 (긴 쪽 기준)</span>
+     <div class="pills" id="icSize" role="group" aria-label="크기"><button type="button" data-v="0" aria-pressed="true">그대로</button><button type="button" data-v="2560">2560</button><button type="button" data-v="1920">1920</button><button type="button" data-v="1280">1280</button><button type="button" data-v="800">800</button><button type="button" data-v="custom">직접</button></div></div>
+    <label class="fld" id="icPxF" hidden style="margin-top:10px"><span>긴 쪽 픽셀</span><input class="in num" id="icPx" type="number" min="16" step="1" value="1600" inputmode="numeric"></label>
+    <p class="fine" style="margin-top:8px">작은 사진은 키우지 않아요.</p>
+    <label class="fld" style="margin-top:14px"><span>품질 <b id="icQv">85%</b></span><input type="range" id="icQ" min="40" max="100" step="5" value="85"></label>
+    <div class="act"><p class="msg" id="icMsg" aria-live="polite"></p><button class="btn pri" id="icGo" disabled>바꿔서 받기</button></div>
+   </div>
+  </div>
+ </div>
+</section>
+
+<!-- 쪽 번호, 워터마크 -->
+<section class="view tool" id="v-stamp" hidden>
+ <div class="page">
+ <nav class="crumb" aria-label="위치"><a href="#home" class="back"><span data-i="back"></span>장면으로</a></nav>
+ <div class="th">
+  <div class="ph"><span class="pico" style="margin-top:20px"><span data-i="stamp"></span></span><h1>쪽 번호, 워터마크 넣기</h1><p class="lead">쪽 번호와 "대외비", "초안" 같은 워터마크를 넣어요. 누운 쪽도 보이는 방향에 맞춰 들어가요.</p></div>
+  <div class="acts"><span class="badge ok"><span data-i="lock"></span>브라우저에서 처리</span></div>
+ </div>
+ <div class="utabs" id="smSubs" role="tablist" aria-label="넣을 것">
+  <a href="#stamp-num" data-s="num" role="tab">쪽 번호</a>
+  <a href="#stamp-mark" data-s="mark" role="tab">워터마크</a>
+ </div>
+  <label class="drop" id="smDrop">
+   <input type="file" id="smFile" accept="application/pdf,.pdf">
+   <span class="dico" data-i="upload"></span>
+   <b>PDF 한 개를 놓거나 골라 주세요</b>
+   <span class="dsub">미리보기에서 받을 모양 그대로 보여 드려요</span>
+  </label>
+  <div class="card docbar" id="smBar" hidden>
+   <span class="ficon" data-i="doc"></span>
+   <div class="nm"><b id="smName"></b><span id="smMeta"></span></div>
+   <label class="btn ghost sm">다른 파일<input type="file" id="smSwap" accept="application/pdf,.pdf"></label>
+  </div>
+  <div class="duo" id="smMain" hidden>
+   <div class="pvcard"><div class="pv" id="smPv"><canvas id="smCv"></canvas></div>
+    <div class="pnav"><button class="circle" id="smPrev" aria-label="이전 쪽"><span data-i="left"></span></button><span id="smPno">-</span><button class="circle" id="smNext" aria-label="다음 쪽"><span data-i="right"></span></button></div></div>
+   <div class="card pad">
+    <div id="smNum">
+     <h3>쪽 번호</h3>
+     <div class="grid2" style="margin-top:14px">
+      <label class="fld"><span>자리</span><select class="in" id="smPos"><option value="bc">아래 가운데</option><option value="br">아래 오른쪽</option><option value="bl">아래 왼쪽</option><option value="tc">위 가운데</option><option value="tr">위 오른쪽</option><option value="tl">위 왼쪽</option></select></label>
+      <label class="fld"><span>모양</span><select class="in" id="smFmt"><option value="n">1</option><option value="of">1 / 12</option><option value="dash">- 1 -</option><option value="jjok">1쪽</option></select></label>
+      <label class="fld"><span>시작 번호</span><input class="in num" id="smStart" type="number" min="0" value="1" inputmode="numeric"></label>
+      <label class="fld"><span>글자 크기 (pt)</span><input class="in num" id="smPt" type="number" min="6" max="40" value="10" inputmode="numeric"></label>
+      <label class="fld"><span>가장자리에서 (mm)</span><input class="in num" id="smMm" type="number" min="0" step="1" value="10" inputmode="numeric"></label>
+     </div>
+     <label class="chk" style="margin-top:12px"><input type="checkbox" id="smSkip"> 첫 쪽(표지)에는 넣지 않기</label>
+    </div>
+    <div id="smMark" hidden>
+     <h3>워터마크</h3>
+     <label class="fld" style="margin-top:14px"><span>글자</span><input class="in" id="smText" value="대외비" maxlength="40" autocomplete="off"></label>
+     <div class="grid2" style="margin-top:14px">
+      <label class="fld"><span>크기 (pt)</span><input class="in num" id="smMPt" type="number" min="10" max="200" value="60" inputmode="numeric"></label>
+      <label class="fld"><span>진하기 <b id="smOpv">25%</b></span><input type="range" id="smOp" min="10" max="80" step="5" value="25"></label>
+     </div>
+     <div class="fld" style="margin-top:14px"><span>방향</span><div class="pills" id="smAng" role="group" aria-label="방향"><button type="button" data-v="45" aria-pressed="true">대각선</button><button type="button" data-v="0">가로</button></div></div>
+     <div class="fld" style="margin-top:14px"><span>색</span><div class="pills" id="smCol" role="group" aria-label="색"><button type="button" data-v="gray" aria-pressed="true">회색</button><button type="button" data-v="red">빨강</button><button type="button" data-v="blue">파랑</button></div></div>
+    </div>
+    <div class="grid2" style="margin-top:18px">
+     <label class="fld"><span>넣을 쪽</span><select class="in" id="smScope"><option value="all">전체 쪽</option><option value="range">범위 지정</option></select></label>
+     <label class="fld" id="smRangeF" hidden><span>범위</span><input class="in" id="smRange" placeholder="예: 2-10" autocomplete="off"></label>
+    </div>
+    <div class="act"><p class="msg" id="smMsg" aria-live="polite"></p><button class="btn pri" id="smGo">쪽 번호 넣어 받기</button></div>
+   </div>
+  </div>
+ </div>
+</section>
+
+<!-- QR 코드 -->
+<section class="view tool" id="v-qr" hidden>
+ <div class="page">
+ <nav class="crumb" aria-label="위치"><a href="#home" class="back"><span data-i="back"></span>장면으로</a></nav>
+ <div class="th">
+  <div class="ph"><span class="pico" style="margin-top:20px"><span data-i="qr"></span></span><h1>QR 코드 만들기</h1><p class="lead">링크나 글자를 QR 코드로 만들어요. 넣은 내용은 이 브라우저 밖으로 나가지 않아요.</p></div>
+  <div class="acts"><span class="badge ok"><span data-i="lock"></span>브라우저에서 처리</span></div>
+ </div>
+  <div class="duo">
+   <div class="card pad">
+    <label class="fld"><span>링크나 글자</span><textarea class="in" id="qrText" rows="4" placeholder="예: https://forms.example.com/설문" autocomplete="off" spellcheck="false"></textarea></label>
+    <div class="grid2" style="margin-top:14px">
+     <label class="fld"><span>크기</span><select class="in" id="qrSize"><option value="256">작게 (256px)</option><option value="512" selected>보통 (512px)</option><option value="1024">크게 (1024px)</option></select></label>
+     <div class="fld"><span>망가져도 읽히게</span><div class="pills" id="qrEc" role="group" aria-label="오류 복원"><button type="button" data-v="M" aria-pressed="true">보통</button><button type="button" data-v="H">튼튼하게</button></div></div>
+    </div>
+    <p class="fine" style="margin-top:8px">인쇄물에 넣거나 위에 작은 그림을 올릴 거라면 "튼튼하게"를 골라 주세요. 코드가 조금 촘촘해져요.</p>
+    <div class="act"><p class="msg" id="qrMsg" aria-live="polite"></p><button class="btn ghost" id="qrSvg" disabled>SVG 받기</button><button class="btn pri" id="qrPng" disabled>PNG 받기</button></div>
+   </div>
+   <div class="qrbox"><p class="fine" id="qrEmpty">왼쪽에 링크를 넣으면 여기에 코드가 바로 생겨요.</p><canvas id="qrCv" hidden></canvas><div id="qrOut" hidden></div></div>
+  </div>
+ </div>
+</section>
+
+<!-- 개인정보 가리기 -->
+<section class="view tool" id="v-redact" hidden>
+ <div class="page">
+ <nav class="crumb" aria-label="위치"><a href="#home" class="back"><span data-i="back"></span>장면으로</a></nav>
+ <div class="th">
+  <div class="ph"><span class="pico" style="margin-top:20px"><span data-i="shield"></span></span><h1>개인정보 가리기</h1><p class="lead">가릴 곳을 칠하면 그 자리의 글자, 그림, 도형을 파일에서 지우고 까맣게 칠해요. 지운 글자는 복사나 검색으로도 꺼낼 수 없어요.</p></div>
+  <div class="acts"><span class="badge ok"><span data-i="lock"></span>브라우저에서 처리</span></div>
+ </div>
+  <label class="drop" id="rdDrop">
+   <input type="file" id="rdFile" accept="application/pdf,.pdf">
+   <span class="dico" data-i="upload"></span>
+   <b>가릴 PDF를 놓거나 골라 주세요</b>
+   <span class="dsub">쪽을 끌어서 칠하거나, 낱말과 번호를 찾아서 칠해요</span>
+  </label>
+  <div class="card docbar" id="rdBar" hidden>
+   <span class="ficon" data-i="doc"></span>
+   <div class="nm"><b id="rdName"></b><span id="rdMeta"></span></div>
+   <label class="btn ghost sm">다른 파일<input type="file" id="rdSwap" accept="application/pdf,.pdf"></label>
+  </div>
+  <div class="rdgrid" id="rdMain" hidden>
+   <div>
+    <p class="fine rdhow">쪽 위를 끌어서 가릴 곳을 칠해요. 칠한 곳을 누르면 빠져요.</p>
+    <div id="rdPages" class="rdpages"></div>
+   </div>
+   <aside class="rdside">
+    <div class="card pad">
+     <h3>찾아서 칠하기</h3>
+     <label class="fld" style="margin-top:12px"><span>낱말 (쉼표로 여러 개)</span><input class="in" id="rdWords" placeholder="예: 홍길동, 서울시 강남구" autocomplete="off"></label>
+     <div class="checks" id="rdPat" style="margin-top:12px">
+      <label class="chk"><input type="checkbox" value="phone" checked> 전화번호</label>
+      <label class="chk"><input type="checkbox" value="email" checked> 이메일</label>
+      <label class="chk"><input type="checkbox" value="rrn" checked> 주민등록번호</label>
+     </div>
+     <div class="act"><button class="btn ghost sm" id="rdUndoAuto">찾은 곳 빼기</button><button class="btn ghost" id="rdFindGo">찾기</button></div>
+     <p class="msg" id="rdFindMsg" aria-live="polite" style="margin-top:10px"></p>
+     <p class="callout"><span data-i="warn"></span><span>찾기는 스캔본처럼 그림으로 된 글자나, 표 안에서 쪼개진 글자를 놓칠 수 있어요. 받기 전에 쪽마다 직접 확인해 주세요.</span></p>
+    </div>
+    <div class="card pad">
+     <h3>받기</h3>
+     <p class="fine" id="rdCount" style="margin-top:8px"></p>
+     <p class="fine" style="margin-top:8px">칠한 곳의 글자, 그림, 도형을 파일에서 지우고 까맣게 칠해요. 나머지 글자는 그대로라 검색돼요. 겹치는 메모와 입력 칸, 첨부, 문서 정보, 책갈피는 빼요.</p>
+     <label class="chk" style="margin-top:12px"><input type="checkbox" id="rdFlat"> 모든 쪽을 그림으로 굳히기 (가장 확실, 글자 검색 안 됨)</label>
+     <label class="fld" id="rdDpiF" hidden style="margin-top:8px"><span>그림 해상도</span><select class="in" id="rdDpi"><option value="150">보통 (150dpi)</option><option value="200" selected>선명하게 (200dpi)</option><option value="300">인쇄용 (300dpi)</option></select></label>
+     <label class="chk strong" style="margin-top:14px"><input type="checkbox" id="rdCheck"> 모든 쪽을 직접 확인했어요</label>
+     <div class="act"><p class="msg" id="rdMsg" aria-live="polite"></p><button class="btn pri" id="rdGo" disabled>가려서 받기</button></div>
+     <p class="fine" id="rdGoWhy"></p>
+    </div>
+   </aside>
+  </div>
+ </div>
+</section>
+
 <!-- SETTINGS -->
 <section class="view" id="v-settings" hidden>
  <div class="page narrow">
@@ -291,7 +496,7 @@
 
 <div class="page"><footer class="foot">
   <p><b>팀 유틸 툴킷</b>은 <a href="https://toolkit.weissflow.dev">팀 AI 툴킷</a>의 형제 도구예요.</p>
-  <details class="lic"><summary>오픈소스 고지</summary><p>pdf-lib (MIT), PDF.js (Apache-2.0), yt-dlp (Unlicense), FFmpeg (LGPL/GPL), FastAPI (MIT), Pretendard (OFL).</p></details>
+  <details class="lic"><summary>오픈소스 고지</summary><p>pdf-lib (MIT), PDF.js (Apache-2.0), qrcode-generator (MIT, Kazuhiko Arase), MuPDF (AGPL-3.0, Artifex, <a href="https://mupdf.com/releases" target="_blank" rel="noopener">소스 코드</a>), yt-dlp (Unlicense), FFmpeg (LGPL/GPL), FastAPI (MIT), Pretendard (OFL).</p><p>팀 유틸 툴킷은 AGPL-3.0으로 공개돼 있어요. 전체 소스 코드는 <a href="https://github.com/ghk0409/team-utils-toolkit" target="_blank" rel="noopener">GitHub</a>에서 받을 수 있어요.</p></details>
 </footer></div>
 </main>
 <nav class="rail" id="rail" aria-label="장면" hidden></nav>
@@ -305,6 +510,7 @@
 <script src="pdfops.js"></script>
 <script src="tools.js"></script>
 <script src="app.js"></script>
+<script src="more.js"></script>
 <script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
 </body>
 </html>
