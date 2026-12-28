@@ -12,7 +12,9 @@
    - color: 장면 바탕색. 그 도구 화면의 강조색도 이 색이 돼요. ink: 장면 위 글자색.
    - lines: 큰 제목 줄들. lead: 한두 문장 설명. tags: 작은 알약들.
    - stage: 오른쪽 그림 종류(merge, split, pages, crop, yt, soon). 스크롤하는 만큼 그 일이 일어나는 모습을 보여 줘요.
-   - acts: 장면의 버튼 [{ href, label, takes: [받는 것], min: 최소 개수 }]. 들고 있는 파일이 맞으면 그 파일로 바로 열려요.
+   - acts: 장면의 버튼 [{ href, label, idle, takes: [받는 것], min: 최소 개수 }]. 들고 있는 파일이 맞으면 label로, 아니면 idle로 보여요.
+   - steps: 한 장면 안에서 스크롤로 넘기는 걸음들(소리 받기 → 영상 받기). 장면이 화면에 붙은 채 내용만 바뀌어요.
+     걸음마다 lines, lead, tags와 버튼(act: acts의 번호)이 있어요. 걸음이 있으면 바로 가기 알약과 오른쪽 점도 걸음마다 생겨요.
    - views: 이 색을 쓸 도구 화면 주소들. */
 window.TOOLKIT = {
   INPUTS: [
@@ -32,19 +34,23 @@ window.TOOLKIT = {
   SCENES: [
     { id: 'merge', name: '합치기', color: '#007aff', ink: '#ffffff', lines: ['두 파일을', '하나로'], stage: 'merge',
       lead: '순서를 정해 PDF와 사진을 한 파일로 묶어요. 내려 보면 종이가 겹쳐져요.', tags: ['PDF', '사진', '브라우저 안'],
-      acts: [{ href: '#pdf-merge', label: '이 파일들로 합치기', takes: ['pdf', 'img'], min: 2 }], views: ['pdf-merge'] },
+      acts: [{ href: '#pdf-merge', label: '이 파일들로 합치기', idle: '합치기 열기', takes: ['pdf', 'img'], min: 2 }], views: ['pdf-merge'] },
     { id: 'split', name: '나누기', color: '#ff375f', ink: '#ffffff', lines: ['필요한 곳에서', '둘로'], stage: 'split',
       lead: '범위대로, 몇 쪽씩, 한 쪽씩 나눠요. 내려 보면 종이가 갈라져요.', tags: ['PDF', 'ZIP으로 받기', '브라우저 안'],
-      acts: [{ href: '#pdf-split', label: '이 파일 나누기', takes: ['pdf'] }], views: ['pdf-split'] },
+      acts: [{ href: '#pdf-split', label: '이 파일 나누기', idle: '나누기 열기', takes: ['pdf'] }], views: ['pdf-split'] },
     { id: 'pages', name: '쪽 정리', color: '#5e5ce6', ink: '#ffffff', lines: ['누운 쪽은', '바로 세우고'], stage: 'pages',
       lead: '쪽 순서를 바꾸고, 돌리고, 빼요. 내려 보면 쪽이 바로 서요.', tags: ['PDF', '되돌리기', '브라우저 안'],
-      acts: [{ href: '#pdf-pages', label: '이 파일 쪽 정리하기', takes: ['pdf'] }], views: ['pdf-pages'] },
+      acts: [{ href: '#pdf-pages', label: '이 파일 쪽 정리하기', idle: '쪽 정리 열기', takes: ['pdf'] }], views: ['pdf-pages'] },
     { id: 'crop', name: '여백 자르기', color: '#0f9bb8', ink: '#ffffff', lines: ['여백은', '깔끔하게'], stage: 'crop',
       lead: '스캔본의 머리말과 가장자리를 mm 단위로 잘라요.', tags: ['PDF', '쪽마다 다르게', '브라우저 안'],
-      acts: [{ href: '#pdf-crop', label: '이 파일 여백 자르기', takes: ['pdf'] }], views: ['pdf-crop'] },
+      acts: [{ href: '#pdf-crop', label: '이 파일 여백 자르기', idle: '여백 자르기 열기', takes: ['pdf'] }], views: ['pdf-crop'] },
     { id: 'yt', name: '소리·영상 받기', color: '#ff9500', ink: '#1d1d1f', lines: ['영상에서', '소리만 쏙'], stage: 'yt',
-      lead: '유튜브 주소로 MP3나 MP4를 받아요. 연구·분석용 사내 전용이에요.', tags: ['유튜브', 'MP3, MP4', '사내 서버'],
-      acts: [{ href: '#youtube-audio', label: '소리만 받기', takes: ['yt'] }, { href: '#youtube-video', label: '영상으로 받기', takes: ['yt'] }], views: ['youtube'] },
+      lead: '유튜브 주소로 MP3나 MP4를 받아요.', tags: ['유튜브', '사내 서버'], note: '연구·분석용 사내 전용이에요. 받은 파일은 밖에 다시 올리지 말아 주세요.',
+      acts: [{ href: '#youtube-audio', label: '이 영상에서 소리 받기', idle: '소리 받기 열기', takes: ['yt'] }, { href: '#youtube-video', label: '이 영상 그대로 받기', idle: '영상 받기 열기', takes: ['yt'] }],
+      steps: [
+        { name: '소리 받기', lines: ['영상에서', '소리만 쏙'], lead: '강연, 인터뷰, 회의 녹화를 MP3, M4A, WAV로 받아요. 음질과 필요한 구간만 골라 받을 수 있어요.', tags: ['MP3, M4A, WAV', '음질 선택', '구간 선택'], act: 0 },
+        { name: '영상 받기', lines: ['영상은', '화질 그대로'], lead: '연구 자료로 쓸 영상을 MP4로 받아요. 4K부터 360p까지 화질과 필요한 구간을 골라요.', tags: ['MP4', '화질 선택', '구간 선택'], act: 1 }
+      ], views: ['youtube'] },
     { id: 'soon', name: '곧 생길 일', color: '#34c759', ink: '#08210f', lines: ['곧 생길', '장면들'], stage: 'soon',
       lead: '준비 중인 도구예요. 생기면 여기에 장면이 하나씩 늘어나요.', tags: ['준비 중'], acts: [], views: [] }
   ],
