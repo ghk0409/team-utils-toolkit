@@ -799,3 +799,5 @@ textarea.in{height:auto;min-height:96px;padding:10px 12px;line-height:1.5;resize
 .twoc{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .row.gap{display:flex;flex-wrap:wrap;gap:8px}
 @media (prefers-reduced-motion:reduce){.cltrack .sel{transition:none}}
+/* 휴대폰에서 "브라우저에서 처리" 표시와 그 아래 상자 사이 틈 */
+@media (max-width:640px){.view.tool .th + .drop,.view.tool .th + .card{margin-top:14px}}
