@@ -42,12 +42,13 @@ window.TOOLKIT = {
       lead: '쪽 순서를 바꾸고, 돌리고, 빼요. 내려 보면 쪽이 바로 서요.', tags: ['PDF', '되돌리기', '브라우저 안'],
       acts: [{ href: '#pdf-pages', label: '이 파일 쪽 정리하기', idle: '쪽 정리 열기', takes: ['pdf'] }], views: ['pdf-pages'] },
     { id: 'crop', name: '다듬기', color: '#0f9bb8', ink: '#ffffff', lines: ['여백은', '깔끔하게'], stage: 'crop',
-      lead: '스캔본의 여백을 자르고, 무거운 PDF는 메일로 보낼 만큼 가볍게 줄여요.', tags: ['PDF', '브라우저 안'],
-      acts: [{ href: '#pdf-crop', label: '이 파일 여백 자르기', idle: '여백 자르기 열기', takes: ['pdf'] }, { href: '#compress', label: '이 파일 용량 줄이기', idle: 'PDF 용량 줄이기 열기', takes: ['pdf'] }],
+      lead: '스캔본의 여백을 자르고, 무거운 PDF는 가볍게 줄이고, 글자를 읽어 검색되게 해요.', tags: ['PDF', '브라우저 안'],
+      acts: [{ href: '#pdf-crop', label: '이 파일 여백 자르기', idle: '여백 자르기 열기', takes: ['pdf'] }, { href: '#compress', label: '이 파일 용량 줄이기', idle: 'PDF 용량 줄이기 열기', takes: ['pdf'] }, { href: '#ocr', label: '이 파일 글자 읽기', idle: '글자 인식 열기', takes: ['pdf', 'img'] }],
       steps: [
         { name: '여백 자르기', lines: ['여백은', '깔끔하게'], lead: '스캔본의 머리말과 가장자리를 mm 단위로 잘라요. 잘라 낸 부분은 파일에서도 지워요.', tags: ['쪽마다 다르게', '잘라 낸 곳 지우기'], act: 0 },
-        { name: '용량 줄이기', lines: ['무거운 PDF는', '가볍게'], lead: '사진이 많은 PDF를 메일로 보낼 만한 크기로 줄여요. 글자, 책갈피, 입력 칸은 그대로예요.', tags: ['조금·보통·많이', '글자 그대로', '브라우저 안'], act: 1 }
-      ], views: ['pdf-crop', 'compress'] },
+        { name: '용량 줄이기', lines: ['무거운 PDF는', '가볍게'], lead: '사진이 많은 PDF를 메일로 보낼 만한 크기로 줄여요. 글자, 책갈피, 입력 칸은 그대로예요.', tags: ['조금·보통·많이', '글자 그대로', '브라우저 안'], act: 1 },
+        { name: '글자 인식', lines: ['스캔본도', '검색되게'], lead: '스캔한 PDF나 사진에서 한국어와 영어를 읽어요. 겉모습은 그대로 두고 검색과 복사만 되게 해요.', tags: ['한국어·영어', 'TXT로도', '브라우저 안'], act: 2 }
+      ], views: ['pdf-crop', 'compress', 'ocr'] },
     { id: 'image', name: '그림으로', color: '#ffcc00', ink: '#1d1d1f', lines: ['쪽은 그림으로', '빼내고'], stage: 'image',
       lead: 'PDF를 그림으로 빼고, 사진 크기와 형식을 바꾸고, QR 코드를 만들어요.', tags: ['PNG, JPG, WebP', '브라우저 안'],
       acts: [{ href: '#pdf2img', label: '이 파일을 그림으로', idle: 'PDF를 그림으로 열기', takes: ['pdf'] }, { href: '#imgconv', label: '이 사진 바꾸기', idle: '사진 바꾸기 열기', takes: ['img'] }, { href: '#qr', label: 'QR 코드 만들기', idle: 'QR 코드 만들기 열기', takes: ['link'] }],
@@ -91,8 +92,8 @@ window.TOOLKIT = {
       keys: 'pdf watermark page number stamp 워터마크 쪽번호 페이지번호 대외비 초안 도장' },
     { id: 'redact', cat: 'doc', icon: 'shield', name: '개인정보 가리기', takes: 'pdf', where: 'browser', status: 'ready',
       desc: '이름·연락처·주민번호를 가리고, 가린 곳의 글자와 그림을 파일에서 지워 원문이 남지 않게 해요.', keys: 'pdf redact 마스킹 가리기 지우기 개인정보 주민번호 전화번호 검은 칠' },
-    { id: 'ocr', cat: 'doc', icon: 'text', name: '글자 인식 (OCR)', takes: 'pdf', where: 'server', status: 'soon',
-      desc: '스캔 PDF에 글자 층을 넣어 검색·복사가 되게 해요. 한국어도 돼요.', keys: 'ocr 스캔 글자 인식 검색' },
+    { id: 'ocr', cat: 'doc', icon: 'text', name: '글자 인식 (OCR)', takes: 'pdf', where: 'browser', status: 'ready',
+      desc: '스캔 PDF나 사진에서 글자를 읽어 검색·복사가 되게 해요. 한국어와 영어를 읽어요.', keys: 'ocr 스캔 글자 인식 검색 텍스트 추출 복사 사진 글자' },
     { id: 'compress', cat: 'doc', icon: 'doc', name: 'PDF 용량 줄이기', takes: 'pdf', where: 'browser', status: 'ready',
       desc: '사진이 많은 PDF를 메일로 보낼 만한 크기로 줄여요. 글자, 책갈피, 입력 칸은 그대로예요.', keys: 'pdf compress 압축 용량 줄이기 크기 가볍게 메일' },
     { id: 'convert', cat: 'doc', icon: 'doc', name: '문서를 PDF로', takes: 'office', where: 'server', status: 'soon',

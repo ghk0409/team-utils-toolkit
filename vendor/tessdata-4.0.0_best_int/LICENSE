@@ -1,0 +1,4 @@
+Tesseract OCR trained data (tessdata_best, converted to integer models for tesseract.js)
+Source: https://github.com/tesseract-ocr/tessdata_best and npm packages @tesseract.js-data/kor, @tesseract.js-data/eng (4.0.0_best_int)
+License: Apache License 2.0 (https://www.apache.org/licenses/LICENSE-2.0)
+The npm wrapper packages are MIT licensed. The files are included unmodified.

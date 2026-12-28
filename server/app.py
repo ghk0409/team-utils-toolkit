@@ -499,7 +499,7 @@ def job_cancel(job_id: str, request: Request):
 
 
 # 툴킷 페이지 파일만 골라서 내려줘요. 폴더 전체를 열면 .git 같은 파일까지 보이게 돼요.
-WEB_FILES = {"index.html", "styles.css", "app.js", "pdfops.js", "tools.js", "more.js", "clip.js", "pdfwork.js", "pdfmu.js", "favicon.svg", "favicon-32.png", "apple-touch-icon.png"}
+WEB_FILES = {"index.html", "styles.css", "app.js", "pdfops.js", "tools.js", "more.js", "clip.js", "ocr.js", "pdfwork.js", "pdfmu.js", "favicon.svg", "favicon-32.png", "apple-touch-icon.png"}
 # 배포하면 페이지(HTML)와 모양(css)·동작(js)이 늘 같은 판으로 맞아야 해요.
 # Cloudflare와 브라우저는 css·js를 따로 오래 보관해서, 새 HTML에 옛 css·js가 섞이면 화면이 깨져요.
 # 그래서 HTML이 부르는 css·js 주소에 파일 내용으로 만든 판 번호(?v=)를 붙여 내려주고,
@@ -539,8 +539,11 @@ if WEB_DIR and Path(WEB_DIR).is_dir():
     # PDF 엔진(MuPDF) 같은 큰 파일은 판 번호가 붙은 폴더에 있어요. 판이 바뀌면 주소가 바뀌어서 오래 보관해도 돼요.
     VENDOR = {"mupdf-1.28.6": {"mupdf.js", "mupdf-wasm.js", "mupdf-wasm.wasm", "LICENSE"},
               "mediabunny-1.66.8": {"mediabunny.min.mjs", "LICENSE"},
-              "gifenc-1.0.3": {"gifenc.esm.js", "LICENSE"}}
-    VTYPE = {".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".wasm": "application/wasm"}
+              "gifenc-1.0.3": {"gifenc.esm.js", "LICENSE"},
+              "tesseract.js-7.0.0": {"tesseract.min.js", "worker.min.js", "LICENSE"},
+              "tesseract.js-core-7.0.0": {"tesseract-core-lstm.wasm.js", "tesseract-core-simd-lstm.wasm.js", "tesseract-core-relaxedsimd-lstm.wasm.js", "LICENSE"},
+              "tessdata-4.0.0_best_int": {"kor.traineddata.gz", "eng.traineddata.gz", "LICENSE"}}
+    VTYPE = {".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".wasm": "application/wasm", ".gz": "application/octet-stream"}
 
     @app.get("/vendor/{pkg}/{name}", include_in_schema=False)
     def vendor_file(request: Request, pkg: str, name: str):
