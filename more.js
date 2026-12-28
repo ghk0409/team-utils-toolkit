@@ -5,7 +5,7 @@
   'use strict';
   const { $, esc, kb, toast, say, saveFile, readBytes, isPdf, dropZone, baseName, fillIcons, placeAll, loadAny, pdfjs, renderPage } = window.TK;
   const PdfOps = window.PdfOps;
-  const MORE_HREF = { '#pdf2img': 'pdf2img', '#imgconv': 'imgconv', '#stamp': 'stamp', '#qr': 'qr', '#redact': 'redact' };
+  const MORE_HREF = { '#pdf2img': 'pdf2img', '#imgconv': 'imgconv', '#stamp': 'stamp', '#qr': 'qr', '#redact': 'redact', '#compress': 'compress' };
   const MAX_PX = 16e6;                 // 브라우저가 그릴 수 있는 그림 한 장의 넉넉한 한계(가로×세로)
   const pressed = (box, v) => box.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === v)));
   const pick = (id, cb) => { const box = $(id); box.addEventListener('click', e => { const b = e.target.closest('button[data-v]'); if (!b) return; pressed(box, b.dataset.v); cb(b.dataset.v); placeAll?.(); }); return () => box.querySelector('[aria-pressed=true]')?.dataset.v; };
@@ -486,6 +486,28 @@
     say('rdMsg', `${n}곳을 가렸어요. ${note}`, 'ok');
   }));
 
+  /* ====================== PDF 용량 줄이기 ====================== */
+  const CP_LV = { light: { maxPx: 2400, quality: 85, t: '사진을 인쇄해도 괜찮을 만큼 남겨요. 줄어드는 폭은 작아요.' },
+                  mid: { maxPx: 1600, quality: 75, t: '화면으로 볼 때는 차이를 느끼기 어려워요. 메일로 보낼 때 알맞아요.' },
+                  strong: { maxPx: 1100, quality: 60, t: '사진이 조금 흐려질 수 있어요. 가장 작게 만들어요.' } };
+  const CP = pdfSlot('cp', async () => { $('cpRes').hidden = true; say('cpMsg', ''); cpHint(); });
+  const cpLv = pick('cpLv', cpHint);
+  function cpHint() { $('cpHint').textContent = CP_LV[cpLv() || 'mid'].t + ' 글자, 책갈피, 입력 칸은 그대로예요.'; }
+  const cpRow = (label, n, max) => `<div class="row"><span>${label}</span><span class="bar"><i style="width:${Math.max(2, n / max * 100).toFixed(1)}%"></i></span><b>${kb(n)}</b></div>`;
+  $('cpGo').addEventListener('click', () => work($('cpGo'), 'cpMsg', async tick => {
+    if (!CP.bytes) throw new Error('먼저 PDF를 넣어 주세요.');
+    const lv = CP_LV[cpLv() || 'mid'];
+    let r;
+    try { r = await muRun('compress', CP.bytes, { maxPx: lv.maxPx, quality: lv.quality }, { msg: t => say('cpMsg', t), tick }); }
+    catch (e) { if (e.stop) throw e; throw new Error('이 창에서는 PDF 엔진을 띄울 수 없어서 줄일 수 없어요. 툴킷 주소에서 다시 열어 주세요.'); }
+    const before = CP.bytes.length, after = r.bytes.length;
+    $('cpRes').innerHTML = cpRow('원래', before, before) + cpRow('줄인 뒤', Math.min(after, before), before); $('cpRes').hidden = false;
+    if (after >= before * 0.97) { say('cpMsg', '더 줄일 사진이 거의 없는 파일이에요. 원래 파일을 그대로 쓰셔도 돼요.', 'ok'); return; }
+    await saveFile(`${baseName(CP.name)}_줄임.pdf`, r.bytes);
+    say('cpMsg', `${kb(before)}에서 ${kb(after)}로 ${Math.round((1 - after / before) * 100)}% 줄였어요.`, 'ok');
+  }));
+  cpHint();
+
   /* ---------- app.js와 잇기 ---------- */
   window.More = {
     flatten, work, muRun,
@@ -495,6 +517,7 @@
       if (id === 'pdf2img') await P2.open(f);
       else if (id === 'stamp') await ST.open(f);
       else if (id === 'redact') await RP.open(f);
+      else if (id === 'compress') await CP.open(f);
       else if (id === 'imgconv') { IC.items.splice(0).forEach(g => g.thumb && URL.revokeObjectURL(g.thumb)); await icAdd(files); }
     },
     show(view, sub) {

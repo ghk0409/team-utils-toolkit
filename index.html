@@ -249,6 +249,33 @@
 </section>
 
 <!-- PDF를 그림으로 -->
+<section class="view tool" id="v-compress" hidden>
+ <div class="page">
+ <nav class="crumb" aria-label="위치"><a href="#home" class="back"><span data-i="back"></span>장면으로</a></nav>
+ <div class="th">
+  <div class="ph"><span class="pico" style="margin-top:20px"><span data-i="doc"></span></span><h1>PDF 용량 줄이기</h1><p class="lead">사진이 많은 PDF를 메일로 보낼 만한 크기로 줄여요. 사진만 줄이고 글자, 책갈피, 입력 칸은 그대로 둬요.</p></div>
+  <div class="acts"><span class="badge ok"><span data-i="lock"></span>브라우저에서 처리</span></div>
+ </div>
+  <label class="drop" id="cpDrop">
+   <input type="file" id="cpFile" accept="application/pdf,.pdf">
+   <span class="dico" data-i="upload"></span>
+   <b>PDF 한 개를 놓거나 골라 주세요</b>
+   <span class="dsub">파일은 이 브라우저 밖으로 나가지 않아요</span>
+  </label>
+  <div class="card docbar" id="cpBar" hidden>
+   <span class="ficon" data-i="doc"></span>
+   <div class="nm"><b id="cpName"></b><span id="cpMeta"></span></div>
+   <label class="btn ghost sm">다른 파일<input type="file" id="cpSwap" accept="application/pdf,.pdf"></label>
+  </div>
+  <div class="card pad" id="cpMain" hidden>
+   <h3>얼마나 줄일까요</h3>
+   <div class="pills" id="cpLv" role="group" aria-label="줄이는 정도" style="margin-top:14px"><button type="button" data-v="light">조금</button><button type="button" data-v="mid" aria-pressed="true">보통</button><button type="button" data-v="strong">많이</button></div>
+   <p class="fine" id="cpHint" style="margin-top:10px"></p>
+   <div class="cpres" id="cpRes" hidden></div>
+   <div class="act"><p class="msg" id="cpMsg" aria-live="polite"></p><button class="btn pri" id="cpGo">줄여서 받기</button></div>
+  </div>
+ </div>
+</section>
 <section class="view tool" id="v-pdf2img" hidden>
  <div class="page">
  <nav class="crumb" aria-label="위치"><a href="#home" class="back"><span data-i="back"></span>장면으로</a></nav>

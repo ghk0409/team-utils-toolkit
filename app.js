@@ -141,7 +141,7 @@ async function renderPage(pdf, n, cssW, cv) {
    주소: #home, #cat-분류id, #search, #files, #도구id, #도구id-세부id (예: #pdf-merge), #settings */
 const { INPUTS, TOOLS } = window.TOOLKIT;
 // 더 붙은 도구(more.js): PDF를 그림으로, 사진 바꾸기, 쪽 번호·워터마크, QR 코드, 개인정보 가리기
-const MORE = ['pdf2img', 'imgconv', 'stamp', 'qr', 'redact'];
+const MORE = ['pdf2img', 'imgconv', 'stamp', 'qr', 'redact', 'compress'];
 const VIEWS = ['home', 'files', 'pdf', 'youtube', 'settings', ...MORE];
 const TOOL_VIEWS = ['pdf', 'youtube', ...MORE];
 const ALIAS = { merge: 'pdf-merge', split: 'pdf-split', pages: 'pdf-pages', crop: 'pdf-crop', server: 'settings', ideas: 'home', all: 'home' };

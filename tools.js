@@ -41,9 +41,13 @@ window.TOOLKIT = {
     { id: 'pages', name: '쪽 정리', color: '#5e5ce6', ink: '#ffffff', lines: ['누운 쪽은', '바로 세우고'], stage: 'pages',
       lead: '쪽 순서를 바꾸고, 돌리고, 빼요. 내려 보면 쪽이 바로 서요.', tags: ['PDF', '되돌리기', '브라우저 안'],
       acts: [{ href: '#pdf-pages', label: '이 파일 쪽 정리하기', idle: '쪽 정리 열기', takes: ['pdf'] }], views: ['pdf-pages'] },
-    { id: 'crop', name: '여백 자르기', color: '#0f9bb8', ink: '#ffffff', lines: ['여백은', '깔끔하게'], stage: 'crop',
-      lead: '스캔본의 머리말과 가장자리를 mm 단위로 잘라요.', tags: ['PDF', '쪽마다 다르게', '브라우저 안'],
-      acts: [{ href: '#pdf-crop', label: '이 파일 여백 자르기', idle: '여백 자르기 열기', takes: ['pdf'] }], views: ['pdf-crop'] },
+    { id: 'crop', name: '다듬기', color: '#0f9bb8', ink: '#ffffff', lines: ['여백은', '깔끔하게'], stage: 'crop',
+      lead: '스캔본의 여백을 자르고, 무거운 PDF는 메일로 보낼 만큼 가볍게 줄여요.', tags: ['PDF', '브라우저 안'],
+      acts: [{ href: '#pdf-crop', label: '이 파일 여백 자르기', idle: '여백 자르기 열기', takes: ['pdf'] }, { href: '#compress', label: '이 파일 용량 줄이기', idle: 'PDF 용량 줄이기 열기', takes: ['pdf'] }],
+      steps: [
+        { name: '여백 자르기', lines: ['여백은', '깔끔하게'], lead: '스캔본의 머리말과 가장자리를 mm 단위로 잘라요. 잘라 낸 부분은 파일에서도 지워요.', tags: ['쪽마다 다르게', '잘라 낸 곳 지우기'], act: 0 },
+        { name: '용량 줄이기', lines: ['무거운 PDF는', '가볍게'], lead: '사진이 많은 PDF를 메일로 보낼 만한 크기로 줄여요. 글자, 책갈피, 입력 칸은 그대로예요.', tags: ['조금·보통·많이', '글자 그대로', '브라우저 안'], act: 1 }
+      ], views: ['pdf-crop', 'compress'] },
     { id: 'image', name: '그림으로', color: '#ffcc00', ink: '#1d1d1f', lines: ['쪽은 그림으로', '빼내고'], stage: 'image',
       lead: 'PDF를 그림으로 빼고, 사진 크기와 형식을 바꾸고, QR 코드를 만들어요.', tags: ['PNG, JPG, WebP', '브라우저 안'],
       acts: [{ href: '#pdf2img', label: '이 파일을 그림으로', idle: 'PDF를 그림으로 열기', takes: ['pdf'] }, { href: '#imgconv', label: '이 사진 바꾸기', idle: '사진 바꾸기 열기', takes: ['img'] }, { href: '#qr', label: 'QR 코드 만들기', idle: 'QR 코드 만들기 열기', takes: ['link'] }],
@@ -57,7 +61,7 @@ window.TOOLKIT = {
       acts: [{ href: '#stamp', label: '이 파일에 표시하기', idle: '쪽 번호·워터마크 열기', takes: ['pdf'] }, { href: '#redact', label: '이 파일에서 가리기', idle: '개인정보 가리기 열기', takes: ['pdf'] }],
       steps: [
         { name: '쪽 번호·워터마크', lines: ['쪽마다 번호를', '찍고'], lead: '쪽 번호와 "대외비", "초안" 같은 워터마크를 한 번에 넣어요. 한글도 깨지지 않아요.', tags: ['쪽 번호', '워터마크', '누운 쪽도 바르게'], act: 0 },
-        { name: '개인정보 가리기', lines: ['보이면 안 될 곳은', '까맣게'], lead: '이름, 연락처, 주민번호를 가리고, 가린 쪽은 그림으로 굳혀 원래 글자가 남지 않게 해요.', tags: ['직접 칠하기', '찾아서 가리기', '원문 안 남김'], act: 1 }
+        { name: '개인정보 가리기', lines: ['보이면 안 될 곳은', '까맣게'], lead: '이름, 연락처, 주민번호를 가리고, 가린 곳의 글자와 그림은 파일에서 지워요. 나머지 글자는 그대로 검색돼요.', tags: ['직접 칠하기', '찾아서 가리기', '원문 안 남김'], act: 1 }
       ], views: ['stamp', 'redact'] },
     { id: 'yt', name: '소리·영상 받기', color: '#ff9500', ink: '#1d1d1f', lines: ['영상에서', '소리만 쏙'], stage: 'yt',
       lead: '유튜브 주소로 MP3나 MP4를 받아요.', tags: ['유튜브', '사내 서버'], note: '연구·분석용 사내 전용이에요. 받은 파일은 밖에 다시 올리지 말아 주세요.',
@@ -85,11 +89,11 @@ window.TOOLKIT = {
       subs: [['num', '쪽 번호', '아래나 위에 1, 2, 3', '쪽 번호 넣기', 'pdf'], ['mark', '워터마크', '대외비, 초안 같은 글자', '워터마크 넣기', 'pdf']],
       keys: 'pdf watermark page number stamp 워터마크 쪽번호 페이지번호 대외비 초안 도장' },
     { id: 'redact', cat: 'doc', icon: 'shield', name: '개인정보 가리기', takes: 'pdf', where: 'browser', status: 'ready',
-      desc: '이름·연락처·주민번호를 가리고, 가린 쪽을 그림으로 굳혀 원문이 남지 않게 해요.', keys: 'pdf redact 마스킹 가리기 지우기 개인정보 주민번호 전화번호 검은 칠' },
+      desc: '이름·연락처·주민번호를 가리고, 가린 곳의 글자와 그림을 파일에서 지워 원문이 남지 않게 해요.', keys: 'pdf redact 마스킹 가리기 지우기 개인정보 주민번호 전화번호 검은 칠' },
     { id: 'ocr', cat: 'doc', icon: 'text', name: '글자 인식 (OCR)', takes: 'pdf', where: 'server', status: 'soon',
       desc: '스캔 PDF에 글자 층을 넣어 검색·복사가 되게 해요. 한국어도 돼요.', keys: 'ocr 스캔 글자 인식 검색' },
-    { id: 'compress', cat: 'doc', icon: 'doc', name: 'PDF 용량 줄이기', takes: 'pdf', where: 'server', status: 'soon',
-      desc: '스캔본처럼 무거운 PDF를 메일로 보낼 만한 크기로 줄여요.', keys: 'pdf compress 압축 용량' },
+    { id: 'compress', cat: 'doc', icon: 'doc', name: 'PDF 용량 줄이기', takes: 'pdf', where: 'browser', status: 'ready',
+      desc: '사진이 많은 PDF를 메일로 보낼 만한 크기로 줄여요. 글자, 책갈피, 입력 칸은 그대로예요.', keys: 'pdf compress 압축 용량 줄이기 크기 가볍게 메일' },
     { id: 'convert', cat: 'doc', icon: 'doc', name: '문서를 PDF로', takes: 'office', where: 'server', status: 'soon',
       desc: 'Word·PowerPoint·Excel을 PDF로 바꿔요. HWP는 따로 확인이 필요해요.', keys: 'word ppt excel docx pptx xlsx hwp 변환' },
     { id: 'transcribe', cat: 'media', icon: 'audio', name: '받아쓰기', takes: 'media', where: 'server', status: 'soon',

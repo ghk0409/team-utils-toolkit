@@ -224,3 +224,48 @@ export function assemble(mupdf, _bytes, arg, progress) {
   });
   return { files };
 }
+
+/* PDF 용량 줄이기: 큰 사진을 정한 크기로 줄이고 JPEG로 다시 담아요. 줄어든 사진만 바꿔요.
+   글자, 책갈피, 입력 칸, 문서 정보는 그대로예요. 편집 프로그램만 쓰는 숨은 데이터(PieceInfo)와 쪽 미리보기 그림은 빼요.
+   arg: { maxPx, quality } */
+export function compress(mupdf, bytes, arg, progress) {
+  const doc = open(mupdf, bytes), maxPx = arg?.maxPx || 1600, q = arg?.quality || 75;
+  const n = doc.countObjects(), masks = new Set();
+  let total = 0, changed = 0, before = 0, after = 0;
+  for (let i = 1; i < n; i++) {
+    const o = doc.newIndirect(i);
+    try { if (!o.isStream?.()) continue; const sm = o.get('SMask'); if (sm && sm.isIndirect?.()) masks.add(sm.asIndirect()); if (o.get('Subtype')?.asName?.() === 'Image') total++; } catch {}
+  }
+  const rgb = mupdf.ColorSpace.DeviceRGB, gray = mupdf.ColorSpace.DeviceGray;
+  let seen = 0;
+  for (let i = 1; i < n; i++) {
+    const o = doc.newIndirect(i);
+    try {
+      if (!o.isStream?.() || o.get('Subtype')?.asName?.() !== 'Image' || masks.has(i)) continue;
+      seen++; if (seen % 5 === 0) progress?.(`사진 ${seen} / ${total}장을 줄이는 중이에요…`);
+      const im = o.get('ImageMask'); if (im && im.isBoolean?.() && im.asBoolean()) continue;
+      const raw = o.readRawStream(); const old = raw.length; if (old < 20000) continue;   // 작은 그림은 그대로
+      const img = doc.loadImage(o), w = img.getWidth(), h = img.getHeight();
+      let pix = img.toPixmap();
+      const g = pix.getNumberOfComponents() - pix.getAlpha() === 1;
+      if (pix.getColorSpace()?.getName?.() !== (g ? 'DeviceGray' : 'DeviceRGB')) pix = pix.convertToColorSpace(g ? gray : rgb, false);
+      const s = Math.min(1, maxPx / Math.max(w, h));
+      const nw = Math.max(1, Math.round(w * s)), nh = Math.max(1, Math.round(h * s));
+      if (s < 1) pix = pix.warp([[0, 0], [w, 0], [w, h], [0, h]], nw, nh);
+      const jpg = pix.asJPEG(q);
+      if (jpg.length > old * 0.9) continue;   // 거의 안 줄면 그대로 둬요
+      o.put('Filter', doc.newName('DCTDecode')); o.delete('DecodeParms'); o.delete('Decode'); o.delete('Length');
+      o.put('Width', nw); o.put('Height', nh); o.put('BitsPerComponent', 8); o.put('ColorSpace', doc.newName(g ? 'DeviceGray' : 'DeviceRGB'));
+      o.writeRawStream(jpg);
+      changed++; before += old; after += jpg.length;
+    } catch (e) { /* 읽을 수 없는 그림은 그대로 둬요 */ }
+  }
+  // 편집 프로그램 전용 데이터와 쪽 미리보기 그림 빼기
+  try { doc.getTrailer().get('Root').delete('PieceInfo'); } catch {}
+  for (let i = 0; i < doc.countPages(); i++) { try { const po = doc.loadPage(i).getObject(); po.delete('PieceInfo'); po.delete('Thumb'); } catch {} }
+  progress?.('파일을 다시 묶는 중이에요…');
+  let out;
+  try { out = doc.saveToBuffer('garbage=4,compress,compress-fonts,compress-images,objstms').asUint8Array().slice(); }
+  catch { out = doc.saveToBuffer('garbage=4,compress').asUint8Array().slice(); }
+  return { bytes: out, fallback: [], info: { images: total, changed, before, after } };
+}
