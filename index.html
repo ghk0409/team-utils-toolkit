@@ -21,7 +21,7 @@
   <button class="tb carry" id="carry" type="button" hidden><span class="mini" id="carryMini"></span><span class="tl" id="carryTxt"></span></button>
   <button class="tb" id="allOpen" type="button" aria-haspopup="dialog"><span data-i="grid"></span><span class="tl">모든 도구</span><kbd>/</kbd></button>
   <a class="tb" id="navFiles" href="#files"><span data-i="clock"></span><span class="tl">만든 파일</span><span class="n" id="filesN"></span></a>
-  <a class="tb icon" href="#settings" aria-label="서버 연결" title="서버 연결"><span data-i="server"></span></a>
+  <a class="tb icon need-code" href="#settings" aria-label="서버 연결" title="서버 연결"><span data-i="server"></span></a>
  </div>
 </header>
 <main id="main">
@@ -228,14 +228,14 @@
    <div class="card pad srvcard">
     <p class="st" id="ytSt"><i></i><span>서버 확인 중</span></p>
     <p class="fine" id="ytStTxt"></p>
-    <div class="row" style="margin-top:14px"><button class="btn ghost sm" id="ytRe">다시 확인</button><a class="btn ghost sm" href="#settings">서버 연결</a><button class="btn ghost sm" id="ytDemo">예시 화면 보기</button></div>
+    <div class="row" style="margin-top:14px"><button class="btn ghost sm" id="ytRe">다시 확인</button><a class="btn ghost sm need-code" href="#settings">서버 연결</a><button class="btn ghost sm" id="ytDemo">예시 화면 보기</button></div>
    </div>
    <div class="card pad">
     <h3>이렇게 쓰면 좋아요</h3>
     <ul class="tips">
      <li><b>강연·인터뷰 분석</b>은 MP3 96~128kbps면 충분하고 파일도 작아요.</li>
      <li><b>필요한 부분만</b> 시작과 끝을 적으면 그 구간만 받아요. 긴 세미나에서 질의응답만 뽑을 때 좋아요.</li>
-     <li><b>받기가 자꾸 실패하면</b> 서버의 yt-dlp를 최신으로 올리면 대부분 풀려요.</li>
+     <li><b>받기가 자꾸 실패하면</b> 몇 분 뒤 다시 해 보고, 그래도 안 되면 관리자에게 알려 주세요.</li>
     </ul>
    </div>
   </div>
@@ -245,584 +245,43 @@
 
 <!-- SETTINGS -->
 <section class="view" id="v-settings" hidden>
- <div class="page">
+ <div class="page narrow">
  <nav class="crumb" aria-label="위치"><a href="#home" class="back"><span data-i="back"></span>장면으로</a></nav>
- <div class="ph" style="margin:20px 0 24px"><span class="pico"><span data-i="server"></span></span><h1>서버 연결</h1><p class="lead">유튜브 추출처럼 브라우저만으로 안 되는 도구는 작은 사내 서버가 필요해요. 서버 하나에 이 페이지와 서버 기능을 같이 올리는 방식을 권해요.</p></div>
- <div class="pipe">
-  <div><span class="ficon" data-i="doc"></span><b>툴킷 페이지</b><p>도구 화면이에요. 브라우저 도구는 여기서 끝나요.</p></div>
-  <div><span class="ficon" data-i="server"></span><b>사내 서버</b><p>FastAPI 한 파일. 지금은 yt-dlp와 ffmpeg로 유튜브를 받아 MP4·MP3로 바꿔요. 받은 파일은 5분 뒤, 아무도 안 받은 파일은 30분 뒤 지워요.</p></div>
-  <div><span class="ficon" data-i="video"></span><b>외부 서비스</b><p>서버가 직접 받아요. 쓰는 사람 브라우저는 유튜브에 붙지 않아요.</p></div>
- </div>
-
+ <div class="ph" style="margin:20px 0 24px"><span class="pico"><span data-i="server"></span></span><h1>서버 연결</h1><p class="lead">유튜브에서 소리나 영상을 받을 때는 팀 서버가 대신 받아 줘요. 보통은 여기서 따로 할 일이 없어요.</p></div>
  <div class="card pad">
-  <h3>이 브라우저의 연결 설정</h3>
-  <p class="fine">서버 주소와 토큰은 이 브라우저에만 저장돼요. 페이지를 서버에서 같이 띄웠다면 주소는 비워 둬도 돼요.</p>
-  <div class="grid2" style="margin-top:16px">
-   <label class="fld"><span>서버 주소</span><input class="in" id="srvUrl" placeholder="비우면 이 페이지와 같은 주소" autocomplete="off" inputmode="url"></label>
-   <label class="fld"><span>토큰 (서버에 정했다면)</span><input class="in" id="srvToken" type="password" placeholder="X-Toolkit-Token" autocomplete="off"></label>
-  </div>
-  <div class="act"><p class="msg" id="srvMsg" aria-live="polite"></p><button class="btn ghost" id="srvSave">저장</button><button class="btn pri" id="srvTest">연결 확인</button></div>
- </div>
-
- <div class="card pad">
-  <h3>띄우는 방법</h3>
-  <ol class="steps">
-   <li><b>Docker로 띄우기 (권장)</b><p>서버 컴퓨터에 Docker만 있으면 돼요. ffmpeg와 deno가 이미지 안에 들어 있어요. 다 뜨면 http://서버주소:8787 하나로 이 페이지와 유튜브 추출을 같이 써요.</p>
-    <div class="code"><button class="cpy" data-c="c1">복사</button><pre id="c1">git clone https://github.com/ghk0409/team-utils-toolkit.git
-cd team-utils-toolkit
-cp server/.env.example server/.env      # TOOLKIT_TOKEN 등을 채워요
-docker compose -f server/docker-compose.yml up -d --build
-curl http://localhost:8787/api/health      # "ok": true, "ffmpeg": true, "deno": true 이면 준비 끝</pre></div></li>
-   <li><b>도메인으로 배포하기</b><p>Cloudflare Tunnel과 Access로 허용한 사람만 들어오게 열 수 있어요. 포트를 열 필요가 없고 https도 붙어요. 순서는 <a href="https://github.com/ghk0409/team-utils-toolkit#도메인으로-배포하기-cloudflare-tunnel--access">README의 배포 안내</a>에 있어요. Access를 먼저 만들고 주소를 마지막에 연결해 주세요.</p>
-    <div class="code"><button class="cpy" data-c="c4">복사</button><pre id="c4">docker compose -f server/docker-compose.yml --profile tunnel up -d --build</pre></div></li>
-   <li><b>Docker 없이 파이썬으로</b><p>파이썬 3.10 이상, ffmpeg, deno가 있어야 해요. deno는 yt-dlp가 유튜브를 받을 때 쓰는 자바스크립트 실행기라, 없으면 받기가 일부 막혀요.</p>
-    <div class="code"><button class="cpy" data-c="c0">복사</button><pre id="c0"># 맥
-brew install ffmpeg deno
-# 우분투
-sudo apt install ffmpeg unzip &amp;&amp; curl -fsSL https://deno.land/install.sh | sh</pre></div>
-    <div class="code"><button class="cpy" data-c="c2">복사</button><pre id="c2">git clone https://github.com/ghk0409/team-utils-toolkit.git
-cd team-utils-toolkit/server
-python3 -m venv .venv &amp;&amp; . .venv/bin/activate
-pip install -r requirements.txt
-TOOLKIT_TOKEN=팀에서-정한-값 WEB_DIR=.. LOG_DIR=logs uvicorn app:app --host 127.0.0.1 --port 8787 --no-access-log</pre></div></li>
-   <li><b>yt-dlp는 자주 올려 주세요</b><p>유튜브가 바뀌면 받기가 막혀요. 한 달에 한 번쯤, 또는 실패가 잦을 때 올리면 돼요.</p>
-    <div class="code"><button class="cpy" data-c="c3">복사</button><pre id="c3">pip install -U "yt-dlp[default]"      # 파이썬으로 띄운 경우
-docker compose -f server/docker-compose.yml build --no-cache &amp;&amp; docker compose -f server/docker-compose.yml up -d
-# 터널로 띄웠다면 두 명령 모두 --profile tunnel을 붙여요</pre></div></li>
-  </ol>
- </div>
-
- <div class="card pad">
-  <h3>꼭 알아 둘 점</h3>
-  <ul class="tips">
-   <li><b>허용한 사람만.</b> 인터넷에 그냥 열면 누구나 우리 서버로 영상을 받게 돼요. 사내망 안에 두거나, 도메인으로 열 때는 Cloudflare Access로 허용한 사람만 들어오게 하고 토큰도 정해 주세요. 서버는 Access 설정 없이 터널로 들어온 요청을 막아요.</li>
-   <li><b>접속 기록</b>은 server/logs/access.log에 남아요. 터널로 들어온 요청은 실제 접속한 사람의 IP와 Access 이메일이 남아요.</li>
-   <li><b>GitHub Pages에서 부르려면 https가 필요해요.</b> https 페이지는 http 서버를 부를 수 없어서, 서버에 https를 붙이거나 페이지를 서버에서 같이 띄워야 해요. 같이 띄우는 쪽이 간단해요.</li>
-   <li><b>다른 주소에서 부르면</b> 서버의 ALLOWED_ORIGINS에 그 페이지 주소를 넣어 주세요.</li>
-   <li><b>길이 제한</b>은 기본 180분, 동시 작업은 2개예요. MAX_DURATION_MIN, MAX_JOBS로 바꿔요.</li>
-   <li><b>받기가 안 되면</b> 먼저 /api/health에서 ffmpeg와 deno가 true인지 보고, yt-dlp를 올려 주세요. 대부분 이 둘로 풀려요.</li>
-   <li><b>유튜브 주소만</b> 받아요. 다른 사이트 주소는 서버에서 거절해요.</li>
-  </ul>
- </div>
-
- <div class="card pad">
-  <h3>API</h3>
-  <p class="fine">토큰을 정했다면 모든 요청에 X-Toolkit-Token 헤더를 붙여요.</p>
-  <div class="scroll" style="margin-top:12px">
-   <table class="stack">
-    <thead><tr><th>요청</th><th>하는 일</th><th>주요 값</th></tr></thead>
-    <tbody>
-     <tr><td><code>GET /api/health</code></td><td>서버 상태, yt-dlp 버전, ffmpeg 여부</td><td></td></tr>
-     <tr><td><code>GET /api/info?url=</code></td><td>제목·채널·길이·받을 수 있는 화질</td><td><code>url</code></td></tr>
-     <tr><td><code>POST /api/jobs</code></td><td>받기 작업을 시작하고 작업 번호를 돌려줘요</td><td><code>url</code> <code>kind</code> <code>height</code> <code>audio_format</code> <code>bitrate</code> <code>start</code> <code>end</code></td></tr>
-     <tr><td><code>GET /api/jobs/{id}</code></td><td>진행 상황 (기다림, 받는 중, 바꾸는 중, 끝남)</td><td><code>id</code></td></tr>
-     <tr><td><code>GET /api/jobs/{id}/file</code></td><td>다 된 파일 받기</td><td><code>id</code></td></tr>
-     <tr><td><code>DELETE /api/jobs/{id}</code></td><td>취소하고 파일 지우기</td><td><code>id</code></td></tr>
-    </tbody>
-   </table>
-  </div>
-  <details class="more"><summary>서버 코드 전체 보기 (server/app.py)</summary>
-   <div class="code"><button class="cpy" data-c="srcApp">복사</button><pre id="srcApp">"""팀 유틸 툴킷 - 유튜브 추출 서버.
-
-연구·분석용 서버예요. yt-dlp로 받고 ffmpeg로 변환해서 파일을 돌려줘요.
-외부에 열 때는 Cloudflare Tunnel과 Cloudflare Access로 허용한 사람만 들어오게 해 주세요 (README 참고).
-
-실행:
-    pip install -r requirements.txt   # ffmpeg와 deno는 따로 설치
-    TOOLKIT_TOKEN=팀에서-정한-값 WEB_DIR=.. uvicorn app:app --host 0.0.0.0 --port 8787 --no-access-log
-
-준비물:
-    ffmpeg   MP3·M4A·WAV 변환과 영상·소리 합치기에 써요.
-    deno     yt-dlp가 유튜브를 받을 때 쓰는 자바스크립트 실행기예요. 2025년 11월부터 없으면
-             유튜브 받기가 일부 막혀요. Docker 이미지에는 들어 있어요.
-
-받기는 작업으로 나눠서 해요. Cloudflare는 응답 없이 125초가 지나면 연결을 끊어서,
-긴 영상을 한 번의 요청으로 받으면 실패하거든요.
-    POST   /api/jobs            작업 시작. 작업 번호(id)를 돌려줘요.
-    GET    /api/jobs/{id}       진행 상황
-    GET    /api/jobs/{id}/file  다 되면 파일 받기
-    DELETE /api/jobs/{id}       취소하고 지우기
-작업 번호는 추측할 수 없는 값이고, 작업 목록을 보는 길은 없어요. Access로 로그인한 사람이
-만든 작업은 그 사람만 볼 수 있어요. 받은 파일은 5분 뒤, 아무도 안 받은 파일은 JOB_TTL_MIN 뒤에 지워요.
-
-환경 변수:
-    TOOLKIT_TOKEN          비워 두면 토큰 없이 열려요. 값을 넣으면 X-Toolkit-Token 헤더가 같아야 해요.
-    ALLOWED_ORIGINS        다른 주소에 둔 툴킷 페이지에서 부를 때 허용할 주소, 쉼표로 구분.
-    MAX_DURATION_MIN       이보다 긴 영상은 거절해요. 기본 180분.
-    MAX_JOBS               동시에 처리할 작업 수. 기본 2.
-    RETRY_403              유튜브가 403으로 거절하면 새 주소로 다시 받을 횟수. 기본 1.
-    RETRY_WAIT_SEC         다시 받기 전에 쉬는 시간(초). 기본 3.
-    MAX_QUEUE              기다리는 작업까지 합친 최대 수. 기본 20.
-    JOB_TTL_MIN            다 된 파일을 아무도 받지 않으면 지우기까지 걸리는 시간. 기본 30분.
-    WEB_DIR                툴킷 페이지 파일(index.html 등)이 있는 폴더. 있으면 같은 주소에서 페이지도 내려줘요.
-    LOG_DIR                접속 기록(access.log)을 남길 폴더. 비우면 화면(표준 출력)에만 남겨요.
-    CF_ACCESS_TEAM_DOMAIN  Cloudflare Access 팀 도메인. 예: https://우리팀.cloudflareaccess.com
-    CF_ACCESS_AUD          Access 애플리케이션의 AUD 태그
-    TRUSTED_PROXIES        cloudflared가 붙는 주소(쉼표로 구분, CIDR 가능). 이 주소에서 온 요청만
-                           터널을 거친 요청으로 보고 CF-Connecting-IP를 믿어요. 터널로 들어온 요청은
-                           Access 토큰이 맞아야 통과해요.
-"""
-from __future__ import annotations
-
-import asyncio
-import ipaddress
-import logging
-import os
-import re
-import secrets
-import shutil
-import sys
-import tempfile
-import threading
-import time
-import unicodedata
-from contextlib import asynccontextmanager
-from dataclasses import dataclass, field
-from datetime import datetime
-from logging.handlers import RotatingFileHandler
-from pathlib import Path
-from typing import Literal, Optional
-from urllib.parse import quote, urlparse
-
-import jwt
-from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse
-from pydantic import BaseModel, Field
-from yt_dlp import YoutubeDL
-from yt_dlp.utils import DownloadCancelled, DownloadError, download_range_func
-
-TOKEN = os.getenv("TOOLKIT_TOKEN", "")
-ORIGINS = [o.strip() for o in os.getenv("ALLOWED_ORIGINS", "").split(",") if o.strip()]
-MAX_DURATION = int(os.getenv("MAX_DURATION_MIN", "180")) * 60
-MAX_JOBS = int(os.getenv("MAX_JOBS", "2"))
-MAX_QUEUE = int(os.getenv("MAX_QUEUE", "20"))
-JOB_TTL = int(os.getenv("JOB_TTL_MIN", "30")) * 60
-FETCHED_TTL = 5 * 60
-RETRY_403 = int(os.getenv("RETRY_403", "1"))  # 403으로 거절되면 다시 받을 횟수
-RETRY_WAIT = float(os.getenv("RETRY_WAIT_SEC", "3"))  # 다시 받기 전에 쉬는 시간
-WEB_DIR = os.getenv("WEB_DIR", "")
-LOG_DIR = os.getenv("LOG_DIR", "")
-ACCESS_TEAM = os.getenv("CF_ACCESS_TEAM_DOMAIN", "").strip().rstrip("/")
-if ACCESS_TEAM and not ACCESS_TEAM.startswith("http"):
-    ACCESS_TEAM = f"https://{ACCESS_TEAM}" if "." in ACCESS_TEAM else f"https://{ACCESS_TEAM}.cloudflareaccess.com"
-ACCESS_AUD = os.getenv("CF_ACCESS_AUD", "").strip()
-ACCESS_ON = bool(ACCESS_TEAM and ACCESS_AUD)
-TRUSTED = [ipaddress.ip_network(x.strip(), strict=False) for x in os.getenv("TRUSTED_PROXIES", "").split(",") if x.strip()]
-WORK_ROOT = Path(tempfile.gettempdir()) / "ytk_jobs"
-YT_HOSTS = {"youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be", "www.youtu.be"}
-
-
-# ---------- 접속 기록 ----------
-# 한 줄에 한 요청: 시각 | 접속한 곳 IP | Access 이메일 | 거쳐 온 길 | 요청 | 결과 | 걸린 시간
-log = logging.getLogger("toolkit.access")
-log.setLevel(logging.INFO)
-log.propagate = False
-_fmt = logging.Formatter("%(message)s")
-_h = logging.StreamHandler(sys.stdout)
-_h.setFormatter(_fmt)
-log.addHandler(_h)
-if LOG_DIR:
-    Path(LOG_DIR).mkdir(parents=True, exist_ok=True)
-    _fh = RotatingFileHandler(Path(LOG_DIR) / "access.log", maxBytes=10 * 1024 * 1024, backupCount=10, encoding="utf-8")
-    _fh.setFormatter(_fmt)
-    log.addHandler(_fh)
-
-
-# ---------- Cloudflare Access ----------
-_jwks = jwt.PyJWKClient(f"{ACCESS_TEAM}/cdn-cgi/access/certs", cache_keys=True, lifespan=3600) if ACCESS_ON else None
-
-
-def access_claims(request: Request) -&gt; Optional[dict]:
-    """Cloudflare Access가 붙여 준 토큰을 검사해요. 서명, 발급처(iss), AUD, 만료를 모두 봐요."""
-    if not _jwks:
-        return None
-    token = request.headers.get("cf-access-jwt-assertion") or request.cookies.get("CF_Authorization")
-    if not token:
-        return None
-    try:
-        key = _jwks.get_signing_key_from_jwt(token).key
-        return jwt.decode(token, key, algorithms=["RS256"], audience=ACCESS_AUD, issuer=ACCESS_TEAM,
-                          leeway=30, options={"require": ["exp", "iat", "iss", "aud"]})
-    except Exception:
-        return None
-
-
-def via_tunnel(peer: str) -&gt; bool:
-    try:
-        ip = ipaddress.ip_address(peer)
-    except ValueError:
-        return False
-    return any(ip in n for n in TRUSTED)
-
-
-@asynccontextmanager
-async def lifespan(_app):
-    shutil.rmtree(WORK_ROOT, ignore_errors=True)
-    WORK_ROOT.mkdir(parents=True, exist_ok=True)
-    task = asyncio.create_task(sweep_forever())
-    yield
-    task.cancel()
-    for j in list(JOBS_MAP.values()):
-        j.cancel = True
-    shutil.rmtree(WORK_ROOT, ignore_errors=True)
-
-
-app = FastAPI(title="팀 유틸 툴킷 - 유튜브 추출", docs_url=None, redoc_url=None, lifespan=lifespan)
-if ORIGINS:
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=ORIGINS,
-        allow_methods=["GET", "POST", "DELETE"],
-        allow_headers=["Content-Type", "X-Toolkit-Token"],
-        expose_headers=["Content-Disposition", "X-File-Name"],
-    )
-
-
-@app.middleware("http")
-async def who_and_log(request: Request, call_next):
-    t0 = time.perf_counter()
-    peer = request.client.host if request.client else "-"
-    tunnel = via_tunnel(peer)
-    # CF-Connecting-IP는 누구나 꾸며 보낼 수 있어서, cloudflared에서 온 요청일 때만 믿어요.
-    ip = (request.headers.get("cf-connecting-ip") or peer) if tunnel else peer
-    claims = access_claims(request)
-    email = (claims or {}).get("email") or ""
-    request.state.user = email or None
-    if tunnel and not ACCESS_ON:
-        resp = JSONResponse({"detail": "터널로 들어온 요청인데 서버에 Cloudflare Access 설정이 없어요. README의 배포 안내를 확인해 주세요."}, 503)
-    elif tunnel and not claims:
-        resp = JSONResponse({"detail": "Cloudflare Access 로그인이 필요해요."}, 403)
-    else:
-        resp = await call_next(request)
-    ms = (time.perf_counter() - t0) * 1000
-    # 작업 번호는 파일을 받는 열쇠라서, 기록에는 앞 6자만 남겨요.
-    path = re.sub(r"(/api/jobs/)([^/]{6})[^/]*", r"\1\2…", request.url.path)
-    log.info(" | ".join([datetime.now().astimezone().isoformat(timespec="seconds"), ip, email or "-",
-                         "tunnel" if tunnel else "direct", f"{request.method} {path}", str(resp.status_code), f"{ms:.0f}ms"]))
-    return resp
-
-
-def check_token(x_toolkit_token: Optional[str] = Header(default=None)) -&gt; None:
-    if TOKEN and not secrets.compare_digest(x_toolkit_token or "", TOKEN):
-        raise HTTPException(401, "토큰이 맞지 않아요.")
-
-
-def check_url(url: str) -&gt; str:
-    url = url.strip()
-    host = (urlparse(url).hostname or "").lower()
-    if urlparse(url).scheme not in ("http", "https") or host not in YT_HOSTS:
-        raise HTTPException(400, "유튜브 주소만 받을 수 있어요.")
-    return url
-
-
-def safe_name(title: str) -&gt; str:
-    title = unicodedata.normalize("NFC", title or "youtube")
-    title = re.sub(r'[\\/:*?"&lt;&gt;|\x00-\x1f]+', " ", title)
-    return re.sub(r"\s+", " ", title).strip()[:120] or "youtube"
-
-
-def base_opts() -&gt; dict:
-    return {"quiet": True, "no_warnings": True, "noplaylist": True, "noprogress": True}
-
-
-@app.get("/api/health")
-def health():
-    from yt_dlp.version import __version__
-
-    return {
-        "ok": True,
-        "yt_dlp": __version__,
-        "ffmpeg": bool(shutil.which("ffmpeg")),
-        "deno": bool(shutil.which("deno")),
-        "token": bool(TOKEN),
-        "access": ACCESS_ON,
-    }
-
-
-@app.get("/api/info", dependencies=[Depends(check_token)])
-async def info(url: str = Query(...)):
-    url = check_url(url)
-
-    def run():
-        with YoutubeDL({**base_opts(), "skip_download": True}) as ydl:
-            return ydl.extract_info(url, download=False)
-
-    try:
-        data = await asyncio.to_thread(run)
-    except DownloadError as e:
-        raise HTTPException(422, f"영상 정보를 가져오지 못했어요: {friendly(e)}")
-    heights = sorted({f.get("height") for f in data.get("formats", []) if f.get("height") and f.get("vcodec") != "none"}, reverse=True)
-    return {
-        "id": data.get("id"),
-        "title": data.get("title"),
-        "channel": data.get("channel") or data.get("uploader"),
-        "duration": data.get("duration"),
-        "thumbnail": data.get("thumbnail"),
-        "heights": heights,
-        "live": bool(data.get("is_live")),
-    }
-
-
-class ExtractReq(BaseModel):
-    url: str
-    kind: Literal["video", "audio"] = "video"
-    height: int = Field(1080, ge=144, le=4320)
-    audio_format: Literal["mp3", "m4a", "wav"] = "mp3"
-    bitrate: int = Field(192, ge=64, le=320)
-    start: Optional[float] = Field(None, ge=0)
-    end: Optional[float] = Field(None, ge=0)
-
-
-# ---------- 받기 작업 ----------
-@dataclass
-class Job:
-    id: str
-    owner: Optional[str]
-    req: ExtractReq
-    work: Path
-    state: str = "queued"  # queued → probing → downloading (→ retrying → downloading) → converting → done | error | cancelled
-    progress: Optional[float] = None
-    part: int = 0
-    title: str = ""
-    error: str = ""
-    path: Optional[Path] = None
-    name: str = ""
-    created: float = field(default_factory=time.time)
-    expires: Optional[float] = None
-    cancel: bool = False
-    retried: int = 0
-
-
-JOBS_MAP: dict[str, Job] = {}
-_slots = threading.Semaphore(MAX_JOBS)
-MEDIA = {"mp4": "video/mp4", "mp3": "audio/mpeg", "m4a": "audio/mp4", "wav": "audio/wav", "webm": "video/webm"}
-
-
-def do_download(job: Job) -&gt; None:
-    """yt-dlp로 받아요. 오래 걸려도 괜찮아요: 페이지는 작업 상태를 따로 물어봐요."""
-    req, url = job.req, job.req.url
-    seen: dict = {"file": None}
-
-    def on_progress(d):
-        if job.cancel:
-            raise DownloadCancelled("취소했어요.")
-        if d.get("status") == "downloading":
-            if d.get("filename") != seen["file"]:
-                seen["file"] = d.get("filename")
-                job.part += 1
-            total = d.get("total_bytes") or d.get("total_bytes_estimate")
-            job.state = "downloading"
-            job.progress = min(1.0, d.get("downloaded_bytes", 0) / total) if total else None
-
-    def on_post(d):
-        if job.cancel:
-            raise DownloadCancelled("취소했어요.")
-        if d.get("status") == "started":
-            job.state, job.progress = "converting", None
-
-    opts = {**base_opts(), "outtmpl": str(job.work / "%(id)s.%(ext)s"), "restrictfilenames": True,
-            "progress_hooks": [on_progress], "postprocessor_hooks": [on_post]}
-    if req.kind == "video":
-        h = req.height
-        opts["format"] = f"bv*[height&lt;={h}][ext=mp4]+ba[ext=m4a]/bv*[height&lt;={h}]+ba/b[height&lt;={h}]/b"
-        opts["merge_output_format"] = "mp4"
-    else:
-        opts["format"] = "ba/b"
-        pp = {"key": "FFmpegExtractAudio", "preferredcodec": req.audio_format}
-        if req.audio_format == "mp3":
-            pp["preferredquality"] = str(req.bitrate)
-        opts["postprocessors"] = [pp]
-    if req.start is not None or req.end is not None:
-        opts["download_ranges"] = download_range_func(None, [(req.start or 0, req.end or float("inf"))])
-        opts["force_keyframes_at_cuts"] = True
-    job.state = "probing"
-    with YoutubeDL({**base_opts(), "skip_download": True}) as probe:
-        meta = probe.extract_info(url, download=False)
-    job.title = meta.get("title") or ""
-    if meta.get("is_live"):
-        raise ValueError("생방송은 받을 수 없어요.")
-    if (meta.get("duration") or 0) &gt; MAX_DURATION:
-        raise ValueError(f"{MAX_DURATION // 60}분보다 긴 영상은 받지 않아요.")
-    # 유튜브는 받을 때마다 잠깐 쓰는 파일 주소를 주는데, 가끔 그 주소를 바로 403으로 거절해요.
-    # 그럴 때는 잠깐 쉬었다가 새 YoutubeDL로 정보를 다시 받아(새 주소) 한 번만 더 받아요.
-    for attempt in range(1, RETRY_403 + 2):
-        reset_attempt(job, seen)
-        try:
-            with YoutubeDL(opts) as ydl:
-                ydl.extract_info(url, download=True)
-            return
-        except DownloadError as e:
-            if not is_403(e) or job.cancel:
-                raise
-            if attempt &gt; RETRY_403:
-                raise ValueError("유튜브가 연달아 받기를 거절했어요 (403). 잠시 뒤 다시 받아 주세요. "
-                                 "계속 거절되면 서버의 yt-dlp를 최신으로 올려 주세요.") from e
-            job.retried += 1
-            job.state, job.progress = "retrying", None
-            wait_or_cancel(job, RETRY_WAIT)
-
-
-def friendly(e: BaseException) -&gt; str:
-    """yt-dlp의 영어 오류를 흔한 경우만 한국어로 바꿔요. 모르는 오류는 앞머리만 떼고 그대로 보여 줘요."""
-    msg = str(getattr(e, "msg", None) or e)
-    low = msg.lower()
-    if "private video" in low or "video is private" in low:
-        return "비공개 영상이라 받을 수 없어요."
-    if "confirm your age" in low or "age-restricted" in low:
-        return "연령 제한 영상이라 로그인 없이는 받을 수 없어요."
-    if "not a bot" in low:
-        return "유튜브가 서버를 자동 접근으로 막았어요. 잠시 뒤 다시 해 보고, 계속되면 서버의 yt-dlp를 최신으로 올려 주세요."
-    if "video unavailable" in low or "has been removed" in low:
-        return "볼 수 없는 영상이에요. 지워졌거나, 나라 제한이 걸렸거나, 주소가 틀렸을 수 있어요."
-    if "members-only" in low or "join this channel" in low:
-        return "채널 회원 전용 영상이라 받을 수 없어요."
-    return re.sub(r"^(ERROR:\s*)?(\[[^\]]+\]\s*[\w-]+:\s*)?", "", msg).strip() or "받지 못했어요."
-
-
-def is_403(e: BaseException) -&gt; bool:
-    """yt-dlp 오류가 HTTP 403(거절)인지 봐요. 안쪽 예외의 상태 코드와 메시지를 둘 다 확인해요."""
-    inner = (getattr(e, "exc_info", None) or (None, None))[1]
-    for x in (inner, getattr(inner, "cause", None), getattr(e, "__cause__", None)):
-        status = getattr(x, "status", None) or getattr(getattr(x, "response", None), "status", None)
-        if status == 403:
-            return True
-    return bool(re.search(r"HTTP Error 403\b", str(e)))
-
-
-def reset_attempt(job: Job, seen: dict) -&gt; None:
-    """다시 받기 전에 지난번에 받다 만 파일과 진행 상황을 비워요."""
-    for p in job.work.iterdir():
-        shutil.rmtree(p, ignore_errors=True) if p.is_dir() else p.unlink(missing_ok=True)
-    seen["file"] = None
-    job.part, job.progress = 0, None
-
-
-def wait_or_cancel(job: Job, seconds: float) -&gt; None:
-    end = time.time() + seconds
-    while time.time() &lt; end:
-        if job.cancel:
-            raise DownloadCancelled("취소했어요.")
-        time.sleep(0.2)
-    if job.cancel:
-        raise DownloadCancelled("취소했어요.")
-
-
-def run_job(job: Job) -&gt; None:
-    with _slots:
-        if job.cancel:
-            return
-        try:
-            do_download(job)
-            files = [p for p in job.work.iterdir() if p.is_file() and not p.name.endswith((".part", ".ytdl"))]
-            if not files:
-                raise ValueError("파일을 만들지 못했어요.")
-            job.path = max(files, key=lambda p: p.stat().st_size)
-            job.name = f"{safe_name(job.title)}{job.path.suffix}"
-            job.state, job.progress = "done", 1.0
-        except DownloadCancelled:
-            job.state = "cancelled"
-        except DownloadError as e:
-            job.state, job.error = "error", f"받지 못했어요: {friendly(e)}"
-        except Exception as e:  # noqa: BLE001 - 사용자에게 이유를 보여 줘요
-            job.state, job.error = "error", str(e) or "받지 못했어요."
-        finally:
-            job.expires = time.time() + JOB_TTL
-            if job.state != "done":
-                shutil.rmtree(job.work, ignore_errors=True)
-
-
-def remove_job(job: Job) -&gt; None:
-    job.cancel = True
-    JOBS_MAP.pop(job.id, None)
-    shutil.rmtree(job.work, ignore_errors=True)
-
-
-async def sweep_forever() -&gt; None:
-    """다 끝났는데 아무도 안 받은 작업, 받은 지 5분 지난 작업의 파일을 지워요."""
-    while True:
-        await asyncio.sleep(30)
-        now = time.time()
-        for j in list(JOBS_MAP.values()):
-            if j.expires and j.expires &lt; now:
-                remove_job(j)
-
-
-def own_job(job_id: str, request: Request) -&gt; Job:
-    job = JOBS_MAP.get(job_id)
-    # 없는 작업과 남의 작업은 똑같이 '없다'고 답해서, 다른 사람 작업이 있는지도 알 수 없게 해요.
-    if not job or (job.owner and job.owner != request.state.user):
-        raise HTTPException(404, "작업을 찾을 수 없어요. 시간이 지나 지워졌을 수 있어요.")
-    return job
-
-
-def job_view(job: Job) -&gt; dict:
-    queued = [j for j in JOBS_MAP.values() if j.state == "queued" and j.created &lt; job.created]
-    return {
-        "id": job.id, "state": job.state, "progress": job.progress, "part": job.part,
-        "title": job.title, "error": job.error, "name": job.name, "retried": job.retried,
-        "size": job.path.stat().st_size if job.path and job.path.exists() else None,
-        "ahead": len(queued) if job.state == "queued" else 0,
-    }
-
-
-@app.post("/api/jobs", status_code=202, dependencies=[Depends(check_token)])
-async def start_job(req: ExtractReq, request: Request):
-    req.url = check_url(req.url)
-    if req.start is not None and req.end is not None and req.end &lt;= req.start:
-        raise HTTPException(400, "끝 시간이 시작 시간보다 뒤여야 해요.")
-    if sum(1 for j in JOBS_MAP.values() if j.state not in ("done", "error", "cancelled")) &gt;= MAX_QUEUE:
-        raise HTTPException(429, "기다리는 작업이 너무 많아요. 잠시 뒤 다시 해 주세요.")
-    jid = secrets.token_urlsafe(24)
-    job = Job(id=jid, owner=request.state.user, req=req, work=Path(tempfile.mkdtemp(prefix="job_", dir=WORK_ROOT)))
-    JOBS_MAP[jid] = job
-    asyncio.get_running_loop().run_in_executor(None, run_job, job)
-    return job_view(job)
-
-
-@app.get("/api/jobs/{job_id}", dependencies=[Depends(check_token)])
-def job_status(job_id: str, request: Request):
-    return job_view(own_job(job_id, request))
-
-
-@app.get("/api/jobs/{job_id}/file", dependencies=[Depends(check_token)])
-def job_file(job_id: str, request: Request):
-    job = own_job(job_id, request)
-    if job.state != "done" or not job.path or not job.path.exists():
-        raise HTTPException(409, "아직 파일이 준비되지 않았어요.")
-    job.expires = min(job.expires or 1e18, time.time() + FETCHED_TTL)
-    ext = job.path.suffix.lstrip(".")
-    return FileResponse(job.path, media_type=MEDIA.get(ext, "application/octet-stream"), headers={
-        "Content-Disposition": f"attachment; filename*=UTF-8''{quote(job.name)}",
-        "X-File-Name": quote(job.name),
-        "Cache-Control": "no-store",
-    })
-
-
-@app.delete("/api/jobs/{job_id}", dependencies=[Depends(check_token)])
-def job_cancel(job_id: str, request: Request):
-    remove_job(own_job(job_id, request))
-    return {"ok": True}
-
-
-# 툴킷 페이지 파일만 골라서 내려줘요. 폴더 전체를 열면 .git 같은 파일까지 보이게 돼요.
-WEB_FILES = {"index.html", "styles.css", "app.js", "pdfops.js", "tools.js", "favicon.svg", "favicon-32.png", "apple-touch-icon.png"}
-if WEB_DIR and Path(WEB_DIR).is_dir():
-    web = Path(WEB_DIR).resolve()
-
-    @app.get("/", include_in_schema=False)
-    def page_index():
-        return FileResponse(web / "index.html")
-
-    @app.get("/{name}", include_in_schema=False)
-    def page_file(name: str):
-        if name not in WEB_FILES or not (web / name).is_file():
-            raise HTTPException(404, "없는 파일이에요.")
-        return FileResponse(web / name)
-</pre></div>
+  <h3>연결 확인</h3>
+  <p class="fine">유튜브 받기가 안 될 때 눌러 보세요. 서버가 준비됐는지 바로 알려 줘요.</p>
+  <div class="act"><p class="msg" id="srvMsg" aria-live="polite"></p><button class="btn pri" id="srvTest">연결 확인</button></div>
+  <p class="fine only-signed" style="margin-top:14px">로그인돼 있어서 접속 코드 없이 바로 쓸 수 있어요.</p>
+  <details class="more need-code" id="srvMore">
+   <summary>관리자가 주소나 접속 코드를 알려 줬다면</summary>
+   <p class="fine">대부분은 비워 두면 돼요. 관리자가 따로 알려 준 경우에만 넣어 주세요. 이 브라우저에만 저장돼요.</p>
+   <div class="grid2" style="margin-top:14px">
+    <label class="fld"><span>서버 주소</span><input class="in" id="srvUrl" placeholder="비우면 이 페이지와 같은 주소" autocomplete="off" inputmode="url"></label>
+    <label class="fld"><span>접속 코드</span><input class="in" id="srvToken" type="password" placeholder="관리자가 알려 준 코드" autocomplete="off"></label>
+   </div>
+   <div class="act"><button class="btn ghost" id="srvSave">저장</button></div>
   </details>
  </div>
-</div>
+ <div class="card pad">
+  <h3>안 될 때는 이렇게</h3>
+  <ol class="steps plain">
+   <li><b>연결 확인을 눌러 보세요.</b><p>무엇이 문제인지 위에 바로 나와요.</p></li>
+   <li><b>잠시 뒤 다시 받아 보세요.</b><p>유튜브가 잠깐 막는 일이 있어서, 몇 분 뒤에 다시 하면 되는 경우가 많아요.</p></li>
+   <li><b>그래도 안 되면 관리자에게 알려 주세요.</b><p>연결 확인에 나온 문장과 받으려던 영상 주소를 같이 보내 주면 빨리 풀 수 있어요.</p></li>
+  </ol>
+ </div>
+ <div class="card pad">
+  <h3>알아 둘 점</h3>
+  <ul class="tips">
+   <li><b>연구·분석용 사내 전용이에요.</b> 받은 파일을 밖에 다시 올리지 말아 주세요.</li>
+   <li><b>유튜브 주소만</b> 받을 수 있어요. 비공개, 연령 제한, 채널 회원 전용 영상은 받을 수 없어요.</li>
+   <li><b>영상 길이</b>는 3시간까지 받을 수 있어요. 긴 영상은 필요한 구간만 골라 받으면 빨라요.</li>
+   <li><b>받은 파일은 서버에 남지 않아요.</b> 내려받고 5분 뒤, 아무도 받지 않으면 30분 뒤 서버에서 지워져요.</li>
+  </ul>
+ </div>
+ <p class="fine admin">서버를 띄우고 관리하는 방법은 <a href="https://github.com/ghk0409/team-utils-toolkit#유튜브-추출-서버" target="_blank" rel="noopener">관리자 안내(README)</a>에 있어요.</p>
+ </div>
 </section>
 
 <dialog class="all" id="all" aria-label="모든 도구">
@@ -832,7 +291,7 @@ if WEB_DIR and Path(WEB_DIR).is_dir():
 
 <div class="page"><footer class="foot">
   <p><b>팀 유틸 툴킷</b>은 <a href="https://toolkit.weissflow.dev">팀 AI 툴킷</a>의 형제 도구예요.</p>
-  <p>오픈소스: pdf-lib (MIT), PDF.js (Apache-2.0), 서버 쪽 yt-dlp (Unlicense), FFmpeg (LGPL/GPL), FastAPI (MIT), Pretendard (OFL).</p>
+  <details class="lic"><summary>오픈소스 고지</summary><p>pdf-lib (MIT), PDF.js (Apache-2.0), yt-dlp (Unlicense), FFmpeg (LGPL/GPL), FastAPI (MIT), Pretendard (OFL).</p></details>
 </footer></div>
 </main>
 <nav class="rail" id="rail" aria-label="장면" hidden></nav>

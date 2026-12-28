@@ -22,7 +22,8 @@
 만든 작업은 그 사람만 볼 수 있어요. 받은 파일은 5분 뒤, 아무도 안 받은 파일은 JOB_TTL_MIN 뒤에 지워요.
 
 환경 변수:
-    TOOLKIT_TOKEN          비워 두면 토큰 없이 열려요. 값을 넣으면 X-Toolkit-Token 헤더가 같아야 해요.
+    TOOLKIT_TOKEN          비워 두면 접속 코드 없이 열려요. 값을 넣으면 X-Toolkit-Token 헤더가 같아야 해요.
+                           Access로 로그인해 터널로 들어온 사람은 접속 코드 없이 써요.
     ALLOWED_ORIGINS        다른 주소에 둔 툴킷 페이지에서 부를 때 허용할 주소, 쉼표로 구분.
     MAX_DURATION_MIN       이보다 긴 영상은 거절해요. 기본 180분.
     MAX_JOBS               동시에 처리할 작업 수. 기본 2.
@@ -165,10 +166,13 @@ async def who_and_log(request: Request, call_next):
     claims = access_claims(request)
     email = (claims or {}).get("email") or ""
     request.state.user = email or None
+    # 로그인 확인은 서버가 직접 검증한 Access 토큰(서명, 발급처, AUD, 만료)과
+    # cloudflared에서 온 요청(TRUSTED_PROXIES)일 때만 인정해요. 이메일 헤더나 쿠키가 있다는 것만으로는 믿지 않아요.
+    request.state.signed_in = bool(tunnel and claims)
     if tunnel and not ACCESS_ON:
-        resp = JSONResponse({"detail": "터널로 들어온 요청인데 서버에 Cloudflare Access 설정이 없어요. README의 배포 안내를 확인해 주세요."}, 503)
+        resp = JSONResponse({"detail": "서버 설정이 아직 끝나지 않아 받을 수 없어요. 관리자에게 알려 주세요."}, 503)
     elif tunnel and not claims:
-        resp = JSONResponse({"detail": "Cloudflare Access 로그인이 필요해요."}, 403)
+        resp = JSONResponse({"detail": "로그인이 필요해요. 페이지를 새로 고쳐 다시 로그인해 주세요."}, 403)
     else:
         resp = await call_next(request)
     ms = (time.perf_counter() - t0) * 1000
@@ -179,9 +183,17 @@ async def who_and_log(request: Request, call_next):
     return resp
 
 
-def check_token(x_toolkit_token: Optional[str] = Header(default=None)) -> None:
-    if TOKEN and not secrets.compare_digest(x_toolkit_token or "", TOKEN):
-        raise HTTPException(401, "토큰이 맞지 않아요.")
+def code_ok(request: Request, given: Optional[str]) -> bool:
+    """Access로 로그인한 사람(터널로 들어온 요청)은 접속 코드 없이 통과해요. 그 밖에는 TOOLKIT_TOKEN이 맞아야 해요.
+    로그인한 사람의 브라우저에 예전에 넣은 틀린 코드가 남아 있어도 문제없게, 로그인한 경우에는 코드를 보지 않아요."""
+    if getattr(request.state, "signed_in", False) or not TOKEN:
+        return True
+    return secrets.compare_digest(given or "", TOKEN)
+
+
+def check_token(request: Request, x_toolkit_token: Optional[str] = Header(default=None)) -> None:
+    if not code_ok(request, x_toolkit_token):
+        raise HTTPException(401, "접속 코드가 맞지 않아요. 관리자에게 받은 코드를 서버 연결 화면에 넣어 주세요.")
 
 
 def check_url(url: str) -> str:
@@ -203,10 +215,12 @@ def base_opts() -> dict:
 
 
 @app.get("/api/health")
-def health():
+def health(request: Request, x_toolkit_token: Optional[str] = Header(default=None)):
     from yt_dlp.version import __version__
 
     return {
+        "signed_in": bool(getattr(request.state, "signed_in", False)),
+        "code_ok": code_ok(request, x_toolkit_token),
         "ok": True,
         "yt_dlp": __version__,
         "ffmpeg": bool(shutil.which("ffmpeg")),
@@ -227,7 +241,7 @@ async def info(url: str = Query(...)):
     try:
         data = await asyncio.to_thread(run)
     except DownloadError as e:
-        raise HTTPException(422, f"영상 정보를 가져오지 못했어요: {friendly(e)}")
+        raise HTTPException(422, friendly(e))
     heights = sorted({f.get("height") for f in data.get("formats", []) if f.get("height") and f.get("vcodec") != "none"}, reverse=True)
     return {
         "id": data.get("id"),
@@ -332,15 +346,15 @@ def do_download(job: Job) -> None:
             if not is_403(e) or job.cancel:
                 raise
             if attempt > RETRY_403:
-                raise ValueError("유튜브가 연달아 받기를 거절했어요 (403). 잠시 뒤 다시 받아 주세요. "
-                                 "계속 거절되면 서버의 yt-dlp를 최신으로 올려 주세요.") from e
+                raise ValueError("유튜브가 연달아 받기를 거절했어요. 몇 분 뒤 다시 받아 주세요. "
+                                 "계속 거절되면 관리자에게 알려 주세요.") from e
             job.retried += 1
             job.state, job.progress = "retrying", None
             wait_or_cancel(job, RETRY_WAIT)
 
 
 def friendly(e: BaseException) -> str:
-    """yt-dlp의 영어 오류를 흔한 경우만 한국어로 바꿔요. 모르는 오류는 앞머리만 떼고 그대로 보여 줘요."""
+    """yt-dlp의 영어 오류를 쓰는 사람이 알아들을 한국어로 바꿔요."""
     msg = str(getattr(e, "msg", None) or e)
     low = msg.lower()
     if "private video" in low or "video is private" in low:
@@ -348,12 +362,14 @@ def friendly(e: BaseException) -> str:
     if "confirm your age" in low or "age-restricted" in low:
         return "연령 제한 영상이라 로그인 없이는 받을 수 없어요."
     if "not a bot" in low:
-        return "유튜브가 서버를 자동 접근으로 막았어요. 잠시 뒤 다시 해 보고, 계속되면 서버의 yt-dlp를 최신으로 올려 주세요."
+        return "유튜브가 잠시 받기를 막았어요. 몇 분 뒤 다시 해 보고, 계속되면 관리자에게 알려 주세요."
     if "video unavailable" in low or "has been removed" in low:
         return "볼 수 없는 영상이에요. 지워졌거나, 나라 제한이 걸렸거나, 주소가 틀렸을 수 있어요."
     if "members-only" in low or "join this channel" in low:
         return "채널 회원 전용 영상이라 받을 수 없어요."
-    return re.sub(r"^(ERROR:\s*)?(\[[^\]]+\]\s*[\w-]+:\s*)?", "", msg).strip() or "받지 못했어요."
+    # 모르는 오류는 쓰는 사람에게는 쉬운 말로, 원래 문장은 관리자가 볼 수 있게 서버 기록에 남겨요.
+    logging.getLogger("toolkit").warning("yt-dlp error: %s", msg[:500])
+    return "유튜브에서 가져오지 못했어요. 잠시 뒤 다시 해 보고, 계속되면 관리자에게 알려 주세요."
 
 
 def is_403(e: BaseException) -> bool:
@@ -399,7 +415,7 @@ def run_job(job: Job) -> None:
         except DownloadCancelled:
             job.state = "cancelled"
         except DownloadError as e:
-            job.state, job.error = "error", f"받지 못했어요: {friendly(e)}"
+            job.state, job.error = "error", friendly(e)
         except Exception as e:  # noqa: BLE001 - 사용자에게 이유를 보여 줘요
             job.state, job.error = "error", str(e) or "받지 못했어요."
         finally:

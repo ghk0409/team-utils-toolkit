@@ -685,3 +685,16 @@ dialog.all[open]{animation:sheetin .26s var(--spring)}
  .paste{flex-direction:column}
 }
 @media(prefers-reduced-motion:reduce){.obj.enter,dialog.all[open],.grad,.s-go.ready::before,.hint i::after{animation:none}.s-stx>*{opacity:1;transform:none;transition:none}:root{transition:none}}
+
+/* 서버 연결: 일반 사용자용으로 좁고 단순하게 */
+.page.narrow{max-width:760px}
+#v-settings .card + .card{margin-top:16px}
+#v-settings details.more .grid2 + .act{margin-top:12px}
+.fine.admin{margin:20px 4px 0}
+.foot details.lic summary{cursor:pointer;width:max-content;min-height:32px;display:flex;align-items:center}
+.foot details.lic p{margin-top:4px}
+
+/* Access로 로그인한 사람에게는 접속 코드 관련 화면을 숨겨요 */
+.only-signed{display:none}
+body.signed-in .only-signed{display:block}
+body.signed-in .need-code{display:none}

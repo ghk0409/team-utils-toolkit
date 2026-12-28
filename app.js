@@ -930,32 +930,50 @@ function ytTab(t) {
 function setSt(cls, label, txt) { const s = $('ytSt'); s.className = 'st ' + cls; s.querySelector('span').textContent = label; $('ytStTxt').textContent = txt; }
 async function fetchT(url, opt = {}, ms = 5000) {
   const ac = new AbortController(); const t = setTimeout(() => ac.abort(), ms);
-  try { return await fetch(url, { ...opt, signal: ac.signal }); } finally { clearTimeout(t); }
+  try { return loginCheck(await fetch(url, { redirect: 'manual', ...opt, signal: ac.signal })); } finally { clearTimeout(t); }
 }
+/* Cloudflare Access 로그인이 끝나면 요청이 로그인 페이지로 돌려보내져요(리디렉트). 따라가면 연결 끊김처럼 보이니,
+   돌려보내진 응답이나 서버의 403(로그인 필요)은 '다시 로그인' 안내로 바꿔요. */
+function loginCheck(r) {
+  if (r.type === 'opaqueredirect' || r.status === 403) {
+    const e = new Error('로그인이 끝났어요. 페이지를 새로 고쳐 다시 로그인해 주세요.'); e.login = true; throw e;
+  }
+  return r;
+}
+let signedIn = false;
+function markSignedIn(v) { signedIn = !!v; document.body.classList.toggle('signed-in', signedIn); }
 async function checkServer(quiet) {
   const base = srvBase();
   if (!base) {
     ytOk = false;
-    if (isArtifact()) setSt('na', '이 미리보기에서는 서버에 연결할 수 없어요', 'Claude 미리보기 창은 외부 서버와 통신을 막아요. 사내 서버를 띄운 주소(예: http://서버주소:8787)에서 이 페이지를 열면 바로 돼요. 여기서는 예시 화면으로 흐름만 볼 수 있어요.');
-    else setSt('bad', '연결할 서버가 아직 없어요', '사내 서버를 띄운 주소에서 이 페이지를 열거나, 서버 연결 화면에 서버 주소를 넣어 주세요. 띄우는 방법도 서버 연결 화면에 있어요.');
+    if (isArtifact()) setSt('na', '이 미리보기에서는 서버에 연결할 수 없어요', '미리보기 창은 바깥과 통신을 막아요. 팀에서 쓰는 툴킷 주소에서 열면 바로 받을 수 있어요. 여기서는 예시 화면으로 흐름만 볼 수 있어요.');
+    else setSt('bad', '연결할 서버를 찾지 못했어요', '팀에서 쓰는 툴킷 주소에서 이 페이지를 열어 주세요. 주소를 모르면 관리자에게 물어봐 주세요.');
     return { ok: false, why: isArtifact() ? 'artifact' : 'nourl' };
   }
   setSt('', '서버를 확인하고 있어요', base);
   try {
     const r = await fetchT(base + '/api/health', { headers: srvHeaders() }, 4000);
-    if (r.status === 401) { ytOk = false; setSt('bad', '토큰이 맞지 않아요', '서버 연결 화면에서 서버에 정한 토큰(TOOLKIT_TOKEN)을 넣어 주세요.'); return { ok: false, why: 'token' }; }
-    if (!r.ok) throw new Error('HTTP ' + r.status);
+    if (r.status === 401) { ytOk = false; setSt('bad', '접속 코드가 필요해요', '관리자에게 접속 코드를 받아 서버 연결 화면에 넣어 주세요.'); return { ok: false, why: 'token' }; }
+    if (!r.ok) { ytOk = false; setSt('bad', '서버가 아직 준비되지 않았어요', '잠시 뒤 다시 확인해 주세요. 계속되면 관리자에게 알려 주세요.'); return { ok: false, why: 'http' }; }
     const j = await r.json();
+    markSignedIn(j.signed_in);
+    if (j.code_ok === false) {
+      ytOk = false;
+      const had = !!store.get('utk.tok');
+      setSt('bad', had ? '접속 코드가 맞지 않아요' : '접속 코드가 필요해요', '관리자에게 받은 접속 코드를 서버 연결 화면의 "관리자가 알려 줬다면" 칸에 넣어 주세요.');
+      return { ok: false, why: 'token' };
+    }
     ytOk = true;
     const miss = [!j.ffmpeg && 'ffmpeg', j.deno === false && 'deno'].filter(Boolean);
-    if (miss.length) setSt('na', `서버는 켜졌지만 ${miss.join('와 ')}가 없어요`, `${miss.includes('deno') ? 'deno가 없으면 유튜브 받기가 일부 막혀요. ' : ''}${miss.includes('ffmpeg') ? 'ffmpeg가 없으면 MP3 변환을 못 해요. ' : ''}Docker로 띄우면 둘 다 들어 있어요. yt-dlp ${j.yt_dlp || '?'}`);
-    else setSt('on', '사내 서버에 연결됐어요', `yt-dlp ${j.yt_dlp || '?'}, ffmpeg와 deno 준비됨${j.token ? ', 토큰 사용 중' : ''}. 받기가 자꾸 실패하면 yt-dlp를 올려 주세요.`);
+    if (miss.length) setSt('na', '서버는 켜졌지만 준비가 덜 됐어요', '일부 영상이나 MP3 받기가 안 될 수 있어요. 관리자에게 "서버 연결 화면에서 준비가 덜 됐다고 나온다"고 알려 주세요.');
+    else setSt('on', '팀 서버에 연결됐어요', j.signed_in ? '로그인돼 있어서 바로 받을 수 있어요.' : '유튜브 주소를 넣고 받으면 돼요.');
     return { ok: true, j };
   } catch (e) {
     ytOk = false;
-    if (isArtifact()) setSt('na', '이 미리보기에서는 서버에 연결할 수 없어요', 'Claude 미리보기 창은 외부 서버와 통신을 막아요. 같은 설정으로 사내 서버에 띄운 페이지에서는 돼요.');
-    else if (location.protocol === 'https:' && base.startsWith('http:')) setSt('bad', 'https 페이지에서는 http 서버를 부를 수 없어요', '서버를 띄운 주소(http://서버주소:8787)에서 이 페이지를 열거나, 서버에 https를 붙여 주세요.');
-    else setSt('bad', '서버에 연결하지 못했어요', `${base}에서 응답이 없어요. 서버가 켜져 있는지(docker compose ps), 주소와 포트가 맞는지, 사내망(VPN)에 붙어 있는지 확인해 주세요.`);
+    if (e.login) { markSignedIn(false); setSt('bad', '로그인이 끝났어요', '페이지를 새로 고쳐 다시 로그인해 주세요. 계속되면 관리자에게 알려 주세요.'); return { ok: false, why: 'login', e }; }
+    if (isArtifact()) setSt('na', '이 미리보기에서는 서버에 연결할 수 없어요', '미리보기 창은 바깥과 통신을 막아요. 팀에서 쓰는 툴킷 주소에서 열면 바로 받을 수 있어요.');
+    else if (location.protocol === 'https:' && base.startsWith('http:')) setSt('bad', '이 주소에서는 서버에 연결할 수 없어요', '팀에서 쓰는 툴킷 주소에서 이 페이지를 열어 주세요. 계속되면 관리자에게 알려 주세요.');
+    else setSt('bad', '서버에 연결하지 못했어요', '인터넷이나 사내망에 붙어 있는지 확인하고 잠시 뒤 다시 해 주세요. 계속되면 관리자에게 알려 주세요.');
     return { ok: false, why: 'net', e };
   }
 }
@@ -1003,7 +1021,7 @@ $('ytDemo').addEventListener('click', () => {
 const YT_STAGE = { queued: '차례를 기다리고 있어요', probing: '영상 정보를 확인하고 있어요', downloading: '서버가 받는 중이에요', retrying: '유튜브가 잠깐 거절해서 새 주소로 다시 받을게요', converting: '파일로 바꾸는 중이에요', done: '준비됐어요' };
 const ses = { get: () => { try { return sessionStorage.getItem('utk.job') || ''; } catch { return ''; } }, set: v => { try { v ? sessionStorage.setItem('utk.job', v) : sessionStorage.removeItem('utk.job'); } catch {} } };
 let ytJob = null;
-const apiErr = async r => { const j = await r.json().catch(() => ({})); return new Error(typeof j.detail === 'string' ? j.detail : `서버가 ${r.status} 오류를 돌려줬어요.`); };
+const apiErr = async r => { const j = await r.json().catch(() => ({})); return new Error(typeof j.detail === 'string' ? j.detail : '서버에서 문제가 생겼어요. 잠시 뒤 다시 해 보고, 계속되면 관리자에게 알려 주세요.'); };
 function ytBusy(on) { $('ytGo').disabled = on; $('ytCancel').hidden = !on; $('ytBar').hidden = !on; }
 function ytShow(j) {
   const bar = $('ytBar'), p = j.progress;
@@ -1020,8 +1038,9 @@ function ytShow(j) {
 }
 // 네트워크 오류를 사람이 읽을 말로 바꿔요. 브라우저는 서버가 꺼지면 'Failed to fetch'처럼 영어로만 알려 줘요.
 function netMsg(e, slow = '서버 응답이 너무 늦어요. 잠시 뒤 다시 확인해 주세요.') {
+  if (e && e.login) return e.message;
   if (e?.name === 'AbortError') return slow;
-  if (e instanceof TypeError && /fetch|network|load failed/i.test(e.message)) return '서버와 연결이 끊겼어요. 서버가 켜져 있는지, 사내망에 붙어 있는지 확인하고 다시 받아 주세요.';
+  if (e instanceof TypeError && /fetch|network|load failed/i.test(e.message)) return '서버와 연결이 끊겼어요. 인터넷이나 사내망에 붙어 있는지 확인하고 다시 받아 주세요. 계속되면 관리자에게 알려 주세요.';
   return e?.message || '알 수 없는 문제로 멈췄어요.';
 }
 async function ytFollow(id) {
@@ -1041,7 +1060,7 @@ async function ytFollow(id) {
       if (j.state === 'cancelled') { say('ytMsg', '취소했어요.'); break; }
       ytShow(j);
       if (j.state === 'done') {
-        const f = await fetch(`${srvBase()}/api/jobs/${encodeURIComponent(id)}/file`, { headers: srvHeaders() });
+        const f = loginCheck(await fetch(`${srvBase()}/api/jobs/${encodeURIComponent(id)}/file`, { headers: srvHeaders(), redirect: 'manual' }));
         if (!f.ok) throw await apiErr(f);
         const total = +f.headers.get('Content-Length') || j.size || 0;
         let name = f.headers.get('X-File-Name'); name = name ? decodeURIComponent(name) : (j.name || `youtube.${ytKind === 'video' ? 'mp4' : ytKind}`);
@@ -1068,7 +1087,7 @@ $('ytGo').addEventListener('click', async () => {
     const start = parseTime($('ytStart').value), end = parseTime($('ytEnd').value);
     if (start != null && end != null && end <= start) throw new Error('끝 시간이 시작 시간보다 뒤여야 해요.');
     const st = await checkServer(true);
-    if (!st.ok) { say('ytMsg', st.why === 'artifact' ? '이 미리보기에서는 서버로 보낼 수 없어요. 사내 서버에 띄운 툴킷에서 받아 주세요.' : '서버에 연결되지 않았어요. 서버 연결 화면을 확인해 주세요.', 'err'); return; }
+    if (!st.ok) { say('ytMsg', st.why === 'artifact' ? '이 미리보기에서는 서버로 보낼 수 없어요. 팀에서 쓰는 툴킷 주소에서 받아 주세요.' : '서버에 연결되지 않았어요. 서버 연결 화면을 확인해 주세요.', 'err'); return; }
     const body = { url, kind: ytKind === 'video' ? 'video' : 'audio', height: +$('ytHeight').value, audio_format: ytKind === 'video' ? 'mp3' : ytKind, bitrate: +$('ytBitrate').value, start, end };
     ytBusy(true); $('ytBar').classList.add('ind'); say('ytMsg', '서버에 작업을 맡기고 있어요…');
     const r = await fetchT(srvBase() + '/api/jobs', { method: 'POST', headers: srvHeaders(true), body: JSON.stringify(body) }, 15000);
@@ -1088,25 +1107,22 @@ if (ses.get() && srvBase()) ytFollow(ses.get());
 
 /* ====================== SERVER ====================== */
 $('srvUrl').value = store.get('utk.srv'); $('srvToken').value = store.get('utk.tok');
-$('srvSave').addEventListener('click', () => {
+function saveSrv(quiet) {
   const u = $('srvUrl').value.trim();
-  if (u && !/^https?:\/\/[^\s]+$/i.test(u)) { say('srvMsg', 'http:// 또는 https://로 시작하는 주소를 넣어 주세요.', 'err'); return; }
+  if (u && !/^https?:\/\/[^\s]+$/i.test(u)) { say('srvMsg', '서버 주소는 http:// 또는 https://로 시작해야 해요. 관리자가 알려 준 주소를 그대로 넣어 주세요.', 'err'); return false; }
   store.set('utk.srv', u); store.set('utk.tok', $('srvToken').value.trim());
-  say('srvMsg', '이 브라우저에 저장했어요.', 'ok');
-});
+  if (!quiet) say('srvMsg', '이 브라우저에 저장했어요.', 'ok');
+  return true;
+}
+$('srvSave').addEventListener('click', () => saveSrv());
+if ($('srvUrl').value || $('srvToken').value) $('srvMore').open = true;
+if (srvBase() && !isArtifact()) checkServer(true);
 $('srvTest').addEventListener('click', async () => {
-  $('srvSave').click();
-  if (!srvBase() && isArtifact()) { say('srvMsg', '미리보기 창은 외부 서버와 통신을 막아요. 사내 서버에 띄운 페이지에서 확인해 주세요.', 'err'); return; }
+  if (!saveSrv(true)) return;
+  if (!srvBase() && isArtifact()) { say('srvMsg', '미리보기 창은 바깥과 통신을 막아요. 팀에서 쓰는 툴킷 주소에서 확인해 주세요.', 'err'); return; }
   say('srvMsg', '확인하는 중이에요…');
   const st = await checkServer();
-  say('srvMsg', st.ok ? `연결됐어요. yt-dlp ${st.j.yt_dlp}` : $('ytSt').textContent + '. ' + $('ytStTxt').textContent, st.ok ? 'ok' : 'err');
-});
-document.addEventListener('click', async e => {
-  const b = e.target.closest('.cpy'); if (!b) return;
-  const txt = $(b.dataset.c).textContent;
-  try { await navigator.clipboard.writeText(txt); b.textContent = '복사됨'; b.classList.add('done'); }
-  catch { const r = document.createRange(); r.selectNodeContents($(b.dataset.c)); const s = getSelection(); s.removeAllRanges(); s.addRange(r); b.textContent = '선택됨'; }
-  setTimeout(() => { b.textContent = '복사'; b.classList.remove('done'); }, 1600);
+  say('srvMsg', st.ok ? '연결됐어요. 유튜브 받기를 쓸 수 있어요.' : $('ytSt').textContent + '. ' + $('ytStTxt').textContent, st.ok ? 'ok' : 'err');
 });
 
 /* ====================== 움직임과 반응 ======================
