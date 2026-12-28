@@ -619,7 +619,9 @@ $('cropGo').addEventListener('click', () => {
     // 잘라 낸 부분 완전히 지우기: 자른 쪽을 남은 부분만 그림으로 다시 만들어, 잘린 내용이 파일에 남지 않게 해요.
     if ($('cropWipe').checked) {
       const list = sc === 'all' ? Array.from({ length: D.pages }, (_, i) => i) : [...new Set(pages)];
-      const r = await window.More.muRun('cropWipe', out, list, { msg: t => say('cropMsg', t), tick });
+      let r;
+      try { r = await window.More.muRun('cropWipe', out, list, { msg: t => say('cropMsg', t), tick }); }
+      catch (e) { if (e.stop) throw e; console.warn(e); r = { bytes: out, fallback: list }; }   // 엔진을 못 띄운 창이면 자른 쪽을 그림으로 굳혀요
       out = r.bytes;
       // 엔진이 다 못 지운 쪽만 그림으로 굳혀요(드문 경우예요).
       if (r.fallback.length) out = (await window.More.flatten({ bytes: out, raster: new Set(r.fallback), dpi: 200, keep: true, msg: t => say('cropMsg', t), tick })).bytes;

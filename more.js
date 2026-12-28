@@ -468,16 +468,18 @@
       note = '모든 쪽을 그림으로 굳혀서 글자, 메모, 입력 칸 값, 첨부, 문서 정보가 하나도 남지 않아요.';
     } else {
       const arg = Object.fromEntries([...RD.boxes].map(([i, l]) => [i, l.map(({ x, y, w, h }) => ({ x, y, w, h }))]));
-      const r = await muRun('redact', RP.bytes, arg, { msg, tick });
+      let r;
+      try { r = await muRun('redact', RP.bytes, arg, { msg, tick }); }
+      catch (e) { if (e.stop) throw e; console.warn(e); r = { bytes: RP.bytes, fallback: [...RD.boxes.keys()], noEngine: true }; }
       bytes = r.bytes;
-      // 엔진이 다 못 지운 쪽이 있으면 그 쪽만 그림으로 굳혀요.
+      // 엔진이 다 못 지운 쪽이 있으면 그 쪽만 그림으로 굳혀요. 엔진을 못 띄운 창이면 가린 쪽을 모두 그림으로 굳혀요.
       let fb = r.fallback;
       const left = await verifyClean(bytes, RD.boxes); fb = [...new Set([...fb, ...left.map(p => p - 1)])];
       if (fb.length) {
         ({ bytes } = await flatten({ bytes, raster: new Set(fb), boxes: new Map([...RD.boxes].filter(([i]) => fb.includes(i))), dpi: +$('rdDpi').value, keep: true, msg, tick }));
         if ((await verifyClean(bytes, RD.boxes)).length) throw new Error('가린 곳에 글자가 남아 있어서 받지 않았어요. "모든 쪽을 그림으로 굳히기"를 켜고 다시 해 주세요.');
       }
-      note = `가린 곳의 글자, 그림, 도형은 파일에서 지웠고, 겹치는 메모와 입력 칸, 첨부, 문서 정보, 책갈피도 뺐어요. 나머지 글자는 그대로라 검색돼요.${fb.length ? ` ${fb.map(i => i + 1).join(', ')}쪽은 다 지우지 못해서 그림으로 굳혔어요.` : ''}`;
+      note = r.noEngine ? `이 창에서는 PDF 엔진을 띄울 수 없어서, 가린 ${fb.length}쪽을 그림으로 굳혔어요. 그 쪽의 글자는 검색할 수 없어요.` : `가린 곳의 글자, 그림, 도형은 파일에서 지웠고, 겹치는 메모와 입력 칸, 첨부, 문서 정보, 책갈피도 뺐어요. 나머지 글자는 그대로라 검색돼요.${fb.length ? ` ${fb.map(i => i + 1).join(', ')}쪽은 다 지우지 못해서 그림으로 굳혔어요.` : ''}`;
     }
     await saveFile(`${baseName(RP.name)}_가림.pdf`, bytes);
     say('rdMsg', `${n}곳을 가렸어요. ${note}`, 'ok');
