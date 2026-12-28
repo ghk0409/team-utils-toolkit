@@ -1,0 +1,510 @@
+/* 더 붙은 도구: PDF를 그림으로, 사진 바꾸기, 쪽 번호·워터마크, QR 코드, 개인정보 가리기.
+   모두 이 브라우저 안에서만 처리하고 파일이나 넣은 글자를 밖으로 보내지 않아요.
+   app.js의 도우미($, toast, say, saveFile, pdfjs, renderPage, dropZone, PdfOps 등)를 그대로 써요. */
+(function () {
+  'use strict';
+  const { $, esc, kb, toast, say, saveFile, readBytes, isPdf, dropZone, baseName, fillIcons, placeAll, loadAny, pdfjs, renderPage } = window.TK;
+  const PdfOps = window.PdfOps;
+  const MORE_HREF = { '#pdf2img': 'pdf2img', '#imgconv': 'imgconv', '#stamp': 'stamp', '#qr': 'qr', '#redact': 'redact' };
+  const MAX_PX = 16e6;                 // 브라우저가 그릴 수 있는 그림 한 장의 넉넉한 한계(가로×세로)
+  const pressed = (box, v) => box.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === v)));
+  const pick = (id, cb) => { const box = $(id); box.addEventListener('click', e => { const b = e.target.closest('button[data-v]'); if (!b) return; pressed(box, b.dataset.v); cb(b.dataset.v); placeAll?.(); }); return () => box.querySelector('[aria-pressed=true]')?.dataset.v; };
+  const toBlob = (cv, type, q) => new Promise((ok, no) => cv.toBlob(b => b ? ok(b) : no(new Error('그림을 만들지 못했어요. 크기를 줄여 다시 해 주세요.')), type, q));
+  const free = cv => { cv.width = 0; cv.height = 0; };
+  const uniq = (name, used) => { let n = name, i = 2; const m = name.match(/^(.*?)(\.[^.]+)?$/); while (used.has(n)) n = `${m[1]} (${i++})${m[2] || ''}`; used.add(n); return n; };
+  const pad3 = (n, total) => String(n).padStart(String(total).length < 3 ? 3 : String(total).length, '0');
+  // 오래 걸리는 일: 도는 동안 같은 버튼이 '멈추기'가 되고, 쪽(장)마다 멈췄는지 보고 화면이 숨 쉴 틈을 줘요.
+  let busy = null;
+  const STOP = new Error('멈췄어요. 만들던 파일은 받지 않았어요.'); STOP.stop = true;
+  async function work(btn, msgId, fn) {
+    if (busy) { if (busy.btn === btn) { busy.stop = true; btn.disabled = true; btn.textContent = '멈추는 중…'; } return; }
+    const job = busy = { btn, stop: false }, label = btn.textContent;
+    btn.textContent = '멈추기'; btn.classList.add('stopper');
+    const tick = async () => { await new Promise(r => setTimeout(r, 0)); if (job.stop) throw STOP; };
+    try { await fn(tick); } catch (e) { say(msgId, e.message || String(e), e.stop ? '' : 'err'); }
+    finally { busy = null; btn.disabled = false; btn.classList.remove('stopper'); if (btn.textContent === '멈추기' || btn.textContent === '멈추는 중…') btn.textContent = label; }
+  }
+
+  /* PDF 한 개를 받는 도구들이 같이 쓰는 모양: 놓는 곳, 파일 막대, 다른 파일 */
+  function pdfSlot(key, onOpen) {
+    const st = { name: '', bytes: null, pages: 0, pdf: null, v: 0 };
+    async function open(f) {
+      if (!isPdf(f)) { toast('PDF 파일만 열 수 있어요'); return false; }
+      const bytes = await readBytes(f); let pages;
+      try { pages = await PdfOps.pageCount(bytes); } catch (e) { toast(e.message); return false; }
+      if (st.pdf) { try { st.pdf.destroy(); } catch {} }
+      Object.assign(st, { name: f.name, bytes, pages, pdf: null, v: st.v + 1 });
+      $(key + 'Name').textContent = f.name; $(key + 'Meta').textContent = `${pages}쪽, ${kb(f.size)}`;
+      $(key + 'Bar').hidden = false; $(key + 'Drop').hidden = true; $(key + 'Main').hidden = false;
+      await onOpen(st); return true;
+    }
+    st.open = open;
+    st.doc = async () => { if (!st.pdf) { const lib = await pdfjs(); st.pdf = await lib.getDocument({ data: st.bytes.slice() }).promise; } return st.pdf; };
+    dropZone($(key + 'Drop'), $(key + 'File'), fs => fs[0] && open(fs[0]));
+    $(key + 'Swap').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; f && open(f); });
+    return st;
+  }
+
+  /* ====================== PDF를 그림으로 ====================== */
+  const P2 = pdfSlot('p2', async st => { $('p2Range').value = ''; p2Hint(); });
+  const p2Dpi = pick('p2Dpi', p2Hint), p2Fmt = pick('p2Fmt', p2Hint);
+  $('p2Range').addEventListener('input', p2Hint);
+  function p2Pages() { return $('p2Range').value.trim() ? [...new Set(PdfOps.parseRanges($('p2Range').value, P2.pages).flatMap(g => g.pages))] : Array.from({ length: P2.pages }, (_, i) => i); }
+  let p2Tok = 0;
+  // 미리보기는 새 그림판에 그린 뒤 마지막 것만 옮겨요(여러 번 바꿔도 그림판이 겹쳐 쓰이지 않게).
+  function swapCanvas(dst, src) { dst.width = src.width; dst.height = src.height; dst.style.width = src.style.width; dst.getContext('2d').drawImage(src, 0, 0); free(src); }
+  async function p2Hint() {
+    if (!P2.bytes) return;
+    let list; try { list = p2Pages(); } catch (e) { say('p2Msg', e.message, 'err'); return; }
+    const pdf = await P2.doc(), pg = await pdf.getPage(list[0] + 1), vp = pg.getViewport({ scale: +p2Dpi() / 72 });
+    let w = Math.round(vp.width), h = Math.round(vp.height); const sh = Math.sqrt(MAX_PX / (w * h)); if (sh < 1) { w = Math.floor(w * sh); h = Math.floor(h * sh); }
+    say('p2Msg', `${list.length}쪽을 ${p2Fmt().toUpperCase()}로 내보내요. 한 장이 ${w} × ${h} 픽셀이에요${list.length > 1 ? '. 여러 장은 ZIP 하나로 받아요' : ''}.`);
+    $('p2Go').textContent = list.length > 1 ? `${list.length}장 ZIP으로 받기` : '그림으로 받기';
+    const tok = ++p2Tok, r = await renderPage(pdf, list[0], Math.min(260, $('p2Pv').clientWidth || 260)); if (tok !== p2Tok) return;
+    swapCanvas($('p2Cv'), r.cv); $('p2Pno').textContent = `${list[0] + 1}쪽 미리보기`;
+  }
+  $('p2Go').addEventListener('click', () => work($('p2Go'), 'p2Msg', async tick => {
+    if (!P2.bytes) throw new Error('먼저 PDF를 넣어 주세요.');
+    const list = p2Pages(), dpi = +p2Dpi(), fmt = p2Fmt(), type = fmt === 'jpg' ? 'image/jpeg' : 'image/png';
+    const pdf = await P2.doc(), out = [], used = new Set(), base = baseName(P2.name);
+    let total = 0, shrunk = 0;
+    for (const [k, i] of list.entries()) {
+      await tick(); say('p2Msg', `${k + 1} / ${list.length}쪽을 그리는 중이에요…`);
+      const page = await pdf.getPage(i + 1); let vp = page.getViewport({ scale: dpi / 72 });
+      if (vp.width * vp.height > MAX_PX) { vp = page.getViewport({ scale: dpi / 72 * Math.sqrt(MAX_PX / (vp.width * vp.height)) }); shrunk++; }
+      const cv = document.createElement('canvas'); cv.width = Math.floor(vp.width); cv.height = Math.floor(vp.height);
+      const cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height);
+      await page.render({ canvasContext: cx, viewport: vp }).promise; page.cleanup();
+      const b = await toBlob(cv, type, .92); free(cv);
+      total += b.size; if (total > 900 * 1048576) throw new Error(`그림이 너무 커져서 ${k}쪽에서 멈췄어요. 해상도를 낮추거나 쪽 범위를 나눠 받아 주세요.`);
+      out.push({ name: uniq(`${base}_${pad3(i + 1, P2.pages)}.${fmt}`, used), blob: b });
+    }
+    const note = shrunk ? ` ${shrunk}장은 너무 커서 그릴 수 있는 크기로 줄였어요.` : '';
+    if (out.length === 1) await saveFile(out[0].name, out[0].blob);
+    else { say('p2Msg', 'ZIP으로 묶는 중이에요…'); const files = await Promise.all(out.map(async f => ({ name: f.name, bytes: new Uint8Array(await f.blob.arrayBuffer()) }))); await saveFile(`${base}_그림.zip`, PdfOps.zip(files)); }
+    say('p2Msg', `${out.length}장을 만들었어요 (${kb(total)}).${note}`, 'ok');
+  }));
+
+  /* ====================== 사진 크기, 형식 바꾸기 ====================== */
+  const IC = { items: [], seq: 0 };
+  const okImg = f => /^image\//i.test(f.type) || /\.(png|jpe?g|webp|gif|bmp|avif)$/i.test(f.name);
+  async function decode(file) {
+    const url = URL.createObjectURL(file), img = new Image(); img.src = url;
+    try { await img.decode(); } catch { URL.revokeObjectURL(url); throw new Error('이 브라우저에서 열 수 없는 사진 형식이에요'); }
+    return { img, url };  // img는 사진 속 회전 정보(EXIF)대로 바로 세워져요
+  }
+  async function icAdd(files) {
+    const ok = files.filter(okImg); if (ok.length < files.length) toast('사진 파일만 넣을 수 있어요');
+    for (const f of ok) {
+      const it = { id: ++IC.seq, file: f, name: f.name, size: f.size, w: 0, h: 0, out: null, bad: '' };
+      try { const { img, url } = await decode(f); it.w = img.naturalWidth; it.h = img.naturalHeight; it.thumb = url; } catch (e) { it.bad = e.message; }
+      IC.items.push(it);
+    }
+    icRender();
+  }
+  function icTarget(it) {
+    const mode = icSize(), long = mode === 'custom' ? Math.max(16, +$('icPx').value || 0) : +mode;
+    let w = it.w, h = it.h;
+    if (long && Math.max(w, h) > long) { const s = long / Math.max(w, h); w = Math.round(w * s); h = Math.round(h * s); }
+    if (w * h > MAX_PX) { const s = Math.sqrt(MAX_PX / (w * h)); w = Math.floor(w * s); h = Math.floor(h * s); }
+    return { w, h };
+  }
+  const icExt = it => { const f = icFmt(); if (f !== 'same') return f; const m = (it.file.type || '').match(/png|jpeg|webp/); return m ? (m[0] === 'jpeg' ? 'jpg' : m[0]) : 'png'; };
+  function icRender() {
+    $('icMain').hidden = !IC.items.length; $('icDrop').classList.toggle('slim', !!IC.items.length);
+    $('icList').innerHTML = IC.items.map((it, i) => { const t = it.bad ? null : icTarget(it);
+      return `<div class="icrow"><span class="icth"${it.thumb ? ` style="background-image:url('${it.thumb}')"` : ''}></span><div class="nm"><b>${esc(it.name)}</b><span>${it.bad ? esc(it.bad) : `${it.w} × ${it.h}, ${kb(it.size)}${t && (t.w !== it.w || t.h !== it.h) ? ` → ${t.w} × ${t.h}` : ''}${it.out ? `, 바꾼 뒤 ${kb(it.out)}` : ''}`}</span></div><button class="circle sm" data-icx="${i}" aria-label="${esc(it.name)} 빼기"><span data-i="x"></span></button></div>`; }).join('');
+    fillIcons($('icList'));
+    const n = IC.items.filter(it => !it.bad).length;
+    $('icGo').textContent = n > 1 ? `${n}장 바꿔서 ZIP으로 받기` : '바꿔서 받기'; $('icGo').disabled = !n;
+    $('icQ').closest('.fld').hidden = !['jpg', 'webp'].includes(icFmt()) && !(icFmt() === 'same' && IC.items.some(it => /jpe?g|webp/i.test(it.file.type)));
+    $('icPxF').hidden = icSize() !== 'custom';
+    $('icBgNote').hidden = icFmt() !== 'jpg';
+  }
+  const icFmt = pick('icFmt', icRender), icSize = pick('icSize', icRender);
+  $('icPx').addEventListener('input', icRender); $('icQ').addEventListener('input', () => { $('icQv').textContent = $('icQ').value + '%'; });
+  dropZone($('icDrop'), $('icFile'), icAdd);
+  $('icList').addEventListener('click', e => { const b = e.target.closest('[data-icx]'); if (!b) return; const [g] = IC.items.splice(+b.dataset.icx, 1); g?.thumb && URL.revokeObjectURL(g.thumb); icRender(); });
+  $('icClear').addEventListener('click', () => { IC.items.splice(0).forEach(g => g.thumb && URL.revokeObjectURL(g.thumb)); icRender(); say('icMsg', ''); });
+  $('icGo').addEventListener('click', () => work($('icGo'), 'icMsg', async tick => {
+    const list = IC.items.filter(it => !it.bad); if (!list.length) throw new Error('먼저 사진을 넣어 주세요.');
+    const q = +$('icQ').value / 100, out = [], used = new Set(); let before = 0, after = 0;
+    for (const [k, it] of list.entries()) {
+      await tick(); say('icMsg', `${k + 1} / ${list.length}장을 바꾸는 중이에요…`);
+      const ext = icExt(it), type = ext === 'jpg' ? 'image/jpeg' : 'image/' + ext, { w, h } = icTarget(it);
+      const { img, url } = await decode(it.file);
+      const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const cx = cv.getContext('2d');
+      if (ext === 'jpg') { cx.fillStyle = '#fff'; cx.fillRect(0, 0, w, h); }   // JPG는 투명한 곳이 없어서 흰 바탕으로 채워요
+      cx.imageSmoothingQuality = 'high'; cx.drawImage(img, 0, 0, w, h); URL.revokeObjectURL(url);
+      const b = await toBlob(cv, type, q); free(cv);
+      if (b.type !== type) throw new Error(`이 브라우저는 ${ext.toUpperCase()}로 저장하지 못해요. 다른 형식을 골라 주세요.`);
+      it.out = b.size; before += it.size; after += b.size;
+      out.push({ name: uniq(`${baseName(it.name)}.${ext}`, used), blob: b });
+    }
+    if (out.length === 1) await saveFile(out[0].name, out[0].blob);
+    else await saveFile('사진_바꿈.zip', PdfOps.zip(await Promise.all(out.map(async f => ({ name: f.name, bytes: new Uint8Array(await f.blob.arrayBuffer()) })))));
+    icRender();
+    say('icMsg', `${out.length}장을 바꿨어요. ${kb(before)} → ${kb(after)}. 위치 같은 사진 정보는 빠졌어요.`, 'ok');
+  }));
+
+  /* ====================== 쪽 번호, 워터마크 ======================
+     한글이 깨지지 않게 글자를 그림으로 그려서 넣어요(글꼴을 파일에 넣지 않아도 돼요).
+     누운 쪽(회전된 쪽)도 화면에서 보이는 방향에 맞춰 놓아요. */
+  const SM = { sub: 'num', i: 0, tok: 0 };
+  const ST = pdfSlot('sm', async st => { SM.i = 0; smPreview(); });
+  const FONT = '"Pretendard Variable", Pretendard, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif';
+  const COLORS = { gray: '#6e6e73', red: '#d70015', blue: '#0040dd', black: '#1d1d1f' };
+  async function textPng(text, pt, color, weight) {
+    try { await document.fonts.load(`${weight} 40px Pretendard`); } catch {}
+    const S = 4, px = pt * S, cv = document.createElement('canvas'), cx = cv.getContext('2d');
+    cx.font = `${weight} ${px}px ${FONT}`; const m = cx.measureText(text);
+    const asc = Math.ceil(m.actualBoundingBoxAscent || px * .8), desc = Math.ceil(m.actualBoundingBoxDescent || px * .2), padd = Math.ceil(px * .08);
+    cv.width = Math.max(1, Math.ceil(m.width) + padd * 2); cv.height = asc + desc + padd * 2;
+    cx.font = `${weight} ${px}px ${FONT}`; cx.fillStyle = color; cx.textBaseline = 'alphabetic'; cx.fillText(text, padd, padd + asc);
+    const b = await toBlob(cv, 'image/png'); const out = { bytes: new Uint8Array(await b.arrayBuffer()), w: cv.width / S, h: cv.height / S }; free(cv); return out;
+  }
+  // 화면에서 보이는 자리(왼쪽 아래 기준 u, v)를 PDF 쪽의 자리로 바꿔요.
+  function toPage(box, rot, u, v) {
+    switch (rot) {
+      case 90: return { x: box.x + box.width - v, y: box.y + u };
+      case 180: return { x: box.x + box.width - u, y: box.y + box.height - v };
+      case 270: return { x: box.x + v, y: box.y + box.height - u };
+      default: return { x: box.x + u, y: box.y + v };
+    }
+  }
+  function smOpts() {
+    return SM.sub === 'num'
+      ? { kind: 'num', pos: $('smPos').value, fmt: $('smFmt').value, start: Math.max(0, +$('smStart').value || 1), skip: $('smSkip').checked, pt: Math.min(40, Math.max(6, +$('smPt').value || 10)), mm: Math.max(0, +$('smMm').value || 0) }
+      : { kind: 'mark', text: $('smText').value.trim() || '대외비', pt: Math.min(200, Math.max(10, +$('smMPt').value || 60)), angle: +smAng(), color: smCol(), op: +$('smOp').value / 100 };
+  }
+  async function smApply(doc, opts, only, tick) {
+    const { degrees } = PDFLib, pages = doc.getPages(), cache = new Map(), total = pages.length;
+    const targets = only != null ? [only] : smScope(total);
+    for (const i of targets) {
+      await tick?.(); const p = pages[only != null ? 0 : i], box = p.getCropBox(), rot = ((p.getRotation().angle % 360) + 360) % 360;
+      const vw = rot % 180 ? box.height : box.width, vh = rot % 180 ? box.width : box.height;
+      let text, pt, color, weight, angle = 0, opacity = 1;
+      if (opts.kind === 'num') {
+        if (opts.skip && i === 0) continue;
+        const n = opts.start + i - (opts.skip ? 1 : 0), last = opts.start + total - 1 - (opts.skip ? 1 : 0);
+        text = { n: `${n}`, of: `${n} / ${last}`, dash: `- ${n} -`, jjok: `${n}쪽` }[opts.fmt]; pt = opts.pt; color = COLORS.black; weight = 500;
+      } else { text = opts.text; pt = opts.pt; color = COLORS[opts.color] || COLORS.gray; weight = 800; angle = opts.angle; opacity = opts.op; }
+      const key = text + '|' + pt + '|' + color;
+      if (!cache.has(key)) { const t = await textPng(text, pt, color, weight); cache.set(key, { ...t, img: await doc.embedPng(t.bytes) }); }
+      let { w, h, img } = cache.get(key);
+      let u, v;
+      if (opts.kind === 'num') {
+        const m = opts.mm * 72 / 25.4, [vert, hor] = [opts.pos[0], opts.pos[1]];
+        u = hor === 'l' ? m : hor === 'r' ? vw - m - w : (vw - w) / 2;
+        v = vert === 'b' ? m : vh - m - h;
+      } else {
+        const a = angle * Math.PI / 180, bw = w * Math.abs(Math.cos(a)) + h * Math.abs(Math.sin(a)), bh = w * Math.abs(Math.sin(a)) + h * Math.abs(Math.cos(a));
+        const s = Math.min(1, vw * .9 / bw, vh * .9 / bh); w *= s; h *= s;   // 쪽보다 크면 쪽 안에 들어오게 줄여요
+        u = vw / 2 - (w / 2 * Math.cos(a) - h / 2 * Math.sin(a)); v = vh / 2 - (w / 2 * Math.sin(a) + h / 2 * Math.cos(a));
+      }
+      const at = toPage(box, rot, u, v);
+      p.drawImage(img, { x: at.x, y: at.y, width: w, height: h, rotate: degrees(rot + angle), opacity });
+    }
+    return targets.length;
+  }
+  function smScope(total) {
+    if ($('smScope').value === 'all') return Array.from({ length: total }, (_, i) => i);
+    return [...new Set(PdfOps.parseRanges($('smRange').value, total).flatMap(g => g.pages))].sort((a, b) => a - b);
+  }
+  // 미리보기: 지금 보는 쪽 하나만 진짜로 찍어서 그려요. 받을 파일과 똑같은 결과예요.
+  let smT;
+  function smPreview() { clearTimeout(smT); smT = setTimeout(smDraw, 220); }
+  async function smDraw() {
+    if (!ST.bytes) return; const tok = ++SM.tok;
+    try {
+      const opts = smOpts(); let inScope = true;
+      try { inScope = smScope(ST.pages).includes(SM.i); } catch (e) { say('smMsg', e.message, 'err'); inScope = false; }
+      const src = await PdfOps.load(ST.bytes), one = await PDFLib.PDFDocument.create(), [cp] = await one.copyPages(src, [SM.i]); one.addPage(cp);
+      if (inScope) await smApply(one, opts, SM.i);
+      const bytes = await one.save(); if (tok !== SM.tok) return;
+      const lib = await pdfjs(), pdf = await lib.getDocument({ data: bytes }).promise;
+      const r = await renderPage(pdf, 0, Math.min(440, $('smPv').clientWidth || 440)); pdf.destroy(); if (tok !== SM.tok) return; swapCanvas($('smCv'), r.cv);
+      $('smPno').textContent = `${SM.i + 1} / ${ST.pages}쪽`;
+      if (!$('smMsg').classList.contains('ok')) say('smMsg', inScope ? '' : '이 쪽은 고른 범위 밖이라 그대로예요.');
+    } catch (e) { say('smMsg', e.message, 'err'); }
+  }
+  const smAng = pick('smAng', smPreview), smCol = pick('smCol', smPreview);
+  ['smPos', 'smFmt', 'smStart', 'smSkip', 'smPt', 'smMm', 'smText', 'smMPt', 'smOp', 'smScope', 'smRange'].forEach(id => $(id).addEventListener('input', () => { if (id === 'smScope') $('smRangeF').hidden = $('smScope').value !== 'range'; if (id === 'smOp') $('smOpv').textContent = $('smOp').value + '%'; $('smMsg').classList.remove('ok'); smPreview(); }));
+  $('smPrev').addEventListener('click', () => { if (SM.i > 0) { SM.i--; smPreview(); } });
+  $('smNext').addEventListener('click', () => { if (SM.i < ST.pages - 1) { SM.i++; smPreview(); } });
+  function smSub(s) { SM.sub = s; document.querySelectorAll('#smSubs a').forEach(a => a.setAttribute('aria-selected', String(a.dataset.s === s))); $('smNum').hidden = s !== 'num'; $('smMark').hidden = s !== 'mark'; $('smGo').textContent = s === 'num' ? '쪽 번호 넣어 받기' : '워터마크 넣어 받기'; smPreview(); }
+  $('smGo').addEventListener('click', () => work($('smGo'), 'smMsg', async tick => {
+    if (!ST.bytes) throw new Error('먼저 PDF를 넣어 주세요.');
+    const doc = await PdfOps.load(ST.bytes); const n = await smApply(doc, smOpts(), null, tick);
+    await saveFile(`${baseName(ST.name)}_${SM.sub === 'num' ? '쪽번호' : '워터마크'}.pdf`, await doc.save());
+    say('smMsg', `${n}쪽에 넣었어요. 글자는 그림으로 들어가서 검색에는 걸리지 않아요.`, 'ok');
+  }));
+
+  /* ====================== QR 코드 ======================
+     코드는 이 화면에서 만들어요. 넣은 링크나 글자는 어디에도 보내지 않아요. */
+  const QRLIB = ['https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js', 'https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js'];
+  let qrP, qrNow = null;
+  const qrLib = () => (qrP ||= loadAny(QRLIB).then(() => { window.qrcode.stringToBytes = window.qrcode.stringToBytesFuncs['UTF-8']; return window.qrcode; }).catch(e => { qrP = null; throw e; }));
+  async function qrMake() {
+    const text = $('qrText').value; if (!text.trim()) { qrNow = null; $('qrOut').hidden = true; $('qrEmpty').hidden = false; ['qrPng', 'qrSvg'].forEach(i => $(i).disabled = true); say('qrMsg', ''); return; }
+    const lib = await qrLib(), qr = lib(0, qrEc()); qr.addData(text, 'Byte');
+    try { qr.make(); } catch { throw new Error('글자가 너무 길어서 QR 코드에 다 들어가지 않아요. 짧은 주소로 바꿔 주세요.'); }
+    const n = qr.getModuleCount(), quiet = 4, cells = n + quiet * 2, size = +$('qrSize').value, cell = Math.max(1, Math.floor(size / cells)), px = cell * cells;
+    const cv = $('qrCv'); cv.width = px; cv.height = px; const cx = cv.getContext('2d');
+    cx.fillStyle = '#fff'; cx.fillRect(0, 0, px, px); cx.fillStyle = '#000';
+    let path = '';
+    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) { cx.fillRect((c + quiet) * cell, (r + quiet) * cell, cell, cell); path += `M${c + quiet} ${r + quiet}h1v1h-1z`; }
+    qrNow = { px, svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${cells} ${cells}" width="${px}" height="${px}" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="#fff"/><path d="${path}" fill="#000"/></svg>` };
+    $('qrOut').hidden = false; $('qrEmpty').hidden = true; ['qrPng', 'qrSvg'].forEach(i => $(i).disabled = false);
+    say('qrMsg', `${px} × ${px} 픽셀, ${/^https?:\/\//i.test(text.trim()) ? '링크' : '글자'} ${text.length}자예요. 휴대폰 카메라로 한 번 찍어 보고 쓰면 안심이에요.`);
+  }
+  const qrRun = () => qrMake().catch(e => { say('qrMsg', e.message, 'err'); $('qrOut').hidden = true; ['qrPng', 'qrSvg'].forEach(i => $(i).disabled = true); });
+  let qrT; $('qrText').addEventListener('input', () => { clearTimeout(qrT); qrT = setTimeout(qrRun, 180); });
+  $('qrSize').addEventListener('input', qrRun);
+  const qrEc = pick('qrEc', qrRun);
+  const qrName = () => { const t = $('qrText').value.trim(); let n = 'QR코드'; try { n = 'QR_' + new URL(t).hostname.replace(/^www\./, ''); } catch {} return n; };
+  $('qrPng').addEventListener('click', async () => { if (!qrNow) return; await saveFile(qrName() + '.png', await toBlob($('qrCv'), 'image/png')); });
+  $('qrSvg').addEventListener('click', async () => { if (!qrNow) return; await saveFile(qrName() + '.svg', new Blob([qrNow.svg], { type: 'image/svg+xml' })); });
+
+  /* ====================== 개인정보 가리기 ======================
+     가린 쪽은 까맣게 칠한 그림으로 새로 만들어요. 원래 글자, 메모, 입력 칸 값, 첨부, 문서 정보는 새 파일에 남지 않아요.
+     찾기는 놓칠 수 있어서, 받기 전에 사람이 쪽마다 확인해야 받을 수 있어요. */
+  const RD = { boxes: new Map(), sizes: [], drawn: new Set(), io: null, noText: [] };
+  const RP = pdfSlot('rd', async st => { RD.boxes.clear(); RD.drawn.clear(); RD.noText = []; $('rdCheck').checked = false; rdReady(); await rdLayout(); say('rdMsg', ''); });
+  const PAT = {
+    phone: { name: '전화번호', re: /(?<!\d)(01[016789]|0[2-6]\d?|070)[-.\s)]?\d{3,4}[-.\s]?\d{4}(?!\d)/g },
+    email: { name: '이메일', re: /[\w.+-]+@[\w-]+(\.[\w-]+)+/g },
+    rrn: { name: '주민등록번호', re: /(?<!\d)\d{6}[-\s]?[1-8]\d{6}(?!\d)/g }
+  };
+  function rdReady() {
+    const n = [...RD.boxes.values()].reduce((s, l) => s + l.length, 0);
+    $('rdCount').textContent = n ? `가린 곳 ${n}개, ${RD.boxes.size}쪽` : '아직 가린 곳이 없어요';
+    $('rdGo').disabled = !RP.bytes || !n || !$('rdCheck').checked;
+    $('rdGoWhy').textContent = !RP.bytes ? '' : !n ? '가릴 곳을 칠하거나 찾아 주세요.' : !$('rdCheck').checked ? '모든 쪽을 확인했다고 표시하면 받을 수 있어요.' : '';
+  }
+  async function rdLayout() {
+    const pdf = await RP.doc(); RD.sizes = [];
+    for (let i = 0; i < RP.pages; i++) { const vp = (await pdf.getPage(i + 1)).getViewport({ scale: 1 }); RD.sizes.push({ w: vp.width, h: vp.height }); }
+    const wrap = $('rdPages'); wrap.innerHTML = RD.sizes.map((s, i) => `<figure class="rdpage" data-p="${i}" style="aspect-ratio:${s.w}/${s.h}"><canvas></canvas><div class="rdlay" data-p="${i}" aria-label="${i + 1}쪽, 끌어서 가릴 곳을 칠해요"></div><figcaption>${i + 1}쪽</figcaption></figure>`).join('');
+    RD.io?.disconnect(); RD.io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) rdDraw(+e.target.dataset.p); }), { rootMargin: '400px 0px' });
+    wrap.querySelectorAll('.rdpage').forEach(f => RD.io.observe(f));
+  }
+  async function rdDraw(i) {
+    if (RD.drawn.has(i)) return; RD.drawn.add(i);
+    const f = document.querySelector(`.rdpage[data-p="${i}"]`); if (!f) return;
+    try { await renderPage(await RP.doc(), i, f.clientWidth, f.querySelector('canvas')); } catch { RD.drawn.delete(i); }
+    rdBoxes(i);
+  }
+  function rdBoxes(i) {
+    const lay = document.querySelector(`.rdlay[data-p="${i}"]`); if (!lay) return;
+    lay.innerHTML = (RD.boxes.get(i) || []).map((b, j) => `<button type="button" class="rdbox${b.auto ? ' auto' : ''}" data-j="${j}" style="left:${b.x * 100}%;top:${b.y * 100}%;width:${b.w * 100}%;height:${b.h * 100}%" aria-label="${i + 1}쪽 가린 곳 ${j + 1}${b.why ? ` (${esc(b.why)})` : ''}, 누르면 빼요" title="${b.why ? esc(b.why) + ', ' : ''}누르면 빼요"></button>`).join('');
+  }
+  function addBox(i, b) { const l = RD.boxes.get(i) || []; l.push(b); RD.boxes.set(i, l); }
+  // 끌어서 칠하기. 칠한 곳을 누르면 빼요.
+  let drag = null;
+  $('rdPages').addEventListener('pointerdown', e => {
+    const lay = e.target.closest('.rdlay'); if (!lay || e.button > 0) return;
+    if (e.target.closest('.rdbox')) return;
+    e.preventDefault(); const r = lay.getBoundingClientRect();
+    drag = { lay, i: +lay.dataset.p, r, x0: (e.clientX - r.left) / r.width, y0: (e.clientY - r.top) / r.height, el: document.createElement('i') };
+    drag.el.className = 'rdbox drawing'; lay.append(drag.el); lay.setPointerCapture(e.pointerId);
+  });
+  $('rdPages').addEventListener('pointermove', e => {
+    if (!drag) return; const { r, x0, y0, el } = drag, x1 = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), y1 = Math.min(1, Math.max(0, (e.clientY - r.top) / r.height));
+    Object.assign(drag, { x1, y1 }); Object.assign(el.style, { left: Math.min(x0, x1) * 100 + '%', top: Math.min(y0, y1) * 100 + '%', width: Math.abs(x1 - x0) * 100 + '%', height: Math.abs(y1 - y0) * 100 + '%' });
+  });
+  const endDrag = () => {
+    if (!drag) return; const d = drag; drag = null; d.el.remove();
+    if (d.x1 == null) return; const w = Math.abs(d.x1 - d.x0), h = Math.abs(d.y1 - d.y0);
+    if (w * d.r.width < 4 || h * d.r.height < 4) return;
+    addBox(d.i, { x: Math.min(d.x0, d.x1), y: Math.min(d.y0, d.y1), w, h }); rdBoxes(d.i); rdReady();
+  };
+  $('rdPages').addEventListener('pointerup', endDrag); $('rdPages').addEventListener('pointercancel', endDrag);
+  $('rdPages').addEventListener('click', e => { const b = e.target.closest('.rdbox[data-j]'); if (!b) return; const i = +b.closest('.rdlay').dataset.p, l = RD.boxes.get(i); l.splice(+b.dataset.j, 1); if (!l.length) RD.boxes.delete(i); rdBoxes(i); rdReady(); });
+  $('rdCheck').addEventListener('change', rdReady);
+  $('rdFlat').addEventListener('change', () => { $('rdDpiF').hidden = !$('rdFlat').checked; });
+  $('rdUndoAuto').addEventListener('click', () => { for (const [i, l] of RD.boxes) { const k = l.filter(b => !b.auto); k.length ? RD.boxes.set(i, k) : RD.boxes.delete(i); rdBoxes(i); } rdReady(); say('rdFindMsg', '찾아서 칠한 곳을 모두 뺐어요.'); });
+  // 찾기: 쪽의 글자를 이어 붙여 찾고, 찾은 글자 조각마다 상자를 만들어요.
+  $('rdFindGo').addEventListener('click', () => work($('rdFindGo'), 'rdFindMsg', async tick => {
+    if (!RP.bytes) throw new Error('먼저 PDF를 넣어 주세요.');
+    const words = $('rdWords').value.split(/[,\n]/).map(w => w.trim()).filter(Boolean);
+    const res = [...document.querySelectorAll('#rdPat input:checked')].map(c => PAT[c.value]);
+    words.forEach(w => res.push({ name: w, re: new RegExp(w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s*'), 'gi') }));
+    if (!res.length) throw new Error('찾을 낱말을 적거나 찾을 종류를 골라 주세요.');
+    const pdf = await RP.doc(), lib = await pdfjs(); let found = 0; const noText = [];
+    for (let i = 0; i < RP.pages; i++) {
+      await tick(); say('rdFindMsg', `${i + 1} / ${RP.pages}쪽에서 찾는 중이에요…`);
+      const page = await pdf.getPage(i + 1), vp = page.getViewport({ scale: 1 }), tc = await page.getTextContent();
+      const items = tc.items.filter(t => t.str != null); let full = '', map = [];
+      items.forEach((t, k) => { for (let c = 0; c < t.str.length; c++) map.push([k, c]); full += t.str; if (t.hasEOL) { full += '\n'; map.push(null); } });
+      if (!full.trim()) noText.push(i + 1);
+      for (const p of full.trim() ? res : []) {
+        p.re.lastIndex = 0; let m;
+        while ((m = p.re.exec(full))) {
+          if (!m[0].length) { p.re.lastIndex++; continue; }
+          const seg = new Map();
+          for (let c = m.index; c < m.index + m[0].length; c++) { const at = map[c]; if (!at) continue; const s = seg.get(at[0]) || [at[1], at[1]]; s[1] = at[1]; seg.set(at[0], s); }
+          for (const [k, [a, b]] of seg) { const box = itemBox(lib, vp, items[k], a, b + 1, tc.styles?.[items[k].fontName]?.fontFamily); if (box) { addBox(i, { ...box, auto: true, why: p.name }); found++; } }
+        }
+      }
+      // 메모와 입력 칸 값은 쪽 글자에 없어서 따로 찾아요. 맞으면 그 칸 전체를 칠해요.
+      for (const an of await page.getAnnotations()) {
+        const txt = [an.fieldValue, an.contentsObj?.str, an.textContent?.join?.(' '), an.alternativeText].filter(v => typeof v === 'string').join(' ');
+        if (!txt.trim() || !an.rect) continue;
+        if (!res.some(p => { p.re.lastIndex = 0; return p.re.test(txt); })) continue;
+        const [x1, y1, x2, y2] = vp.convertToViewportRectangle(an.rect), x = Math.min(x1, x2), y = Math.min(y1, y2);
+        addBox(i, { x: Math.max(0, x - 1) / vp.width, y: Math.max(0, y - 1) / vp.height, w: (Math.abs(x2 - x1) + 2) / vp.width, h: (Math.abs(y2 - y1) + 2) / vp.height, auto: true, why: an.fieldType ? '입력 칸' : '메모' }); found++;
+      }
+      rdBoxes(i);
+    }
+    RD.noText = noText; $('rdCheck').checked = false; rdReady();
+    const scan = noText.length ? ` 글자가 없는 쪽(스캔본 등)은 찾지 못해요: ${noText.slice(0, 12).join(', ')}${noText.length > 12 ? ' …' : ''}쪽.` : '';
+    say('rdFindMsg', (found ? `${found}곳을 찾아 칠했어요. 찾기는 놓칠 수 있으니 쪽마다 직접 확인해 주세요.` : '찾은 곳이 없어요.') + scan, found ? 'ok' : '');
+  }));
+  // 글자 조각(item)의 a~b번째 글자가 차지하는 자리를 쪽 크기에 대한 비율로 구해요.
+  const MC = document.createElement('canvas').getContext('2d');
+  function itemBox(lib, vp, it, a, b, fam, padK = 1) {
+    const tx = lib.Util.transform(vp.transform, it.transform), fh = Math.hypot(tx[2], tx[3]) || Math.hypot(tx[0], tx[1]);
+    const ang = Math.atan2(tx[1], tx[0]), wv = (it.width || 0) * vp.scale;
+    // 글자마다 폭이 달라서(한글은 넓고 숫자·기호는 좁아요) 글꼴로 재어 자리를 나눠요. 놓치지 않게 양옆을 반 글자쯤 넉넉히 잡아요.
+    const meas = t => { MC.font = `100px ${fam || 'sans-serif'}`; return MC.measureText(t).width; }, all = meas(it.str) || 1, cw = Math.max(wv / Math.max(1, it.str.length) * .5, fh * .4) * padK;
+    const s0 = Math.max(0, wv * meas(it.str.slice(0, a)) / all - cw), s1 = Math.min(wv, wv * meas(it.str.slice(0, b)) / all + cw), dx = Math.cos(ang), dy = Math.sin(ang), ux = Math.sin(ang), uy = -Math.cos(ang);
+    const pts = [[s0, -.28], [s1, -.28], [s0, 1.05], [s1, 1.05]].map(([s, k]) => [tx[4] + dx * s + ux * fh * k, tx[5] + dy * s + uy * fh * k]);
+    const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]), padd = 1.5 * padK;
+    const x = Math.max(0, Math.min(...xs) - padd), y = Math.max(0, Math.min(...ys) - padd), x2 = Math.min(vp.width, Math.max(...xs) + padd), y2 = Math.min(vp.height, Math.max(...ys) + padd);
+    if (x2 - x < 1 || y2 - y < 1) return null;
+    return { x: x / vp.width, y: y / vp.height, w: (x2 - x) / vp.width, h: (y2 - y) / vp.height };
+  }
+  /* PDF 엔진(MuPDF)을 Worker에서 돌려요. Worker가 안 되는 곳(일부 미리보기 창)에서는 이 화면에서 바로 돌려요.
+     멈추기를 누르면 Worker를 끝내서 하던 일을 바로 버려요. */
+  let MW = null, mwSeq = 0; const mwWait = new Map();
+  function worker() {
+    if (MW) return MW;
+    try { MW = new Worker(new URL('pdfwork.js', location.href), { type: 'module' }); } catch { MW = null; return null; }
+    MW.onmessage = e => { const w = mwWait.get(e.data.id); if (!w) return; if (e.data.progress) { w.msg?.(e.data.progress); return; } mwWait.delete(e.data.id); e.data.ok ? w.ok(e.data) : w.no(new Error(e.data.error)); };
+    MW.onerror = e => { e.preventDefault?.(); const err = new Error('PDF 엔진을 Worker로 띄우지 못했어요'); err.noWorker = true; mwWait.forEach(w => w.no(err)); mwWait.clear(); MW?.terminate(); MW = null; };
+    return MW;
+  }
+  let muMain = null;
+  async function muDirect(op, bytes, arg, msg) {
+    msg?.('PDF 엔진을 준비하는 중이에요. 처음 한 번만 조금 걸려요…');
+    muMain ||= Promise.all([import(new URL('vendor/mupdf-1.28.6/mupdf.js', location.href).href), import(new URL('pdfmu.js', location.href).href)]);
+    const [mu, ops] = await muMain; await new Promise(r => setTimeout(r, 30));
+    return ops[op](mu, bytes, arg, msg);
+  }
+  async function muRun(op, bytes, arg, { msg, tick } = {}) {
+    const w = worker(); let r;
+    if (w) {
+      const id = ++mwSeq, copy = bytes.slice();
+      const p = new Promise((ok, no) => mwWait.set(id, { ok, no, msg }));
+      w.postMessage({ id, op, bytes: copy, arg }, [copy.buffer]);
+      let done = false; p.finally(() => { done = true; }).catch(() => {});
+      try { while (!done) { if (tick) await tick(); await new Promise(r => setTimeout(r, 120)); } r = await p; }
+      catch (e) { if (e.stop) { MW?.terminate(); MW = null; mwWait.clear(); throw e; } if (!e.noWorker) throw e; r = await muDirect(op, bytes, arg, msg); }
+    } else r = await muDirect(op, bytes, arg, msg);
+    return { bytes: new Uint8Array(r.bytes), fallback: r.fallback || [] };
+  }
+  // 받기 전에 마지막으로: PDF.js로 결과 파일을 따로 열어, 칠한 곳 안에 글자가 하나라도 있는지 봐요(MuPDF와 다른 도구로 한 번 더).
+  async function verifyClean(bytes, boxes) {
+    const lib = await pdfjs(), pdf = await lib.getDocument({ data: bytes.slice() }).promise, bad = [];
+    try {
+      for (const [i, list] of boxes) {
+        if (i >= pdf.numPages) continue;
+        const page = await pdf.getPage(i + 1), vp = page.getViewport({ scale: 1 }), tc = await page.getTextContent();
+        const shr = list.map(b => [b.x * vp.width + 1, b.y * vp.height + 1, (b.x + b.w) * vp.width - 1, (b.y + b.h) * vp.height - 1]);
+        for (const it of tc.items) {
+          if (!it.str || !it.str.trim()) continue;
+          for (let c = 0; c < it.str.length; c++) {
+            if (!it.str[c].trim()) continue;
+            const q = itemBox(lib, vp, it, c, c + 1, null, 0); if (!q) continue;
+            const cx = (q.x + q.w / 2) * vp.width, cy = (q.y + q.h / 2) * vp.height;
+            if (shr.some(r => cx > r[0] && cx < r[2] && cy > r[1] && cy < r[3])) { bad.push(i + 1); break; }
+          }
+          if (bad[bad.length - 1] === i + 1) break;
+        }
+      }
+    } finally { pdf.destroy(); }
+    return [...new Set(bad)];
+  }
+  /* 쪽을 그림으로 굳혀 새 PDF를 만들어요(가리기와 '잘라 낸 부분 완전히 지우기'가 같이 써요).
+     raster: 그림으로 굳힐 쪽(0부터). boxes: 쪽마다 까맣게 칠할 곳(쪽 크기에 대한 비율). keep: 굳히지 않는 쪽은 글자 그대로 둘지.
+     새 문서로 만들어서 원래 문서 정보, 첨부, 책갈피, 입력 칸, 동작은 따라오지 않아요. 그대로 둔 쪽도 메모와 입력 칸은 빼요.
+     다 만든 뒤 새 파일을 다시 열어, 굳힌 쪽에 글자가 하나도 없는지 확인해요. */
+  async function flatten({ bytes, raster, boxes = new Map(), dpi = 200, keep = false, msg, tick }) {
+    const lib = await pdfjs(), pdf = await lib.getDocument({ data: bytes.slice() }).promise, total = pdf.numPages;
+    const out = await PDFLib.PDFDocument.create(); out.setProducer('팀 유틸 툴킷'); out.setCreator('팀 유틸 툴킷');
+    const src = keep ? await PdfOps.load(bytes) : null, flat = [];
+    try {
+      for (let i = 0; i < total; i++) {
+        if (keep && !raster.has(i)) {
+          const [cp] = await out.copyPages(src, [i]); ['Annots', 'AA', 'Metadata', 'PieceInfo', 'Thumb', 'StructParents'].forEach(k => cp.node.delete(PDFLib.PDFName.of(k))); out.addPage(cp); continue;
+        }
+        await tick?.(); msg?.(`${i + 1} / ${total}쪽을 그림으로 굳히는 중이에요…`);
+        const page = await pdf.getPage(i + 1), vp1 = page.getViewport({ scale: 1 }); let sc = dpi / 72;
+        if (vp1.width * vp1.height * sc * sc > MAX_PX) sc = Math.sqrt(MAX_PX / (vp1.width * vp1.height));
+        const vp = page.getViewport({ scale: sc }), cv = document.createElement('canvas'); cv.width = Math.floor(vp.width); cv.height = Math.floor(vp.height);
+        const cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height);
+        await page.render({ canvasContext: cx, viewport: vp }).promise; page.cleanup();
+        cx.fillStyle = '#000'; (boxes.get(i) || []).forEach(b => cx.fillRect(Math.floor(b.x * cv.width), Math.floor(b.y * cv.height), Math.ceil(b.w * cv.width) + 1, Math.ceil(b.h * cv.height) + 1));
+        const jpg = new Uint8Array(await (await toBlob(cv, 'image/jpeg', .9)).arrayBuffer()); free(cv);
+        const img = await out.embedJpg(jpg), pg = out.addPage([vp1.width, vp1.height]); pg.drawImage(img, { x: 0, y: 0, width: vp1.width, height: vp1.height });
+        flat.push(out.getPageCount() - 1);
+      }
+    } finally { pdf.destroy(); }
+    const res = await out.save({ useObjectStreams: true });
+    msg?.('새 파일에 글자가 남았는지 확인하는 중이에요…');
+    const chk = await lib.getDocument({ data: res.slice() }).promise;
+    try {
+      for (const k of flat) { const tc = await (await chk.getPage(k + 1)).getTextContent(); if (tc.items.some(t => t.str && t.str.trim())) throw new Error(`${k + 1}쪽에 글자가 남아 있어서 받지 않았어요. 관리자에게 알려 주세요.`); }
+    } finally { chk.destroy(); }
+    return { bytes: res, flat };
+  }
+  $('rdGo').addEventListener('click', () => work($('rdGo'), 'rdMsg', async tick => {
+    if (!RP.bytes) throw new Error('먼저 PDF를 넣어 주세요.');
+    const n = [...RD.boxes.values()].reduce((s, l) => s + l.length, 0), msg = t => say('rdMsg', t);
+    let bytes, note;
+    if ($('rdFlat').checked) {   // 가장 확실한 방법: 모든 쪽을 그림으로 굳혀요(글자 검색은 안 돼요)
+      ({ bytes } = await flatten({ bytes: RP.bytes, raster: new Set(Array.from({ length: RP.pages }, (_, i) => i)), boxes: RD.boxes, dpi: +$('rdDpi').value, keep: false, msg, tick }));
+      note = '모든 쪽을 그림으로 굳혀서 글자, 메모, 입력 칸 값, 첨부, 문서 정보가 하나도 남지 않아요.';
+    } else {
+      const arg = Object.fromEntries([...RD.boxes].map(([i, l]) => [i, l.map(({ x, y, w, h }) => ({ x, y, w, h }))]));
+      const r = await muRun('redact', RP.bytes, arg, { msg, tick });
+      bytes = r.bytes;
+      // 엔진이 다 못 지운 쪽이 있으면 그 쪽만 그림으로 굳혀요.
+      let fb = r.fallback;
+      const left = await verifyClean(bytes, RD.boxes); fb = [...new Set([...fb, ...left.map(p => p - 1)])];
+      if (fb.length) {
+        ({ bytes } = await flatten({ bytes, raster: new Set(fb), boxes: new Map([...RD.boxes].filter(([i]) => fb.includes(i))), dpi: +$('rdDpi').value, keep: true, msg, tick }));
+        if ((await verifyClean(bytes, RD.boxes)).length) throw new Error('가린 곳에 글자가 남아 있어서 받지 않았어요. "모든 쪽을 그림으로 굳히기"를 켜고 다시 해 주세요.');
+      }
+      note = `가린 곳의 글자, 그림, 도형은 파일에서 지웠고, 겹치는 메모와 입력 칸, 첨부, 문서 정보, 책갈피도 뺐어요. 나머지 글자는 그대로라 검색돼요.${fb.length ? ` ${fb.map(i => i + 1).join(', ')}쪽은 다 지우지 못해서 그림으로 굳혔어요.` : ''}`;
+    }
+    await saveFile(`${baseName(RP.name)}_가림.pdf`, bytes);
+    say('rdMsg', `${n}곳을 가렸어요. ${note}`, 'ok');
+  }));
+
+  /* ---------- app.js와 잇기 ---------- */
+  window.More = {
+    flatten, work, muRun,
+    handles: href => href.split('-')[0] in MORE_HREF,
+    async load(href, files) {
+      const id = MORE_HREF[href.split('-')[0]], f = files[files.length - 1];
+      if (id === 'pdf2img') await P2.open(f);
+      else if (id === 'stamp') await ST.open(f);
+      else if (id === 'redact') await RP.open(f);
+      else if (id === 'imgconv') { IC.items.splice(0).forEach(g => g.thumb && URL.revokeObjectURL(g.thumb)); await icAdd(files); }
+    },
+    show(view, sub) {
+      if (view === 'stamp') smSub(sub === 'mark' ? 'mark' : sub === 'num' ? 'num' : SM.sub);
+      if (view === 'pdf2img' && P2.bytes) p2Hint();
+      if (view === 'qr') { setTimeout(() => $('qrText').focus(), 60); qrLib().catch(() => say('qrMsg', 'QR 코드 도구를 불러오지 못했어요. 인터넷 연결을 확인하고 새로 고쳐 주세요.', 'err')); }
+      if (view === 'imgconv') icRender();
+      if (view === 'redact') rdReady();
+      requestAnimationFrame(() => placeAll?.());
+    }
+  };
+  icRender();
+  // 처음 연 주소가 이 도구들이면 한 번 보여 줘요(app.js가 먼저 주소를 읽었을 때 아직 이 파일이 없었어요).
+  const [v0, s0] = (location.hash.slice(1) || '').split(/-(.+)/);
+  if (Object.values(MORE_HREF).includes(v0)) window.More.show(v0, s0);
+})();
