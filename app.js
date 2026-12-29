@@ -1425,7 +1425,10 @@ function placeInk(tabs) {
 }
 function placeThumb(g) {
   const b = g.querySelector('[aria-pressed="true"]'); let th = g.querySelector('.thumb');
-  if (!b || !b.offsetWidth) return;
+  // 아무것도 고르지 않았으면(예: 각도를 직접 적었을 때) 바탕을 숨겨요.
+  if (!b) { if (th) th.style.opacity = '0'; return; }
+  if (!b.offsetWidth) return;
+  if (th) th.style.opacity = '';
   if (!th) { th = document.createElement('i'); th.className = 'thumb'; th.setAttribute('aria-hidden', 'true'); g.prepend(th); g.classList.add('has-thumb'); th.style.transition = 'none'; requestAnimationFrame(() => th.style.transition = ''); }
   th.style.width = b.offsetWidth + 'px'; th.style.height = b.offsetHeight + 'px'; th.style.top = b.offsetTop + 'px'; th.style.transform = `translateX(${b.offsetLeft}px)`;
 }
