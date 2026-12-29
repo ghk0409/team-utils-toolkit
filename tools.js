@@ -3,7 +3,7 @@
    장면은 SCENES에서 만들어져요. 도구가 늘어도 장면은 일의 묶음 단위로만 늘려서, 첫 화면이 끝없이 길어지지 않게 해요.
    '모든 도구' 창과 찾기는 TOOLS 목록에서 만들어져요.
    - INPUTS: 올릴 수 있는 것의 종류. '모든 도구' 창이 이 순서로 묶어요.
-   - takes: 이 도구가 받는 것. INPUTS의 id예요. 세부 기능마다 다르면 subs에 적어요.
+   - takes: 이 도구가 받는 것. INPUTS의 id예요. 세부 기능마다 다르면 subs에 적어요. 두 가지를 받으면 나머지는 also에 적어요(모든 도구에서 두 묶음에 다 보여요).
    - where: 'browser'(브라우저 안에서 처리) | 'server'(사내 서버 필요)
    - status: 'ready'(사용 가능) | 'soon'(준비 중, 흐리게만 보여요. 준비 중 도구가 있을 때만 '곧 생길 일' 장면이 나와요)
    - subs: 도구 안에서 바꾸는 세부 기능 [id, 탭 이름, 한 줄 설명, 할 일 이름, 받는 것]. 주소는 #도구id-세부id 예: #pdf-merge
@@ -74,10 +74,10 @@ window.TOOLKIT = {
       ], views: ['pdf2img', 'imgconv', 'qr'] },
     { id: 'mark', name: '표시하기', color: '#8a6a43', ink: '#ffffff', lines: ['쪽마다 번호를', '찍고'], stage: 'mark',
       lead: '쪽 번호와 워터마크를 넣고, 개인정보는 가리고, 한글 문서의 낱말은 골라서 바꿔요.', tags: ['PDF, HWPX', '브라우저 안'],
-      acts: [{ href: '#stamp', label: '이 파일에 표시하기', idle: '쪽 번호·워터마크 열기', takes: ['pdf'] }, { href: '#redact', label: '이 파일에서 가리기', idle: '개인정보 가리기 열기', takes: ['pdf'] }, { href: '#hwpx', label: '이 한글 문서 낱말 바꾸기', idle: '한글 낱말 바꾸기 열기', takes: ['hwpx'] }],
+      acts: [{ href: '#stamp', label: '이 파일에 표시하기', idle: '쪽 번호·워터마크 열기', takes: ['pdf'] }, { href: '#redact', label: '이 파일에서 가리기', idle: '개인정보 가리기 열기', takes: ['pdf', 'hwpx'] }, { href: '#hwpx', label: '이 한글 문서 낱말 바꾸기', idle: '한글 낱말 바꾸기 열기', takes: ['hwpx'] }],
       steps: [
         { name: '쪽 번호·워터마크', lines: ['쪽마다 번호를', '찍고'], lead: '쪽 번호와 "대외비", "초안" 같은 워터마크를 한 번에 넣어요. 한글도 깨지지 않아요.', tags: ['쪽 번호', '워터마크', '누운 쪽도 바르게'], act: 0 },
-        { name: '개인정보 가리기', lines: ['보이면 안 될 곳은', '까맣게'], lead: '이름, 연락처, 주민번호를 가리고, 가린 곳의 글자와 그림은 파일에서 지워요. 나머지 글자는 그대로 검색돼요.', tags: ['직접 칠하기', '찾아서 가리기', '원문 안 남김'], act: 1 },
+        { name: '개인정보 가리기', lines: ['보이면 안 될 곳은', '까맣게'], lead: 'PDF와 한글 문서(HWPX)에서 이름, 연락처, 주민번호를 가리고, 가린 글자는 파일에서 지워요. 나머지 글자는 그대로 검색돼요.', tags: ['PDF, HWPX', '찾아서 가리기', '원문 안 남김'], act: 1 },
         { name: '한글 낱말 바꾸기', lines: ['한글 문서 속 낱말은', '골라서 바꾸고'], lead: '한글 문서(hwpx)에서 낱말이 나온 곳을 앞뒤 글과 함께 모두 보여 줘요. 바꿀 곳만 골라 새 파일로 받고, 원본은 그대로 둬요.', tags: ['HWPX', '표·머리말·각주까지', '남은 곳 확인'], act: 2 }
       ], views: ['stamp', 'redact', 'hwpx'] },
     { id: 'yt', name: '소리·영상 받기', color: '#ff9500', ink: '#1d1d1f', lines: ['영상에서', '소리만 쏙'], stage: 'yt',
@@ -107,8 +107,8 @@ window.TOOLKIT = {
       desc: '"대외비", "초안" 같은 워터마크와 쪽 번호를 한 번에 넣어요.',
       subs: [['num', '쪽 번호', '아래나 위에 1, 2, 3', '쪽 번호 넣기', 'pdf'], ['mark', '워터마크', '대외비, 초안 같은 글자', '워터마크 넣기', 'pdf']],
       keys: 'pdf watermark page number stamp 워터마크 쪽번호 페이지번호 대외비 초안 도장' },
-    { id: 'redact', cat: 'doc', icon: 'shield', name: '개인정보 가리기', takes: 'pdf', where: 'browser', status: 'ready',
-      desc: '이름·연락처·주민번호를 가리고, 가린 곳의 글자와 그림을 파일에서 지워 원문이 남지 않게 해요.', keys: 'pdf redact 마스킹 가리기 지우기 개인정보 주민번호 전화번호 검은 칠' },
+    { id: 'redact', cat: 'doc', icon: 'shield', name: '개인정보 가리기', takes: 'pdf', also: ['hwpx'], where: 'browser', status: 'ready',
+      desc: 'PDF와 한글 문서(HWPX)에서 이름·연락처·주민번호를 가리고, 가린 글자를 파일에서 지워 원문이 남지 않게 해요.', keys: 'pdf hwpx hwp 한글 한컴 redact 마스킹 가리기 지우기 개인정보 주민번호 전화번호 검은 칠 비식별' },
     { id: 'compare', cat: 'doc', icon: 'doc', name: '문서 비교', takes: 'pdf', where: 'browser', status: 'ready',
       desc: '옛 판과 새 판에서 바뀐 글자만 표시해요. PDF와 Word(.docx)를 받아요.',
       keys: 'compare diff 비교 대조 차이 바뀐 곳 변경 계약서 보고서 버전 판 redline 수정 사항' },

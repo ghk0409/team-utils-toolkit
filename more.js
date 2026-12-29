@@ -26,10 +26,11 @@
   }
 
   /* PDF 한 개를 받는 도구들이 같이 쓰는 모양: 놓는 곳, 파일 막대, 다른 파일 */
-  function pdfSlot(key, onOpen) {
+  // other: PDF가 아닌 파일을 이 화면이 따로 받을 때(가리기의 한글 문서). 받았으면 true를 돌려줘요.
+  function pdfSlot(key, onOpen, other) {
     const st = { name: '', bytes: null, pages: 0, pdf: null, v: 0 };
     async function open(f) {
-      if (!isPdf(f)) { toast('PDF 파일만 열 수 있어요'); return false; }
+      if (!isPdf(f)) { if (other) { if (await other(f)) return true; toast('PDF나 한글 문서(HWPX)만 열 수 있어요'); return false; } toast('PDF 파일만 열 수 있어요'); return false; }
       let bytes, pages;
       try { bytes = await readBytes(f); pages = await PdfOps.pageCount(bytes); } catch (e) { toast(e.message); return false; }
       if (st.pdf) { try { st.pdf.destroy(); } catch {} }
@@ -334,11 +335,12 @@
      가린 쪽은 까맣게 칠한 그림으로 새로 만들어요. 원래 글자, 메모, 입력 칸 값, 첨부, 문서 정보는 새 파일에 남지 않아요.
      찾기는 놓칠 수 있어서, 받기 전에 사람이 쪽마다 확인해야 받을 수 있어요. */
   const RD = { boxes: new Map(), sizes: [], drawn: new Set(), io: null, noText: [] };
-  const RP = pdfSlot('rd', async st => { RD.boxes.clear(); RD.drawn.clear(); RD.noText = []; $('rdCheck').checked = false; rdReady(); await rdLayout(); say('rdMsg', ''); });
+  const RP = pdfSlot('rd', async st => { $('rxMain').hidden = true; RD.boxes.clear(); RD.drawn.clear(); RD.noText = []; $('rdCheck').checked = false; rdReady(); await rdLayout(); say('rdMsg', ''); },
+    async f => { if (!window.HwpxRedact?.isMine(f)) return false; await window.HwpxRedact.open(f); return true; });
   const PAT = {
     phone: { name: '전화번호', re: /(?<!\d)(01[016789]|0[2-6]\d?|070)[-.\s)]?\d{3,4}[-.\s]?\d{4}(?!\d)/g },
     email: { name: '이메일', re: /[\w.+-]+@[\w-]+(\.[\w-]+)+/g },
-    rrn: { name: '주민등록번호', re: /(?<!\d)\d{6}[-\s]?[1-8]\d{6}(?!\d)/g }
+    rrn: { name: '주민등록번호', re: /(?<!\d)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])[-\s]?[1-8]\d{6}(?!\d)/g }
   };
   function rdReady() {
     const n = [...RD.boxes.values()].reduce((s, l) => s + l.length, 0);
@@ -597,7 +599,7 @@
       if (view === 'pdf2img' && P2.bytes) p2Hint();
       if (view === 'qr') { setTimeout(() => $('qrText').focus(), 60); qrLib().catch(() => say('qrMsg', 'QR 코드 도구를 불러오지 못했어요. 인터넷 연결을 확인하고 새로 고쳐 주세요.', 'err')); }
       if (view === 'imgconv') icRender();
-      if (view === 'redact') rdReady();
+      if (view === 'redact') { rdReady(); window.HwpxRedact?.show(); }
       if (view === 'clip') window.Clip?.show(sub);
       if (view === 'ocr') window.Ocr?.show();
       if (view === 'convert') window.Conv?.show();
