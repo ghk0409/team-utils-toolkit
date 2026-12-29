@@ -30,8 +30,8 @@
     const st = { name: '', bytes: null, pages: 0, pdf: null, v: 0 };
     async function open(f) {
       if (!isPdf(f)) { toast('PDF 파일만 열 수 있어요'); return false; }
-      const bytes = await readBytes(f); let pages;
-      try { pages = await PdfOps.pageCount(bytes); } catch (e) { toast(e.message); return false; }
+      let bytes, pages;
+      try { bytes = await readBytes(f); pages = await PdfOps.pageCount(bytes); } catch (e) { toast(e.message); return false; }
       if (st.pdf) { try { st.pdf.destroy(); } catch {} }
       Object.assign(st, { name: f.name, bytes, pages, pdf: null, v: st.v + 1 });
       $(key + 'Name').textContent = f.name; $(key + 'Meta').textContent = `${pages}쪽, ${kb(f.size)}`;

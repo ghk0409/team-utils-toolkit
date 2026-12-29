@@ -269,3 +269,30 @@ export function compress(mupdf, bytes, arg, progress) {
   catch { out = doc.saveToBuffer('garbage=4,compress').asUint8Array().slice(); }
   return { bytes: out, fallback: [], info: { images: total, changed, before, after } };
 }
+
+/* 암호 PDF 열기: 암호를 아는 사람이 넣으면 암호를 푼 사본을 만들어요. 그 뒤로는 모든 PDF 도구가 이 사본을 써요.
+   - 열기 암호(사용자 암호)를 넣었는데 만든 사람이 편집·쪽 정리를 막아 두었으면, 편집 암호(소유자 암호)가 있어야 풀어요.
+   - 열기 암호 없이 열리는데 편집만 막힌 파일도 편집 암호를 넣어야 풀어요. 막힌 게 없으면 그냥 풀어요.
+   - 암호는 이 함수 안에서만 쓰고 어디에도 남기지 않아요.
+   오류 메시지: PW:wrong(암호가 틀림), PW:need-owner(편집 암호가 필요함) */
+export function unlock(mupdf, bytes, arg) {
+  const doc = mupdf.Document.openDocument(bytes, 'application/pdf');
+  try {
+    const free = p => doc.hasPermission(p);
+    const editable = () => free('edit') && free('assemble');
+    const pw = (arg && arg.password) || '';
+    if (doc.needsPassword()) {
+      const r = doc.authenticatePassword(pw);
+      if (!r) throw new Error('PW:wrong');
+      if (!(r & 4) && !editable()) throw new Error('PW:need-owner');
+    } else if (!editable()) {
+      if (!pw) throw new Error('PW:need-owner');
+      const r = doc.authenticatePassword(pw);
+      if (!(r & 4)) throw new Error('PW:wrong');
+    }
+    const out = doc.saveToBuffer('encrypt=none,garbage=1').asUint8Array().slice();
+    return { bytes: out };
+  } finally {
+    doc.destroy?.();
+  }
+}
