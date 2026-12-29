@@ -273,7 +273,7 @@
   let qrP, qrNow = null;
   const qrLib = () => (qrP ||= loadAny(QRLIB).then(() => { window.qrcode.stringToBytes = window.qrcode.stringToBytesFuncs['UTF-8']; return window.qrcode; }).catch(e => { qrP = null; throw e; }));
   async function qrMake() {
-    const text = $('qrText').value; if (!text.trim()) { qrNow = null; $('qrOut').hidden = true; $('qrEmpty').hidden = false; ['qrPng', 'qrSvg'].forEach(i => $(i).disabled = true); say('qrMsg', ''); return; }
+    const text = $('qrText').value; if (!text.trim()) { qrNow = null; $('qrOut').hidden = true; $('qrCv').hidden = true; $('qrEmpty').hidden = false; ['qrPng', 'qrSvg'].forEach(i => $(i).disabled = true); say('qrMsg', ''); return; }
     const lib = await qrLib(), qr = lib(0, qrEc()); qr.addData(text, 'Byte');
     try { qr.make(); } catch { throw new Error('글자가 너무 길어서 QR 코드에 다 들어가지 않아요. 짧은 주소로 바꿔 주세요.'); }
     const n = qr.getModuleCount(), quiet = 4, cells = n + quiet * 2, size = +$('qrSize').value, cell = Math.max(1, Math.floor(size / cells)), px = cell * cells;
@@ -282,10 +282,10 @@
     let path = '';
     for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) { cx.fillRect((c + quiet) * cell, (r + quiet) * cell, cell, cell); path += `M${c + quiet} ${r + quiet}h1v1h-1z`; }
     qrNow = { px, svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${cells} ${cells}" width="${px}" height="${px}" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="#fff"/><path d="${path}" fill="#000"/></svg>` };
-    $('qrOut').hidden = false; $('qrEmpty').hidden = true; ['qrPng', 'qrSvg'].forEach(i => $(i).disabled = false);
+    $('qrCv').hidden = false; $('qrEmpty').hidden = true; ['qrPng', 'qrSvg'].forEach(i => $(i).disabled = false);
     say('qrMsg', `${px} × ${px} 픽셀, ${/^https?:\/\//i.test(text.trim()) ? '링크' : '글자'} ${text.length}자예요. 휴대폰 카메라로 한 번 찍어 보고 쓰면 안심이에요.`);
   }
-  const qrRun = () => qrMake().catch(e => { say('qrMsg', e.message, 'err'); $('qrOut').hidden = true; ['qrPng', 'qrSvg'].forEach(i => $(i).disabled = true); });
+  const qrRun = () => qrMake().catch(e => { say('qrMsg', e.message, 'err'); $('qrCv').hidden = true; $('qrEmpty').hidden = false; ['qrPng', 'qrSvg'].forEach(i => $(i).disabled = true); });
   let qrT; $('qrText').addEventListener('input', () => { clearTimeout(qrT); qrT = setTimeout(qrRun, 180); });
   $('qrSize').addEventListener('input', qrRun);
   const qrEc = pick('qrEc', qrRun);

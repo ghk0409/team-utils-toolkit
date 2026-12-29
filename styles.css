@@ -583,8 +583,7 @@ body[data-tool] .top .tb .n,body[data-view=home][data-scene]:not([data-scene=""]
 .st-pages .p0{transform:translateX(-130px) rotate(calc((1 - var(--p)) * -90deg))}
 .st-pages .p1{transform:rotate(calc((1 - var(--p)) * 180deg))}
 .st-pages .p2{transform:translateX(130px) rotate(calc((1 - var(--p)) * 90deg))}
-.st-crop .crop{overflow:hidden;transform:scale(calc(.9 + var(--p) * .1)) rotate(calc((1 - var(--p)) * 6deg))}
-.st-crop .frame{position:absolute;inset:calc(var(--p) * 26px) calc(var(--p) * 22px);border:3px solid var(--c);border-radius:4px;box-shadow:0 0 0 999px color-mix(in srgb,var(--c) 30%,transparent)}
+.st-pages .frame{position:absolute;inset:calc(var(--p) * 26px) calc(var(--p) * 22px);border:3px solid var(--c);border-radius:4px;box-shadow:0 0 0 999px color-mix(in srgb,var(--c) 30%,transparent)}
 .st-yt .wave{position:absolute;left:50%;top:50%;width:340px;height:150px;margin:-75px 0 0 -170px;display:flex;gap:6px;align-items:center;justify-content:center}
 .st-yt .wave i{width:8px;border-radius:4px;background:var(--fg);height:calc(4% + var(--p) * var(--h) * .96%)}
 .st-soon .s-soon{transform:translate(calc((var(--i) - 1.5) * 74px),calc((1 - var(--p)) * 120px + (var(--i) - 1.5) * 8px)) rotate(calc((var(--i) - 1.5) * 8deg));opacity:calc(var(--p) * 1.2)}
@@ -839,3 +838,41 @@ dialog.pwdlg[open]{animation:sheetin .26s var(--spring)}
 .pwdlg .fine{margin:12px 0 0}
 .pwdlg .act{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}
 @media (prefers-reduced-motion:reduce){dialog.pwdlg[open]{animation:none}}
+
+/* 쪽 미리보기를 크게: 나누기 줄의 쪽은 눌러서 크게 볼 수 있어요 */
+.tn{width:84px;height:110px;padding:0;cursor:zoom-in;font:inherit}
+.tn:hover{border-color:var(--sc,var(--primary))}
+.tn:focus-visible{outline:2px solid var(--sc,var(--primary));outline-offset:2px}
+.tn i{font-size:11px}
+.pgrid{grid-template-columns:repeat(auto-fill,minmax(168px,1fr))}
+dialog.zoomdlg{border:0;border-radius:var(--r-xxl);padding:14px;background:var(--surface);color:var(--ink);width:min(1040px,calc(100vw - 24px));max-height:calc(100dvh - 24px);box-shadow:0 30px 80px -20px rgba(0,0,0,.45);display:none;flex-direction:column;gap:10px}
+dialog.zoomdlg[open]{display:flex;animation:sheetin .22s var(--spring)}
+dialog.zoomdlg::backdrop{background:rgba(20,18,14,.55)}
+.zbar{display:flex;align-items:center;gap:8px}
+.zbar b{margin-right:auto;margin-left:6px;font-variant-numeric:tabular-nums}
+.zbar #zoomPrev{order:-2}.zbar b{order:-1}
+.zbar .btn svg{width:15px;height:15px}
+.zbox{flex:1;min-height:0;overflow:auto;display:grid;place-items:center;padding:6px;border-radius:var(--r-xl);background:var(--soft)}
+.zbox canvas{display:block;background:#fff;border-radius:3px;box-shadow:0 2px 10px rgba(20,22,26,.25)}
+@media (max-width:600px){.tn{width:68px;height:90px}.pgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (prefers-reduced-motion:reduce){dialog.zoomdlg[open]{animation:none}}
+
+/* 쪽 정리 장면: 페이지 편집 → 여백 자르기 (같은 PDF 편집기) */
+.st-pages .crop{overflow:hidden;opacity:0;transform:scale(.85);transition:opacity .45s ease,transform .6s var(--spring)}
+.st-pages .frame{inset:0!important;transition:inset .7s var(--spring) .15s}
+.st-pages .s-sm{transition:opacity .4s ease}
+.pin[data-step="1"] .st-pages .s-sm{opacity:0}
+.pin[data-step="1"] .st-pages .crop{opacity:1;transform:none}
+.pin[data-step="1"] .st-pages .frame{inset:26px 22px!important}
+/* 다듬기 장면: 용량 줄이기 → 글자 인식 */
+.st-tidy .td{transition:transform .6s var(--spring)}
+.st-tidy .wt{position:absolute;right:-34px;top:-16px;display:flex;gap:6px;align-items:baseline;padding:6px 12px;border-radius:999px;background:var(--fg);color:var(--c);font-size:14px;font-weight:800;box-shadow:0 10px 24px -10px rgba(0,0,0,.45);transition:opacity .4s ease,transform .5s var(--spring)}
+.st-tidy .wt s{font-size:12px;font-weight:600;opacity:.6}
+.st-tidy .scan{position:absolute;left:-6px;right:-6px;top:14%;height:3px;border-radius:2px;background:var(--c);box-shadow:0 0 14px 3px color-mix(in srgb,var(--c) 70%,transparent);opacity:0;transition:opacity .4s ease}
+.st-tidy .td i{transition:background .5s ease}
+.pin[data-step="0"] .st-tidy .td{transform:scale(calc(1.04 - var(--p) * .14))}
+.pin[data-step="1"] .st-tidy .wt{opacity:0;transform:translateY(-8px)}
+.pin[data-step="1"] .st-tidy .scan{opacity:1;animation:tdscan 2.4s ease-in-out infinite alternate}
+.pin[data-step="1"] .st-tidy .td i:not(.f):not(.t){background:color-mix(in srgb,var(--k) 38%,#e4e7ec)}
+@keyframes tdscan{from{top:12%}to{top:88%}}
+@media (prefers-reduced-motion:reduce){.pin[data-step="1"] .st-tidy .scan{animation:none;top:50%}.st-pages *,.st-tidy *{transition:none!important}}
