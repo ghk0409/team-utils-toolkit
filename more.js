@@ -358,13 +358,14 @@
     const res = [...document.querySelectorAll('#rdPat input:checked')].map(c => PAT[c.value]);
     words.forEach(w => res.push({ name: w, re: new RegExp(w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s*'), 'gi') }));
     if (!res.length) throw new Error('찾을 낱말을 적거나 찾을 종류를 골라 주세요.');
-    const pdf = await RP.doc(), lib = await pdfjs(); let found = 0; const noText = [];
+    const pdf = await RP.doc(), lib = await pdfjs(); let found = 0; const noText = [], badFont = [];
     for (let i = 0; i < RP.pages; i++) {
       await tick(); say('rdFindMsg', `${i + 1} / ${RP.pages}쪽에서 찾는 중이에요…`);
       const page = await pdf.getPage(i + 1), vp = page.getViewport({ scale: 1 }), tc = await page.getTextContent();
       const items = tc.items.filter(t => t.str != null); let full = '', map = [];
       items.forEach((t, k) => { for (let c = 0; c < t.str.length; c++) map.push([k, c]); full += t.str; if (t.hasEOL) { full += '\n'; map.push(null); } });
       if (!full.trim()) noText.push(i + 1);
+      if (await window.TK.fontTrouble(page)) badFont.push(i + 1);
       for (const p of full.trim() ? res : []) {
         p.re.lastIndex = 0; let m;
         while ((m = p.re.exec(full))) {
@@ -386,7 +387,8 @@
     }
     RD.noText = noText; $('rdCheck').checked = false; rdReady();
     const scan = noText.length ? ` 글자가 없는 쪽(스캔본 등)은 찾지 못해요: ${noText.slice(0, 12).join(', ')}${noText.length > 12 ? ' …' : ''}쪽.` : '';
-    say('rdFindMsg', (found ? `${found}곳을 찾아 칠했어요. 찾기는 놓칠 수 있으니 쪽마다 직접 확인해 주세요.` : '찾은 곳이 없어요.') + scan, found ? 'ok' : '');
+    const font = badFont.length ? ` ${badFont.slice(0, 12).join(', ')}${badFont.length > 12 ? ' …' : ''}쪽에는 글꼴을 읽지 못한 글자가 있어서, 그 글자는 찾지 못했을 수 있어요. 그 쪽은 꼭 직접 보고 칠해 주세요.` : '';
+    say('rdFindMsg', (found ? `${found}곳을 찾아 칠했어요. 찾기는 놓칠 수 있으니 쪽마다 직접 확인해 주세요.` : badFont.length ? '찾은 곳은 없지만, 다 찾았다고 할 수는 없어요.' : '찾은 곳이 없어요.') + scan + font, found ? 'ok' : badFont.length ? 'err' : '');
   }));
   // 글자 조각(item)의 a~b번째 글자가 차지하는 자리를 쪽 크기에 대한 비율로 구해요.
   const MC = document.createElement('canvas').getContext('2d');
