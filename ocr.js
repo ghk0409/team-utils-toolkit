@@ -22,7 +22,8 @@
 
   async function open(f) {
     if (!isPdf(f) && !isImg(f)) { toast('스캔한 PDF나 사진(JPG, PNG)을 넣어 주세요'); return; }
-    O.name = f.name; O.kind = isPdf(f) ? 'pdf' : 'img'; O.bytes = await readBytes(f); O.img = O.kind === 'img' ? f : null;
+    let bytes; try { bytes = await readBytes(f); } catch (e) { toast(e.message); return; }
+    O.name = f.name; O.kind = isPdf(f) ? 'pdf' : 'img'; O.bytes = bytes; O.img = O.kind === 'img' ? f : null;
     if (O.kind === 'pdf') {
       try { O.pages = await PdfOps.pageCount(O.bytes); } catch (e) { toast(e.message); return; }
       try { const t = await textAlready(); if (t) say('ocMsg', `이 PDF에는 이미 글자가 ${t}쪽에 들어 있어요. 그 쪽도 다시 읽어 글자 층을 더해요.`); else say('ocMsg', ''); } catch { say('ocMsg', ''); }

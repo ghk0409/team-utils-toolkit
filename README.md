@@ -22,6 +22,15 @@
 
 PDF와 사진 도구는 파일을 서버로 보내지 않아요. 파일이 서버로 올라가는 건 "문서를 PDF로" 하나뿐이고, 화면에서도 그렇게 알려 줘요. 브라우저 안에서 [pdf-lib](https://github.com/Hopding/pdf-lib), [PDF.js](https://github.com/mozilla/pdf.js), [MuPDF](https://mupdf.com) (WebAssembly)로 처리해요.
 
+### 암호가 걸린 PDF
+
+암호를 아는 사람은 모든 PDF 도구에서 암호 PDF를 쓸 수 있어요. 파일을 넣으면 암호를 묻고, 맞으면 이 브라우저 안에서 MuPDF로 암호를 푼 사본을 만들어 그 사본으로 일해요.
+
+- 암호는 그 파일을 여는 데만 쓰고 저장하거나 서버로 보내지 않아요. 같은 파일을 다른 도구로 옮길 때는 다시 묻지 않아요.
+- **만든 결과 파일에는 암호가 없어요.** 암호 창과 연 뒤 알림에서도 그렇게 알려 줘요. 필요하면 받은 뒤 다시 걸어 주세요.
+- 틀리면 창이 닫히지 않고 "암호가 맞지 않아요"라고 알려 줘요. "열지 않기"를 누르면 그 파일은 열지 않아요.
+- 만든 사람이 편집을 막아 둔 파일은 열기 암호만으로는 풀지 않고, 편집 암호(소유자 암호)를 물어요. 열기 암호 없이 열리고 막힌 것도 없는 파일은 묻지 않고 열어요.
+
 ### 잘라 내기와 가리기는 어떻게 지우나요
 
 - **자르기 "잘라 낸 부분 파일에서 지우기" (기본으로 켜짐):** MuPDF로 보이는 칸 바깥의 글자, 그림, 도형을 파일에서 지워요. 남은 글자는 그대로 검색되고, 책갈피와 입력 칸, 문서 정보도 남아요. 끄면 보이는 칸만 바꾸고 내용은 파일에 남아요.
@@ -155,6 +164,7 @@ TOOLKIT_TOKEN=팀에서-정한-값 WEB_DIR=.. LOG_DIR=logs uvicorn app:app --hos
 | `BIND_ADDR` | `127.0.0.1` | 8787 포트를 열 주소. 사내망에서도 쓰려면 `0.0.0.0` |
 | `MAX_DURATION_MIN` | 180 | 이보다 긴 영상은 거절 |
 | `MAX_JOBS` | 2 | 동시에 처리할 작업 수 |
+| `YTDLP_UPDATE_HOURS` | 12 | yt-dlp 새 판을 확인하는 간격(시간) |
 | `RETRY_403` | 1 | 유튜브가 403으로 거절하면 새 주소로 다시 받을 횟수 |
 | `RETRY_WAIT_SEC` | 3 | 다시 받기 전에 쉬는 시간(초) |
 | `JOB_TTL_MIN` | 30 | 아무도 받지 않은 파일을 지우기까지 |
@@ -166,7 +176,7 @@ TOOLKIT_TOKEN=팀에서-정한-값 WEB_DIR=.. LOG_DIR=logs uvicorn app:app --hos
 ### 알아 둘 점
 
 - https인 GitHub Pages에서 http 서버를 부를 수는 없어요. 서버 주소에서 페이지를 열어 주세요. 도메인으로 배포하면 `https://utils.weissflow.dev` 하나로 다 돼요.
-- 유튜브가 바뀌면 받기가 막혀요. `docker compose -f server/docker-compose.yml --profile tunnel build --no-cache`로 이미지를 다시 만들면 yt-dlp가 최신으로 올라가요.
+- **yt-dlp는 스스로 최신이 돼요.** 이미지를 다시 지어도 Docker 빌드 캐시 때문에 yt-dlp가 옛 판에 머물 수 있어서, 서버가 켜질 때와 12시간마다(`YTDLP_UPDATE_HOURS`) PyPI에 새 판이 있는지 봐요. 새 판은 `/app/ytdlp`에 따로 받아, 제대로 불러와지는지 확인한 뒤에만 바꿔 써요. 받거나 확인하다 실패하면 쓰던 판(또는 이미지에 든 판) 그대로예요. 켜져 있는 동안 새 판을 받아 두면, 받기 작업과 문서 변환이 하나도 없을 때 서버가 스스로 다시 켜져 새 판으로 바뀌어요(몇 초). 지금 쓰는 판은 `/api/health`의 `yt_dlp`, 다시 켜지기를 기다리는 판은 `yt_dlp_next`에 나와요.
 - 받기가 안 되면 `/api/health`에서 `ffmpeg`와 `deno`가 `true`인지 먼저 봐 주세요. 파이썬으로 띄웠다면 `pip install -U "yt-dlp[default]"`로 yt-dlp를 올려요.
 - 쓰는 사람 화면에는 쉬운 말로 된 오류만 나와요("관리자에게 알려 주세요"). yt-dlp의 원래 오류 문장은 서버 기록(`docker compose -f server/docker-compose.yml logs app`)에 남아요.
 - 페이지의 서버 연결 화면은 일반 사용자용이라 연결 확인과 접속 코드 칸만 있어요. 띄우는 방법과 API는 이 README에만 있어요.

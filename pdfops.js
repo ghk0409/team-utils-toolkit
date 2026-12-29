@@ -34,7 +34,7 @@
       return await L().PDFDocument.load(bytes, { updateMetadata: false });
     } catch (e) {
       if (/encrypt/i.test(e.message)) {
-        const err = new Error('암호가 걸린 PDF라 열 수 없어요. 암호를 푼 파일로 다시 넣어 주세요.');
+        const err = new Error('암호가 걸린 PDF라 열 수 없어요. 암호를 넣어 주세요.');
         err.code = 'encrypted';
         throw err;
       }

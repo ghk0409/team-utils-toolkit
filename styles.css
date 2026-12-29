@@ -825,3 +825,17 @@ textarea.in{height:auto;min-height:96px;padding:10px 12px;line-height:1.5;resize
 #cvSrv:empty{display:none}#cvSrv{margin-top:12px}
 @media (prefers-reduced-motion:reduce){.cvlist .spin{animation:none;border-top-color:var(--sc,#888)}}
 #v-convert .notice{margin-top:18px}#cvMain{margin-top:16px}
+
+/* 암호 PDF 열기 */
+dialog.pwdlg{border:0;border-radius:var(--r-xxl);padding:24px 26px;background:var(--surface);color:var(--ink);width:min(460px,calc(100vw - 24px));box-shadow:0 30px 80px -20px rgba(0,0,0,.45)}
+dialog.pwdlg::backdrop{background:rgba(20,18,14,.38)}
+dialog.pwdlg[open]{animation:sheetin .26s var(--spring)}
+.pwdlg h2{display:flex;align-items:center;gap:10px;margin:0 0 6px;font-size:20px;letter-spacing:-.02em}
+.pwdlg h2 svg{width:22px;height:22px;color:var(--sc,var(--steel))}
+.pwdlg .pwname{margin:0 0 10px;font-weight:600;color:var(--steel);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pwdlg .lead{margin:0 0 14px;font-size:15px}
+.pwdlg .chk{display:inline-flex;align-items:center;gap:8px;margin-top:10px;font-size:14px;color:var(--steel)}
+.pwdlg .msg:empty{display:none}.pwdlg .msg{margin:10px 0 0}
+.pwdlg .fine{margin:12px 0 0}
+.pwdlg .act{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}
+@media (prefers-reduced-motion:reduce){dialog.pwdlg[open]{animation:none}}

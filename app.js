@@ -100,7 +100,69 @@ async function saveFile(name, data, again) {
   else toast(`${name} 파일을 받았어요`);
   return true;
 }
-const readBytes = f => f.arrayBuffer().then(b => new Uint8Array(b));
+const rawBytes = f => f.arrayBuffer().then(b => new Uint8Array(b));
+/* 암호 PDF: 모든 도구가 readBytes로 파일을 읽어요. PDF에 암호가 걸려 있으면 여기서 한 번만 암호를 물어
+   암호를 푼 사본을 만들고, 같은 파일은 그 사본을 계속 써요. 암호는 이 브라우저 안에서만 쓰고 저장하거나 보내지 않아요.
+   만든 결과 파일에는 암호가 없어요. */
+const OPENED = new WeakMap();      // File -> Promise<Uint8Array>
+const UNLOCKED = new WeakSet();    // 암호를 풀어 연 파일
+const readBytes = f => {
+  if (!isPdf(f)) return rawBytes(f);
+  if (!OPENED.has(f)) OPENED.set(f, pdfBytes(f).catch(e => { OPENED.delete(f); throw e; }));
+  return OPENED.get(f).then(b => b.slice());
+};
+const wasUnlocked = f => UNLOCKED.has(f);
+function hasEncrypt(b) {
+  const k = [47, 69, 110, 99, 114, 121, 112, 116]; // "/Encrypt"
+  outer: for (let i = b.indexOf(47); i !== -1 && i <= b.length - 8; i = b.indexOf(47, i + 1)) {
+    for (let j = 1; j < 8; j++) if (b[i + j] !== k[j]) continue outer;
+    return true;
+  }
+  return false;
+}
+const pwErr = (msg, code = 'encrypted') => Object.assign(new Error(msg), { code });
+async function pdfBytes(f) {
+  const b = await rawBytes(f);
+  if (!hasEncrypt(b) || !window.More?.muRun) return b;
+  const unlock = async pw => (await window.More.muRun('unlock', b, { password: pw })).bytes;
+  let mode;
+  try { return await unlock(''); }   // 암호 없이 열리고 막힌 것도 없으면 묻지 않아요
+  catch (e) {
+    if (!/^PW:/.test(e.message)) throw pwErr('이 화면에서는 암호가 걸린 PDF를 열 수 없어요. 팀에서 쓰는 툴킷 주소에서 열어 주세요.');
+    mode = e.message === 'PW:wrong' ? 'open' : 'owner';
+  }
+  let note = '';
+  for (;;) {
+    const pw = await askPassword(f.name, mode, note);
+    if (pw == null) throw pwErr(mode === 'open' ? '암호를 넣지 않아서 열지 않았어요.' : '편집 암호를 넣지 않아서 열지 않았어요.');
+    try { const out = await unlock(pw); UNLOCKED.add(f); toast('암호를 풀어 열었어요. 이 파일로 만든 결과에는 암호가 없어요'); return out; }
+    catch (e) {
+      if (e.message === 'PW:wrong') note = '암호가 맞지 않아요. 대소문자와 한/영 전환을 확인하고 다시 넣어 주세요.';
+      else if (e.message === 'PW:need-owner') { mode = 'owner'; note = '열기 암호는 맞아요. 이제 편집 암호를 넣어 주세요.'; }
+      else throw pwErr('암호를 푸는 중에 문제가 생겼어요. 다시 해 보고, 계속되면 관리자에게 알려 주세요.');
+    }
+  }
+}
+document.addEventListener('change', e => { if (e.target.id === 'pwShow') $('pwPassword').type = e.target.checked ? 'text' : 'password'; });
+// 암호 묻기: 여러 파일이 한꺼번에 와도 한 번에 하나씩 물어요.
+let pwQueue = Promise.resolve();
+function askPassword(name, mode, note) {
+  const ask = () => new Promise(done => {
+    const d = $('pwDlg'), inp = $('pwPassword');
+    $('pwName').textContent = name;
+    $('pwLead').textContent = mode === 'open' ? '이 PDF는 열기 암호가 걸려 있어요. 암호를 알면 넣어 주세요.' : '이 PDF는 만든 사람이 편집을 막아 두었어요. 편집 암호(소유자 암호)를 알면 넣어 주세요.';
+    $('pwLabel').textContent = mode === 'open' ? '열기 암호' : '편집 암호';
+    $('pwMsg').textContent = note || '';
+    inp.value = ''; inp.type = 'password'; $('pwShow').checked = false;
+    const finish = v => { inp.value = ''; d.removeEventListener('close', onClose); $('pwForm').removeEventListener('submit', onSubmit); $('pwCancel').removeEventListener('click', onCancel); if (d.open) d.close(); done(v); };
+    const onSubmit = e => { e.preventDefault(); const v = inp.value; if (!v) { $('pwMsg').textContent = '암호를 넣어 주세요.'; inp.focus(); return; } finish(v); };
+    const onCancel = () => finish(null);
+    const onClose = () => finish(null);
+    $('pwForm').addEventListener('submit', onSubmit); $('pwCancel').addEventListener('click', onCancel); d.addEventListener('close', onClose);
+    d.showModal(); setTimeout(() => inp.focus(), 30);
+  });
+  const p = pwQueue.then(ask); pwQueue = p.catch(() => {}); return p;
+}
 const isPdf = f => /pdf$/i.test(f.type) || /\.pdf$/i.test(f.name);
 const isImg = f => /^image\/(png|jpe?g)$/i.test(f.type) || /\.(png|jpe?g)$/i.test(f.name);
 const isMedia = f => /^(video|audio)\//.test(f.type) || /\.(mp4|m4v|mov|webm|mkv|mp3|m4a|aac|wav|ogg|oga|opus|flac)$/i.test(f.name);
@@ -204,7 +266,7 @@ async function addToMerge(files) {
   if (ok.length < files.length) toast('PDF, JPG, PNG만 넣을 수 있어요');
   for (const f of ok) {
     const it = { id: ++M.seq, name: f.name, size: f.size, kind: isPdf(f) ? 'pdf' : 'img', mime: f.type || (/png$/i.test(f.name) ? 'image/png' : 'image/jpeg'), range: '', pages: 1, bad: '' };
-    it.bytes = await readBytes(f);
+    try { it.bytes = await readBytes(f); } catch (e) { toast(e.message); continue; }
     if (it.kind === 'pdf') { try { const inf = await PdfOps.info(it.bytes); it.pages = inf.pages; it.feat = inf.outline || inf.form ? inf : null; } catch (e) { it.bad = e.message; } }
     M.items.push(it);
   }
@@ -292,9 +354,8 @@ $('mergeGo').addEventListener('click', async () => {
 const D = { name: '', bytes: null, pages: 0, pdf: null, v: 0 };
 async function openDoc(f) {
   if (!isPdf(f)) { toast('PDF 파일만 열 수 있어요'); return; }
-  const bytes = await readBytes(f);
-  let pages, feat;
-  try { const inf = await PdfOps.info(bytes); pages = inf.pages; feat = inf.outline || inf.form ? inf : null; } catch (e) { toast(e.message); return; }
+  let bytes, pages, feat;
+  try { bytes = await readBytes(f); const inf = await PdfOps.info(bytes); pages = inf.pages; feat = inf.outline || inf.form ? inf : null; } catch (e) { toast(e.message); return; }
   if (D.pdf) { try { D.pdf.destroy(); } catch {} }
   Object.assign(D, { name: f.name, bytes, pages, feat, pdf: null, v: D.v + 1 });
   $('docName').textContent = f.name;
@@ -825,7 +886,7 @@ async function deskAdd(files) {
   if (ok.length < files.length) toast('PDF, 사진(JPG, PNG), Word·PowerPoint·Excel, 영상, 녹음 파일만 들 수 있어요');
   for (const f of ok) {
     const o = { id: ++deskSeq, kind: kindOf(f), file: f, name: f.name, meta: kb(f.size) };
-    if (o.kind === 'pdf') { try { const n = await PdfOps.pageCount(await readBytes(f)); o.pages = n; o.meta = `${n}쪽, ${kb(f.size)}`; } catch (e) { o.bad = e.message; o.meta = e.code === 'encrypted' ? '암호가 걸려 있어 열 수 없어요' : '깨졌거나 PDF가 아니라 열 수 없어요'; } }
+    if (o.kind === 'pdf') { try { const n = await PdfOps.pageCount(await readBytes(f)); o.pages = n; o.meta = `${n}쪽, ${kb(f.size)}`; } catch (e) { o.bad = e.message; o.meta = e.code === 'encrypted' ? e.message : '깨졌거나 PDF가 아니라 열 수 없어요'; } if (!o.bad && wasUnlocked(f)) o.meta += ', 암호 풀어 엶'; }
     DESK.push(o);
   }
   if (!ok.length) return;
@@ -1276,7 +1337,7 @@ renderRecent();
 setKind('video');
 renderMerge();
 // more.js(더 붙은 도구)가 같이 쓰는 도우미
-window.TK = { $, esc, kb, sleep, toast, say, saveFile, readBytes, isPdf, isImg, pdfjs, renderPage, dropZone, baseName, fillIcons, placeAll, loadAny, I, R, MIME, route, srvBase, srvHeaders, fetchT, isArtifact };
+window.TK = { $, esc, kb, sleep, toast, say, saveFile, readBytes, wasUnlocked, isPdf, isImg, pdfjs, renderPage, dropZone, baseName, fillIcons, placeAll, loadAny, I, R, MIME, route, srvBase, srvHeaders, fetchT, isArtifact };
 route();
 requestAnimationFrame(placeAll);
 }

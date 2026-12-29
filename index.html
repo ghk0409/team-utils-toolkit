@@ -623,6 +623,18 @@
  </div>
 </section>
 
+<dialog class="pwdlg" id="pwDlg" aria-labelledby="pwTitle">
+ <form id="pwForm" method="dialog">
+  <h2 id="pwTitle"><span data-i="lock"></span>암호가 걸린 PDF예요</h2>
+  <p class="pwname" id="pwName"></p>
+  <p class="lead" id="pwLead"></p>
+  <label class="fld"><span id="pwLabel">열기 암호</span><input class="in" type="password" id="pwPassword" autocomplete="off" spellcheck="false" autocapitalize="off"></label>
+  <label class="chk"><input type="checkbox" id="pwShow"> 암호 보기</label>
+  <p class="msg err" id="pwMsg" aria-live="assertive"></p>
+  <p class="fine">암호는 이 브라우저 안에서 파일을 여는 데만 쓰고, 저장하거나 서버로 보내지 않아요. 암호를 풀어 연 파일로 만든 결과에는 <b>암호가 걸리지 않아요.</b> 필요하면 받은 뒤 다시 걸어 주세요.</p>
+  <div class="act"><button type="button" class="btn ghost" id="pwCancel">열지 않기</button><button type="submit" class="btn pri" id="pwOk">열기</button></div>
+ </form>
+</dialog>
 <dialog class="all" id="all" aria-label="모든 도구">
  <div class="allh"><span data-i="search"></span><label class="sr" for="q">할 일이나 도구 찾기</label><input id="q" type="search" placeholder="하고 싶은 일로 찾기, 예: 합치기, mp3" autocomplete="off"><button class="tb icon" id="allClose" type="button" aria-label="닫기"><span data-i="x"></span></button></div>
  <div class="allb" id="allBody"></div>

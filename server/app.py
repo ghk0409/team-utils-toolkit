@@ -51,7 +51,10 @@ import logging
 import os
 import re
 import secrets
+import json
 import shutil
+import signal
+import subprocess
 import sys
 import tempfile
 import threading
@@ -79,6 +82,9 @@ TOKEN = os.getenv("TOOLKIT_TOKEN", "")
 ORIGINS = [o.strip() for o in os.getenv("ALLOWED_ORIGINS", "").split(",") if o.strip()]
 MAX_DURATION = int(os.getenv("MAX_DURATION_MIN", "180")) * 60
 CONVERT_URL = os.getenv("CONVERT_URL", "").rstrip("/")
+# Docker 이미지에서는 yt-dlp를 스스로 최신으로 올려요(ytdlp_update.py). 파이썬으로 직접 띄우면 꺼져 있어요.
+AUTO_UPDATE = os.getenv("YTDLP_AUTO_UPDATE") == "1"
+UPDATE_EVERY = float(os.getenv("YTDLP_UPDATE_HOURS", "12")) * 3600
 CONVERT_MAX = int(float(os.getenv("CONVERT_MAX_MB", "50")) * 1024 * 1024)
 CONVERT_EXTS = {"doc", "docx", "odt", "rtf", "txt", "xls", "xlsx", "ods", "csv", "ppt", "pptx", "odp"}
 MAX_JOBS = int(os.getenv("MAX_JOBS", "2"))
@@ -147,8 +153,11 @@ async def lifespan(_app):
     shutil.rmtree(WORK_ROOT, ignore_errors=True)
     WORK_ROOT.mkdir(parents=True, exist_ok=True)
     task = asyncio.create_task(sweep_forever())
+    upd = asyncio.create_task(update_forever()) if AUTO_UPDATE else None
     yield
     task.cancel()
+    if upd:
+        upd.cancel()
     for j in list(JOBS_MAP.values()):
         j.cancel = True
     shutil.rmtree(WORK_ROOT, ignore_errors=True)
@@ -237,6 +246,8 @@ def health(request: Request, x_toolkit_token: Optional[str] = Header(default=Non
         "token": bool(TOKEN),
         "access": ACCESS_ON,
         "convert": convert_ready(),
+        "yt_dlp_auto": AUTO_UPDATE,
+        "yt_dlp_next": UPD["pending"],
     }
 
 
@@ -306,12 +317,15 @@ async def convert_doc(request: Request, name: str = Query("document", max_length
             raise HTTPException(413, CONVERT_MSG["too_big"])
     if not buf:
         raise HTTPException(400, CONVERT_MSG["empty"])
+    global _cv_busy
+    _cv_busy += 1
     try:
         pdf = await asyncio.to_thread(_convert_call, bytes(buf), ext)
     except ValueError as e:
         code = {"type": 415, "mismatch": 415, "too_big": 413, "busy": 503, "off": 503, "timeout": 422}.get(str(e), 422)
         raise HTTPException(code, CONVERT_MSG.get(str(e), CONVERT_MSG["failed"]))
     finally:
+        _cv_busy -= 1
         buf.clear()
     out = name.rsplit(".", 1)[0] + ".pdf"
     return Response(pdf, media_type="application/pdf", headers={
@@ -527,6 +541,39 @@ async def sweep_forever() -> None:
         for j in list(JOBS_MAP.values()):
             if j.expires and j.expires < now:
                 remove_job(j)
+
+
+# ---------- yt-dlp 스스로 최신으로 ----------
+# 켜질 때는 start.sh가 올려요. 켜져 있는 동안은 12시간마다 새 판이 있는지 보고, 새 판을 받아 두었으면
+# 받기 작업과 문서 변환이 하나도 없을 때 서버를 다시 켜요(Docker가 바로 다시 띄워요). 그때 새 판을 써요.
+# 받거나 확인하다 실패하면 아무것도 바꾸지 않고, 쓰던 판으로 계속 돌아요.
+UPD = {"checked": None, "pending": "", "error": ""}
+_cv_busy = 0
+
+
+async def update_forever() -> None:
+    upd_log = logging.getLogger("toolkit")
+    while True:
+        await asyncio.sleep(UPDATE_EVERY)
+        try:
+            out = await asyncio.to_thread(subprocess.run, [sys.executable, str(Path(__file__).with_name("ytdlp_update.py"))],
+                                          capture_output=True, text=True, timeout=600)
+            r = json.loads((out.stdout.strip().splitlines() or ["{}"])[-1])
+        except Exception as e:
+            r = {"ok": False, "why": type(e).__name__}
+        UPD["checked"] = datetime.now().astimezone().isoformat(timespec="seconds")
+        UPD["error"] = "" if r.get("ok") else str(r.get("why", ""))[:200]
+        if r.get("changed"):
+            UPD["pending"] = r.get("version", "")
+            upd_log.warning("yt-dlp %s 받아 둠. 하던 일이 끝나면 다시 켜요.", UPD["pending"])
+        elif UPD["error"]:
+            upd_log.warning("yt-dlp 새 판 확인 실패, 쓰던 판 그대로: %s", UPD["error"])
+        while UPD["pending"]:
+            if not JOBS_MAP and _cv_busy == 0:
+                upd_log.warning("yt-dlp %s로 바꾸려고 서버를 다시 켜요.", UPD["pending"])
+                os.kill(os.getpid(), signal.SIGTERM)
+                return
+            await asyncio.sleep(60)
 
 
 def own_job(job_id: str, request: Request) -> Job:
