@@ -338,7 +338,7 @@
   const RP = pdfSlot('rd', async st => { $('rxMain').hidden = true; RD.boxes.clear(); RD.drawn.clear(); RD.noText = []; $('rdCheck').checked = false; rdReady(); await rdLayout(); say('rdMsg', ''); },
     async f => { if (!window.HwpxRedact?.isMine(f)) return false; await window.HwpxRedact.open(f); return true; });
   const PAT = {
-    phone: { name: '전화번호', re: /(?<!\d)(01[016789]|0[2-6]\d?|070)[-.\s)]?\d{3,4}[-.\s]?\d{4}(?!\d)/g },
+    phone: { name: '전화번호', re: /(?<!\d[-.]?|\+)(?:\+82[-.\s]?(?:\(0\)\s?)?(?:1[016789]|2|[3-6][1-5]|70)[-.\s)]{0,2}\d{3,4}[-.\s]?\d{4}|\((?:02|0[3-6][1-5]|070|050[2-8])\)\s?\d{3,4}[-.\s]?\d{4}|(?:01[016789]|02|0[3-6][1-5]|070|050[2-8])[-.\s)]?\d{3,4}[-.\s]?\d{4}|1[5689]\d{2}[-.\s]\d{4})(?!\d|[-.]\d)/g },
     email: { name: '이메일', re: /[\w.+-]+@[\w-]+(\.[\w-]+)+/g },
     rrn: { name: '주민등록번호', re: /(?<!\d)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])[-\s]?[1-8]\d{6}(?!\d)/g }
   };
