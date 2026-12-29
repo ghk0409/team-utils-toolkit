@@ -66,7 +66,7 @@ const say = (id, t, kind = '') => { const el = $(id); el.textContent = t || ''; 
 /* ---------- saving files ---------- */
 let dlNs;
 const dlReady = isArtifact() ? window.claude.use('downloads').then(n => (dlNs = n)).catch(() => (dlNs = null)) : Promise.resolve((dlNs = null));
-const MIME = { pdf: 'application/pdf', zip: 'application/zip', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', svg: 'image/svg+xml', mp4: 'video/mp4', mp3: 'audio/mpeg', m4a: 'audio/mp4', wav: 'audio/wav', webm: 'video/webm' };
+const MIME = { pdf: 'application/pdf', zip: 'application/zip', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', svg: 'image/svg+xml', mp4: 'video/mp4', mp3: 'audio/mpeg', m4a: 'audio/mp4', wav: 'audio/wav', webm: 'video/webm', hwpx: 'application/hwp+zip' };
 const R = [];
 function addRecent(name, blob) { R.unshift({ name, blob, size: blob.size, at: new Date() }); if (R.length > 12) R.pop(); renderRecent(); bump($('navFiles')); bump($('filesN')); const b = document.activeElement; if (b?.matches?.('.btn.pri')) bump(b, 'done'); }
 const bump = (el, cls = 'bump') => { if (!el) return; el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); setTimeout(() => el.classList.remove(cls), 1000); };
@@ -233,7 +233,7 @@ async function renderPage(pdf, n, cssW, cv) {
    주소: #home, #cat-분류id, #search, #files, #도구id, #도구id-세부id (예: #pdf-merge), #settings */
 const { INPUTS, TOOLS } = window.TOOLKIT;
 // 더 붙은 도구(more.js): PDF를 그림으로, 사진 바꾸기, 쪽 번호·워터마크, QR 코드, 개인정보 가리기
-const MORE = ['pdf2img', 'imgconv', 'stamp', 'qr', 'redact', 'compress', 'clip', 'ocr', 'convert', 'compare', 'table'];
+const MORE = ['pdf2img', 'imgconv', 'stamp', 'qr', 'redact', 'compress', 'clip', 'ocr', 'convert', 'compare', 'table', 'hwpx'];
 const VIEWS = ['home', 'files', 'pdf', 'youtube', 'settings', ...MORE];
 const TOOL_VIEWS = ['pdf', 'youtube', ...MORE];
 const ALIAS = { merge: 'pdf-merge', split: 'pdf-split', pages: 'pdf-pages', crop: 'pdf-crop', server: 'settings', ideas: 'home', all: 'home' };
@@ -766,7 +766,8 @@ $('cropGo').addEventListener('click', () => {
 const SCENES = window.TOOLKIT.SCENES.filter(sc => sc.stage !== 'soon' || window.TOOLKIT.TOOLS.some(t => t.status === 'soon'));
 const DESK = []; let deskSeq = 0;
 const isOffice = f => /\.(docx?|odt|rtf|xlsx?|ods|csv|pptx?|odp)$/i.test(f.name);
-const kindOf = f => isPdf(f) ? 'pdf' : isImg(f) ? 'img' : isMedia(f) ? 'media' : isOffice(f) ? 'office' : null;
+const isHwp = f => /\.hwpx?$/i.test(f.name);
+const kindOf = f => isPdf(f) ? 'pdf' : isImg(f) ? 'img' : isMedia(f) ? 'media' : isOffice(f) ? 'office' : isHwp(f) ? 'hwpx' : null;
 const ACTS = () => TOOLS.flatMap(t => t.subs ? t.subs.map(([sid, tab, d, act, takes]) => ({ tool: t, sid, title: act || tab, desc: d || '', takes: takes || t.takes, href: `#${t.id}-${sid}`, ready: t.status === 'ready' }))
   : [{ tool: t, sid: null, title: t.name, desc: t.desc, takes: t.takes, href: '#' + t.id, ready: t.status === 'ready' }]);
 function markTop(view) { document.querySelectorAll('.top a[href^="#"]').forEach(a => a.getAttribute('href').slice(1) === view ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')); }
@@ -807,7 +808,7 @@ function stageHtml(sc) {
       + `<span class="tb-pdf"><span class="s-pp tb-p" style="--k:#2f9e44"><i class="t"></i><i></i><span class="tb-grid">${'<b></b>'.repeat(12)}</span><i></i></span></span><span class="tb-xl"><span class="tb-sheet"><span class="tb-h">${['A', 'B', 'C'].map(x => `<b>${x}</b>`).join('')}</span>${[1, 2, 3, 4].map(r => `<span class="tb-r"><em>${r}</em>${'<b></b>'.repeat(3)}</span>`).join('')}</span><span class="tb-badge">XLSX</span></span>`;
     case 'tidy': return `<span class="s-pp td" style="--k:#0f9bb8"><i class="t"></i><i></i><i></i><i class="f"></i><i></i><i></i><i></i><span class="scan"></span><b class="wt"><s>15MB</s>288KB</b></span>`;
     case 'image': return `<span class="im-sheet">${sheetSvg('#ffcc00')}</span><span class="im-photo"><i class="sun"></i><i class="hill"></i></span><span class="im-qr">${Array.from({ length: 25 }, (_, i) => `<i${[0, 1, 2, 4, 5, 6, 10, 12, 14, 18, 20, 22, 23, 24, 8, 16].includes(i) ? ' class="on"' : ''}></i>`).join('')}</span>`;
-    case 'mark': return `<span class="s-pp mk" style="--k:#8a6a43"><i class="t"></i><i></i><i class="bar"></i><i></i><i class="f"></i><i class="bar s"></i><i></i><b class="seal">대외비</b><em>- 3 -</em></span>`;
+    case 'mark': return `<span class="s-pp mk" style="--k:#8a6a43"><i class="t"></i><i></i><i class="bar"></i><i></i><i class="f"></i><i class="bar s"></i><i></i><b class="seal">대외비</b><span class="hxw" aria-hidden="true"><s>이사</s><ins>대표</ins></span><b class="hxb">HWPX</b><em>- 3 -</em></span>`;
     case 'yt': return `<span class="vframe"><span class="vplay">${I.play}</span><span class="vbar"><i class="vsel"></i><i class="vhead"></i></span><span class="vq"><b>1080p</b><b>720p</b><b>480p</b></span><span class="vcap"><i></i><i></i></span></span><span class="vlines"><i></i><i></i><i></i></span><span class="wave">${Array.from({ length: 22 }, (_, i) => `<i style="--h:${[30, 55, 80, 45, 95, 60, 35, 70, 100, 50, 25, 65, 90, 40, 75, 55, 85, 30, 60, 45, 70, 35][i]}"></i>`).join('')}</span>`;
     default: return TOOLS.filter(t => t.status === 'soon').slice(0, 4).map((t, i) => `<span class="s-pp s-sm s-soon s${i}" style="--k:#34c759"><i class="t"></i><i></i><i></i><em>${esc(t.name.split(/[ ,]/)[0])}</em></span>`).join('');
   }
@@ -861,6 +862,7 @@ function needText(a) {
   if (a.takes.includes('yt')) return any ? '지금 든 것은 유튜브 주소가 아니에요. 맨 위에 주소를 붙여 넣으면 그 영상으로 바로 받아요.' : '맨 위에 유튜브 주소를 붙여 넣으면 그 영상으로 바로 받아요.';
   if (a.min) return f.length ? `${a.min}개 이상 들면 바로 합칠 수 있어요. 지금은 ${f.length}개예요.` : '맨 위에서 PDF나 사진을 두 개 이상 들면 그 파일들로 바로 합쳐요.';
   if (a.takes.includes('link')) return '열고 링크나 글자를 넣으면 바로 만들어져요.';
+  if (a.takes.includes('hwpx')) return any ? '지금 든 것 중에 한글 문서가 없어요. HWPX 파일을 들면 그 파일로 바로 열려요.' : '맨 위에서 한글 문서(HWPX)를 들면 그 파일이 들어간 채로 열려요.';
   if (a.takes.includes('office')) return any ? '지금 든 것 중에 Word, PowerPoint, Excel 문서가 없어요. 문서를 들면 그 파일로 바로 열려요.' : '맨 위에서 Word, PowerPoint, Excel 문서를 들면 그 파일이 들어간 채로 열려요.';
   if (a.takes.includes('media')) return any ? '지금 든 것 중에 영상이나 녹음이 없어요. MP4나 MP3를 들면 그 파일로 바로 열려요.' : '맨 위에서 영상이나 녹음 파일을 들면 그 파일이 들어간 채로 열려요.';
   if (a.takes.includes('img') && !a.takes.includes('pdf')) return any ? '지금 든 것 중에 사진이 없어요. JPG나 PNG를 들면 그 사진으로 바로 열려요.' : '맨 위에서 사진(JPG, PNG)을 들면 그 사진이 들어간 채로 열려요.';
@@ -886,7 +888,7 @@ function renderHeld(added = 0) {
 }
 const objThumb = o => o.kind === 'pdf' ? `<span class="s-th pdf" data-th="${o.id}"><i class="t"></i><i></i><i></i><i class="f"></i><i></i></span>`
   : o.kind === 'img' ? `<span class="s-th photo" data-th="${o.id}"></span>`
-  : o.kind === 'office' ? `<span class="s-th office"><i class="t"></i><i></i><i></i><i></i><em>${esc((o.name.split('.').pop() || '').toUpperCase().slice(0, 4))}</em></span>` : `<span class="s-th vid">${I.play}</span>`;
+  : o.kind === 'office' || o.kind === 'hwpx' ? `<span class="s-th office"><i class="t"></i><i></i><i></i><i></i><em>${esc((o.name.split('.').pop() || '').toUpperCase().slice(0, 4))}</em></span>` : `<span class="s-th vid">${I.play}</span>`;
 async function deskThumb(o) {
   const el = document.querySelector(`[data-th="${o.id}"]`); if (!el) return;
   try {

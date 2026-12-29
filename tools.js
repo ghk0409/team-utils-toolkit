@@ -22,6 +22,7 @@ window.TOOLKIT = {
     { id: 'img', name: '사진을 올리면' },
     { id: 'yt', name: '유튜브 주소를 넣으면' },
     { id: 'office', name: 'Word, PowerPoint, Excel을 올리면' },
+    { id: 'hwpx', name: '한글 문서를 올리면' },
     { id: 'media', name: '녹음이나 영상을 올리면' },
     { id: 'link', name: '링크를 넣으면' }
   ],
@@ -72,12 +73,13 @@ window.TOOLKIT = {
         { name: 'QR 코드', lines: ['링크는', 'QR 코드로'], lead: '설문이나 행사 링크를 QR 코드로 만들어요. 넣은 링크는 이 브라우저 밖으로 나가지 않아요.', tags: ['PNG, SVG', '한글도 돼요'], act: 2 }
       ], views: ['pdf2img', 'imgconv', 'qr'] },
     { id: 'mark', name: '표시하기', color: '#8a6a43', ink: '#ffffff', lines: ['쪽마다 번호를', '찍고'], stage: 'mark',
-      lead: '쪽 번호와 워터마크를 넣고, 개인정보는 가려서 원문이 남지 않게 해요.', tags: ['PDF', '브라우저 안'],
-      acts: [{ href: '#stamp', label: '이 파일에 표시하기', idle: '쪽 번호·워터마크 열기', takes: ['pdf'] }, { href: '#redact', label: '이 파일에서 가리기', idle: '개인정보 가리기 열기', takes: ['pdf'] }],
+      lead: '쪽 번호와 워터마크를 넣고, 개인정보는 가리고, 한글 문서의 낱말은 골라서 바꿔요.', tags: ['PDF, HWPX', '브라우저 안'],
+      acts: [{ href: '#stamp', label: '이 파일에 표시하기', idle: '쪽 번호·워터마크 열기', takes: ['pdf'] }, { href: '#redact', label: '이 파일에서 가리기', idle: '개인정보 가리기 열기', takes: ['pdf'] }, { href: '#hwpx', label: '이 한글 문서 낱말 바꾸기', idle: '한글 낱말 바꾸기 열기', takes: ['hwpx'] }],
       steps: [
         { name: '쪽 번호·워터마크', lines: ['쪽마다 번호를', '찍고'], lead: '쪽 번호와 "대외비", "초안" 같은 워터마크를 한 번에 넣어요. 한글도 깨지지 않아요.', tags: ['쪽 번호', '워터마크', '누운 쪽도 바르게'], act: 0 },
-        { name: '개인정보 가리기', lines: ['보이면 안 될 곳은', '까맣게'], lead: '이름, 연락처, 주민번호를 가리고, 가린 곳의 글자와 그림은 파일에서 지워요. 나머지 글자는 그대로 검색돼요.', tags: ['직접 칠하기', '찾아서 가리기', '원문 안 남김'], act: 1 }
-      ], views: ['stamp', 'redact'] },
+        { name: '개인정보 가리기', lines: ['보이면 안 될 곳은', '까맣게'], lead: '이름, 연락처, 주민번호를 가리고, 가린 곳의 글자와 그림은 파일에서 지워요. 나머지 글자는 그대로 검색돼요.', tags: ['직접 칠하기', '찾아서 가리기', '원문 안 남김'], act: 1 },
+        { name: '한글 낱말 바꾸기', lines: ['한글 문서 속 낱말은', '골라서 바꾸고'], lead: '한글 문서(hwpx)에서 낱말이 나온 곳을 앞뒤 글과 함께 모두 보여 줘요. 바꿀 곳만 골라 새 파일로 받고, 원본은 그대로 둬요.', tags: ['HWPX', '표·머리말·각주까지', '남은 곳 확인'], act: 2 }
+      ], views: ['stamp', 'redact', 'hwpx'] },
     { id: 'yt', name: '소리·영상 받기', color: '#ff9500', ink: '#1d1d1f', lines: ['영상에서', '소리만 쏙'], stage: 'yt',
       lead: '유튜브 주소로 MP3나 MP4, 자막을 받고, 받은 파일에서 필요한 장면만 잘라요.', tags: ['유튜브', '자르기·GIF'], note: '연구·분석용 사내 전용이에요. 받은 파일은 밖에 다시 올리지 말아 주세요.',
       acts: [{ href: '#youtube-audio', label: '이 영상에서 소리 받기', idle: '소리 받기 열기', takes: ['yt'] }, { href: '#youtube-video', label: '이 영상 그대로 받기', idle: '영상 받기 열기', takes: ['yt'] }, { href: '#youtube-subs', label: '이 영상 자막 받기', idle: '자막 받기 열기', takes: ['yt'] }, { href: '#clip', label: '이 파일 자르기', idle: '자르기·GIF 열기', takes: ['media'] }],
@@ -113,6 +115,9 @@ window.TOOLKIT = {
     { id: 'table', cat: 'doc', icon: 'doc', name: 'PDF 표를 엑셀로', takes: 'pdf', where: 'browser', status: 'ready',
       desc: 'PDF 안의 표를 찾아 엑셀(XLSX)이나 CSV로 받아요. 받기 전에 미리보기에서 고칠 수 있어요.',
       keys: 'table excel xlsx csv 표 엑셀 스프레드시트 시트 추출 꺼내기 변환 tabula' },
+    { id: 'hwpx', cat: 'doc', icon: 'text', name: '한글 낱말 바꾸기', takes: 'hwpx', where: 'browser', status: 'ready',
+      desc: '한글 문서(hwpx)에서 고른 낱말만 바꾸거나 지워요. 원본은 그대로 두고 새 파일로 받아요.',
+      keys: 'hwp hwpx 한글 한컴 아래아 낱말 단어 바꾸기 찾아 바꾸기 치환 지우기 삭제 이름 수정' },
     { id: 'ocr', cat: 'doc', icon: 'text', name: '글자 인식 (OCR)', takes: 'pdf', where: 'browser', status: 'ready',
       desc: '스캔 PDF나 사진에서 글자를 읽어 검색·복사가 되게 해요. 한국어와 영어를 읽어요.', keys: 'ocr 스캔 글자 인식 검색 텍스트 추출 복사 사진 글자' },
     { id: 'compress', cat: 'doc', icon: 'doc', name: 'PDF 용량 줄이기', takes: 'pdf', where: 'browser', status: 'ready',
