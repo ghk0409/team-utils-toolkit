@@ -7,7 +7,8 @@ COPY server/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY server/app.py server/ytdlp_update.py server/start.sh ./
 # 툴킷 페이지도 같은 주소에서 내려줘요 (저장소 루트의 정적 파일)
-COPY index.html styles.css app.js pdfops.js tools.js more.js clip.js ocr.js convert.js pdfwork.js pdfmu.js favicon.svg favicon-32.png apple-touch-icon.png ./web/
+# 이름을 하나씩 적으면 새 도구 파일을 빠뜨리기 쉬워서, 저장소 루트의 웹 파일을 모두 넣어요. 실제로 내주는 파일은 app.py의 WEB_FILES가 정해요.
+COPY *.html *.css *.js *.svg *.png ./web/
 COPY vendor ./web/vendor
 ENV WEB_DIR=/app/web
 # yt-dlp는 켜질 때와 12시간마다 스스로 최신으로 올려요(ytdlp_update.py). 실패하면 쓰던 판 그대로예요.
