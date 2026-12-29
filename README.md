@@ -72,6 +72,8 @@ http://localhost:8000 을 열면 PDF 도구를 바로 쓸 수 있어요.
 
 `tools.js`에 한 줄 넣고 `index.html`에 화면 하나를 더하면 돼요. 장면에 버튼을 더하거나 새 장면을 만드는 순서는 DESIGN.md의 "장면과 도구를 더할 때"에 있어요.
 
+새 파일을 더했다면 `python3 tools/check_files.py`로 확인해 주세요. 페이지와 스크립트가 부르는 파일이 `server/app.py`의 목록(WEB_FILES, VENDOR)과 `server/Dockerfile`이 이미지에 넣는 파일에 모두 있는지 봐요. GitHub에서도 PR마다 자동으로 돌아요.
+
 ## 사내 서버 (유튜브 추출, 문서를 PDF로)
 
 연구·분석용이에요. 유튜브 약관은 허가 없는 다운로드를 막고 있으니, 허용한 사람만 쓰게 하고 받은 파일을 다시 배포하지 말아 주세요.

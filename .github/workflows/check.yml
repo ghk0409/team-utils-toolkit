@@ -1,0 +1,12 @@
+name: 배포 파일 점검
+on:
+  push:
+    branches: [main]
+  pull_request:
+jobs:
+  files:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: 페이지와 스크립트가 부르는 파일이 서버 이미지와 서버 목록에 모두 있는지
+        run: python3 tools/check_files.py
