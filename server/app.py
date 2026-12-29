@@ -45,6 +45,7 @@
 from __future__ import annotations
 
 import asyncio
+import html
 import hashlib
 import ipaddress
 import logging
@@ -354,7 +355,141 @@ async def info(url: str = Query(...)):
         "thumbnail": data.get("thumbnail"),
         "heights": heights,
         "live": bool(data.get("is_live")),
+        "subs": sub_tracks(data),
     }
+
+
+# ---------- 자막 ----------
+# 자막은 yt-dlp가 영상 정보와 함께 주는 자막 주소에서 바로 가져와요. 영상은 받지 않아요.
+SUB_LANG_NAMES = {"ko": "한국어", "en": "영어", "ja": "일본어", "zh": "중국어", "zh-Hans": "중국어(간체)", "zh-Hant": "중국어(번체)",
+                  "es": "스페인어", "fr": "프랑스어", "de": "독일어", "vi": "베트남어", "id": "인도네시아어", "th": "태국어", "ru": "러시아어"}
+SUB_MAX_BYTES = 5 * 1024 * 1024
+
+
+def _lang_name(code: str, fallback: str = "") -> str:
+    base = code.split("-orig")[0]
+    return SUB_LANG_NAMES.get(base) or SUB_LANG_NAMES.get(base.split("-")[0]) or fallback or base
+
+
+def sub_tracks(data: dict) -> list:
+    """고를 수 있는 자막 목록. 올린 사람이 단 자막(manual), 유튜브가 말소리로 만든 자동 자막(auto),
+    자동 자막을 다른 말로 옮긴 것(translated)을 나눠서 알려 줘요. 자동 번역은 한국어와 영어만 보여 줘요."""
+    out = []
+    for code, fmts in (data.get("subtitles") or {}).items():
+        if code == "live_chat" or not fmts:
+            continue
+        out.append({"id": "m:" + code, "lang": code, "name": _lang_name(code, fmts[0].get("name", "")), "kind": "manual"})
+    auto = data.get("automatic_captions") or {}
+    orig = [c for c in auto if c.endswith("-orig")]
+    spoken = orig[0][:-5] if orig else (data.get("language") or "")
+    if orig:
+        out.append({"id": "a:" + orig[0], "lang": spoken, "name": _lang_name(spoken), "kind": "auto"})
+    elif spoken in auto:
+        out.append({"id": "a:" + spoken, "lang": spoken, "name": _lang_name(spoken), "kind": "auto"})
+    for code in ("ko", "en"):
+        if code in auto and code != spoken and not any(t["kind"] == "manual" and t["lang"] == code for t in out):
+            out.append({"id": "a:" + code, "lang": code, "name": _lang_name(code), "kind": "translated"})
+    return out
+
+
+def _cues_json3(raw: bytes) -> list:
+    data = json.loads(raw.decode("utf-8", "replace"))
+    cues = []
+    for ev in data.get("events") or []:
+        if not ev.get("segs") or ev.get("aAppend"):
+            continue
+        text = "".join(sg.get("utf8", "") for sg in ev["segs"]).strip()
+        if not text:
+            continue
+        start = (ev.get("tStartMs") or 0) / 1000
+        cues.append([start, start + (ev.get("dDurationMs") or 0) / 1000, text])
+    return cues
+
+
+_VTT_TIME = re.compile(r"(\d+:)?(\d{1,2}):(\d{2})[.,](\d{3})\s*-->\s*(\d+:)?(\d{1,2}):(\d{2})[.,](\d{3})")
+
+
+def _cues_vtt(raw: bytes) -> list:
+    def sec(h, m, s, ms):
+        return int((h or "0").rstrip(":")) * 3600 + int(m) * 60 + int(s) + int(ms) / 1000
+
+    cues, last = [], ""
+    for block in re.split(r"\r?\n\r?\n", raw.decode("utf-8", "replace")):
+        lines = block.strip().splitlines()
+        tm = next((i for i, l in enumerate(lines) if _VTT_TIME.search(l)), None)
+        if tm is None:
+            continue
+        g = _VTT_TIME.search(lines[tm]).groups()
+        text_lines = [html.unescape(re.sub(r"<[^>]+>", "", l)).strip() for l in lines[tm + 1:]]
+        # 자동 자막은 앞 줄을 한 번 더 보여 주며 굴러가서, 이미 나온 줄은 빼요.
+        text_lines = [l for l in text_lines if l and l != last]
+        if not text_lines:
+            continue
+        last = text_lines[-1]
+        cues.append([sec(*g[:4]), sec(*g[4:]), "\n".join(text_lines)])
+    return cues
+
+
+def tidy_cues(cues: list) -> list:
+    """겹치는 시간을 다음 줄 시작에 맞추고, 같은 글이 이어지면 하나로 합쳐요."""
+    cues = sorted(cues, key=lambda c: c[0])
+    out = []
+    for c in cues:
+        if out and out[-1][2] == c[2] and c[0] - out[-1][1] < 0.5:
+            out[-1][1] = max(out[-1][1], c[1])
+            continue
+        if out and out[-1][1] > c[0] > out[-1][0]:
+            out[-1][1] = c[0]
+        out.append([round(c[0], 3), round(max(c[1], c[0] + 0.3), 3), c[2]])
+    return out
+
+
+class SubsReq(BaseModel):
+    url: str
+    track: str = Field(..., max_length=40)
+
+
+@app.post("/api/subs", dependencies=[Depends(check_token)])
+async def subs(req: SubsReq):
+    url = check_url(req.url)
+    kind, _, code = req.track.partition(":")
+    if kind not in ("m", "a") or not code:
+        raise HTTPException(400, "자막을 다시 골라 주세요.")
+
+    def run():
+        with YoutubeDL({**base_opts(), "skip_download": True}) as ydl:
+            data = ydl.extract_info(url, download=False)
+            pool = (data.get("subtitles") if kind == "m" else data.get("automatic_captions")) or {}
+            fmts = pool.get(code) or []
+            fmt = next((f for f in fmts if f.get("ext") == "json3"), None) or next((f for f in fmts if f.get("ext") == "vtt"), None)
+            if not fmt or not fmt.get("url"):
+                return data, None, None
+            host = (urlparse(fmt["url"]).hostname or "").lower()
+            if not (host.endswith(".youtube.com") or host == "youtube.com" or host.endswith(".googlevideo.com")):
+                return data, None, None
+            with ydl.urlopen(fmt["url"]) as r:
+                raw = r.read(SUB_MAX_BYTES + 1)
+            return data, fmt["ext"], raw
+
+    try:
+        data, ext, raw = await asyncio.to_thread(run)
+    except DownloadError as e:
+        raise HTTPException(422, friendly(e))
+    except Exception as e:  # 자막 주소에서 읽다 실패한 경우
+        logging.getLogger("toolkit").warning("subtitle fetch failed: %s", str(e)[:300])
+        raise HTTPException(502, "자막을 가져오지 못했어요. 잠시 뒤 다시 해 보고, 계속되면 관리자에게 알려 주세요.")
+    if raw is None:
+        raise HTTPException(404, "이 영상에는 고른 자막이 없어요. 정보를 다시 불러와서 골라 주세요.")
+    if len(raw) > SUB_MAX_BYTES:
+        raise HTTPException(413, "자막이 너무 길어서 가져올 수 없어요.")
+    try:
+        cues = tidy_cues(_cues_json3(raw) if ext == "json3" else _cues_vtt(raw))
+    except ValueError:
+        raise HTTPException(502, "자막을 읽지 못했어요. 다른 자막을 골라 보세요.")
+    if not cues:
+        raise HTTPException(404, "고른 자막에 글이 없어요. 다른 자막을 골라 보세요.")
+    track = next((t for t in sub_tracks(data) if t["id"] == req.track), {"id": req.track, "lang": code, "name": _lang_name(code), "kind": "auto" if kind == "a" else "manual"})
+    return {"title": data.get("title"), "id": data.get("id"), "track": track, "cues": cues}
 
 
 class ExtractReq(BaseModel):

@@ -196,12 +196,13 @@
  <div class="page">
  <nav class="crumb" aria-label="위치"><a href="#home" class="back"><span data-i="back"></span>홈으로</a></nav>
  <div class="th cat-media">
-  <div class="ph"><span class="pico" style="margin-top:20px"><span data-i="video"></span></span><h1>유튜브 추출</h1><p class="lead">주소를 넣고 형식을 고르면 사내 서버가 받아서 MP4나 MP3로 돌려줘요.</p></div>
+  <div class="ph"><span class="pico" style="margin-top:20px"><span data-i="video"></span></span><h1>유튜브 추출</h1><p class="lead">주소를 넣고 형식을 고르면 사내 서버가 받아서 MP4나 MP3, 자막으로 돌려줘요.</p></div>
   <div class="acts"><span class="badge srv"><span data-i="server"></span>사내 서버에서 처리</span></div>
  </div>
  <div class="utabs" id="ytSubs" role="tablist" aria-label="유튜브 기능">
   <a href="#youtube-video" data-s="video" role="tab">영상 받기</a>
   <a href="#youtube-audio" data-s="audio" role="tab">오디오 받기</a>
+  <a href="#youtube-subs" data-s="subs" role="tab">자막 받기</a>
  </div>
  <div class="notice"><span data-i="warn"></span><p><b>연구·분석용 사내 전용이에요.</b> 유튜브 약관은 허가 없는 다운로드를 막고 있어요. 팀 연구 자료 분석에만 쓰고, 받은 파일을 다시 배포하거나 외부에 공개하지 말아 주세요. 권리자가 허락한 영상(내 채널, 크리에이티브 커먼즈 등)이면 가장 안전해요.</p></div>
  <div class="ytgrid">
@@ -210,6 +211,13 @@
     <span class="urlrow"><input class="in" id="ytUrl" type="url" placeholder="https://www.youtube.com/watch?v=..." autocomplete="off" inputmode="url"><button class="btn ghost" id="ytInfoGo">정보 불러오기</button></span>
    </label>
    <div id="ytInfo"></div>
+   <div id="ytSubBox" hidden>
+    <div class="fld" style="margin-top:20px"><span>자막 고르기</span>
+     <div class="sublist" id="ytSubList" role="radiogroup" aria-label="자막"></div>
+     <p class="fine" id="ytSubNone">먼저 <b>정보 불러오기</b>를 눌러 주세요. 이 영상에 있는 자막이 여기 나와요.</p>
+    </div>
+    <div class="act"><p class="msg" id="ytSubMsg" aria-live="polite"></p><button class="btn pri" id="ytSubGo" disabled>자막 불러오기</button></div>
+   </div>
    <div class="fld" id="ytKindF" style="margin-top:20px"><span>받을 형식</span>
     <div class="pills" id="ytKind" role="group" aria-label="형식">
      <button type="button" data-k="video" aria-pressed="true" hidden>영상 MP4</button>
@@ -218,16 +226,22 @@
      <button type="button" data-k="wav">WAV</button>
     </div>
    </div>
-   <div class="grid2" style="margin-top:16px">
+   <div class="grid2 dlonly" style="margin-top:16px">
     <label class="fld" id="ytHF"><span>화질 (이 값 이하에서 가장 높은 것)</span><select class="in" id="ytHeight"><option value="2160">2160p (4K)</option><option value="1440">1440p</option><option value="1080" selected>1080p</option><option value="720">720p</option><option value="480">480p</option><option value="360">360p</option></select></label>
     <label class="fld" id="ytBF" hidden><span>MP3 음질</span><select class="in" id="ytBitrate"><option value="320">320 kbps</option><option value="192" selected>192 kbps</option><option value="128">128 kbps</option><option value="96">96 kbps (음성용)</option></select></label>
    </div>
-   <div class="grid2" style="margin-top:16px">
+   <div class="grid2 dlonly" style="margin-top:16px">
     <label class="fld"><span>시작 (선택)</span><input class="in" id="ytStart" placeholder="예: 1:30" autocomplete="off"></label>
     <label class="fld"><span>끝 (선택)</span><input class="in" id="ytEnd" placeholder="예: 12:05" autocomplete="off"></label>
    </div>
-   <div class="act"><p class="msg" id="ytMsg" aria-live="polite"></p><button class="btn ghost" id="ytCancel" hidden>취소</button><button class="btn pri" id="ytGo">추출해서 받기</button></div>
+   <div class="act"><p class="msg" id="ytMsg" aria-live="polite"></p><button class="btn ghost" id="ytCancel" hidden>취소</button><button class="btn pri dlonly" id="ytGo">추출해서 받기</button></div>
    <div class="prog" id="ytBar" hidden><i></i></div>
+  </div>
+  <div class="card pad subout" id="ytSubOut" hidden>
+   <div class="subhead"><div><h3 id="ytSubTitle">자막</h3><p class="fine" id="ytSubMeta"></p></div>
+    <div class="row"><label class="chk"><input type="checkbox" id="ytSubTime" checked> 시간 함께 보기</label><button class="btn ghost sm" id="ytSubCopy">글 복사</button><button class="btn ghost sm" id="ytSubTxt">TXT 받기</button><button class="btn pri sm" id="ytSubSrt">SRT 받기</button></div></div>
+   <p class="notice sm" id="ytSubWarn" hidden><span data-i="warn"></span><span>유튜브가 말소리를 듣고 자동으로 만든 자막이에요. 이름, 숫자, 전문 용어가 틀릴 수 있어요.</span></p>
+   <div class="subview" id="ytSubView" tabindex="0" aria-label="자막 글"></div>
   </div>
   <div class="yside">
    <div class="card pad srvcard">
@@ -240,6 +254,7 @@
     <ul class="tips">
      <li><b>강연·인터뷰 분석</b>은 MP3 96~128kbps면 충분하고 파일도 작아요.</li>
      <li><b>필요한 부분만</b> 시작과 끝을 적으면 그 구간만 받아요. 긴 세미나에서 질의응답만 뽑을 때 좋아요.</li>
+     <li><b>자막 받기</b>는 영상을 받지 않고 글만 가져와서 빨라요. 자막이 없는 영상은 받을 수 없어요.</li>
      <li><b>받기가 자꾸 실패하면</b> 몇 분 뒤 다시 해 보고, 그래도 안 되면 관리자에게 알려 주세요.</li>
     </ul>
    </div>

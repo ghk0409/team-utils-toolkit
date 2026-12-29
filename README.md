@@ -193,7 +193,8 @@ TOOLKIT_TOKEN=팀에서-정한-값 WEB_DIR=.. LOG_DIR=logs uvicorn app:app --hos
 | 요청 | 하는 일 |
 | --- | --- |
 | `GET /api/health` | 서버 상태, yt-dlp 버전, ffmpeg·deno 여부 |
-| `GET /api/info?url=` | 제목·채널·길이·받을 수 있는 화질 |
+| `GET /api/info?url=` | 제목·채널·길이·받을 수 있는 화질·고를 수 있는 자막 (`manual` 올린 사람이 단 자막, `auto` 자동 자막, `translated` 자동 번역) |
+| `POST /api/subs` | 자막 글 가져오기. `url` `track`(예: `m:ko`, `a:en-orig`)을 받고 `[시작초, 끝초, 글]` 목록을 돌려줘요. 영상은 받지 않아요 |
 | `POST /api/jobs` | 받기 작업 시작. `url` `kind` `height` `audio_format` `bitrate` `start` `end`를 받고 작업 번호를 돌려줘요 |
 | `GET /api/jobs/{id}` | 진행 상황 (기다림, 받는 중, 다시 받는 중, 바꾸는 중, 끝남) |
 | `GET /api/jobs/{id}/file` | 다 된 파일 받기 |
