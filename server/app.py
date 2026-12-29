@@ -813,7 +813,12 @@ if WEB_DIR and Path(WEB_DIR).is_dir():
               "tesseract.js-7.0.0": {"tesseract.min.js", "worker.min.js", "LICENSE"},
               "tesseract.js-core-7.0.0": {"tesseract-core-lstm.wasm.js", "tesseract-core-simd-lstm.wasm.js", "tesseract-core-relaxedsimd-lstm.wasm.js", "LICENSE"},
               "tessdata-4.0.0_best_int": {"kor.traineddata.gz", "eng.traineddata.gz", "LICENSE"}}
-    VTYPE = {".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".wasm": "application/wasm", ".gz": "application/octet-stream"}
+    # PDF.js가 한글처럼 글꼴이 박히지 않은 PDF를 그릴 때 쓰는 글자 지도(CMap)와 기본 글꼴. 폴더 안 파일을 모두 내줘요.
+    for pkg in ("pdfjs-cmaps-3.11.174", "pdfjs-fonts-3.11.174"):
+        d = web / "vendor" / pkg
+        VENDOR[pkg] = {f.name for f in d.iterdir() if f.is_file()} if d.is_dir() else set()
+    VTYPE = {".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".wasm": "application/wasm", ".gz": "application/octet-stream",
+             ".bcmap": "application/octet-stream", ".pfb": "application/octet-stream", ".ttf": "font/ttf"}
 
     @app.get("/vendor/{pkg}/{name}", include_in_schema=False)
     def vendor_file(request: Request, pkg: str, name: str):

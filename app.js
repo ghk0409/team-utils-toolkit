@@ -184,10 +184,24 @@ function pdfjs() {
       await loadScript(base + 'pdf.worker.min.js');
     }
     lib.GlobalWorkerOptions.workerSrc = base + 'pdf.worker.min.js';
-    return lib;
+    // 한글처럼 글꼴이 박히지 않은 PDF는 글자 지도(CMap)가 있어야 글자가 보이고 읽혀요. 툴킷에 함께 둔 파일을 모든 도구가 같이 써요.
+    const at = p => new URL(p, location.href).href;
+    const extra = { cMapUrl: at('vendor/pdfjs-cmaps-3.11.174/'), cMapPacked: true, standardFontDataUrl: at('vendor/pdfjs-fonts-3.11.174/'), useWorkerFetch: false };
+    // pdfjsLib의 속성은 바꿀 수 없어서, 같은 것을 물려받은 객체에 getDocument만 새로 얹어요.
+    const open = lib.getDocument.bind(lib), wrapped = Object.create(lib);
+    Object.defineProperty(wrapped, 'getDocument', { value: src => open(src && (src instanceof Uint8Array || src instanceof ArrayBuffer) ? { ...extra, data: src } : { ...extra, ...src }) });
+    return wrapped;
   })();
   pdfjsP.catch(() => { pdfjsP = null; });
   return pdfjsP;
+}
+// 이 쪽에서 글꼴을 읽지 못해 그리지도 읽지도 못한 글자가 있는지 봐요. 실패한 글꼴은 글꼴 정보 대신 오류로 남아요.
+async function fontTrouble(page) {
+  const L = await pdfjs(), ol = await page.getOperatorList(), ids = new Set();
+  ol.fnArray.forEach((f, i) => { if (f === L.OPS.setFont) ids.add(ol.argsArray[i][0]); });
+  let bad = 0;
+  for (const id of ids) { let o = null; try { o = page.commonObjs.get(id); } catch (e) { o = null; } if (!o || typeof o !== 'object' || !('loadedName' in o)) bad++; }
+  return bad;
 }
 /* 쪽 크게 보기: 미리보기가 작아서 내용으로 고르기 어려울 때 눌러서 크게 봐요. ←, →로 옆 쪽으로 넘겨요. */
 const ZM = { get: null, i: 0, n: 0, rot: 0, tok: 0, from: null };
@@ -1460,7 +1474,7 @@ $('zoomClose').addEventListener('click', () => $('zoomDlg').close());
 $('zoomDlg').addEventListener('keydown', e => { if (e.key === 'ArrowLeft') { e.preventDefault(); zoomGo(-1); } if (e.key === 'ArrowRight') { e.preventDefault(); zoomGo(1); } });
 $('zoomDlg').addEventListener('click', e => { if (e.target === $('zoomDlg')) $('zoomDlg').close(); });
 $('zoomDlg').addEventListener('close', () => { ZM.tok++; $('zoomBox').replaceChildren(); ZM.from?.focus?.(); });
-window.TK = { zoomPage, $, esc, kb, sleep, toast, say, saveFile, readBytes, wasUnlocked, isPdf, isImg, pdfjs, renderPage, dropZone, baseName, fillIcons, placeAll, loadAny, I, R, MIME, route, srvBase, srvHeaders, fetchT, isArtifact };
+window.TK = { fontTrouble, zoomPage, $, esc, kb, sleep, toast, say, saveFile, readBytes, wasUnlocked, isPdf, isImg, pdfjs, renderPage, dropZone, baseName, fillIcons, placeAll, loadAny, I, R, MIME, route, srvBase, srvHeaders, fetchT, isArtifact };
 route();
 requestAnimationFrame(placeAll);
 }
