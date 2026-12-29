@@ -233,7 +233,7 @@ async function renderPage(pdf, n, cssW, cv) {
    주소: #home, #cat-분류id, #search, #files, #도구id, #도구id-세부id (예: #pdf-merge), #settings */
 const { INPUTS, TOOLS } = window.TOOLKIT;
 // 더 붙은 도구(more.js): PDF를 그림으로, 사진 바꾸기, 쪽 번호·워터마크, QR 코드, 개인정보 가리기
-const MORE = ['pdf2img', 'imgconv', 'stamp', 'qr', 'redact', 'compress', 'clip', 'ocr', 'convert'];
+const MORE = ['pdf2img', 'imgconv', 'stamp', 'qr', 'redact', 'compress', 'clip', 'ocr', 'convert', 'compare'];
 const VIEWS = ['home', 'files', 'pdf', 'youtube', 'settings', ...MORE];
 const TOOL_VIEWS = ['pdf', 'youtube', ...MORE];
 const ALIAS = { merge: 'pdf-merge', split: 'pdf-split', pages: 'pdf-pages', crop: 'pdf-crop', server: 'settings', ideas: 'home', all: 'home' };
@@ -803,6 +803,7 @@ function stageHtml(sc) {
     case 'pages': return [0, 1, 2].map(i => `<span class="s-pp s-sm p${i}" style="--k:#5e5ce6"><i class="t"></i><i></i><i></i><i class="f"></i><i></i><em>${i + 1}쪽</em></span>`).join('')
       + `<span class="s-pp crop" style="--k:#5e5ce6"><i class="t"></i><i></i><i></i><i class="f"></i><i></i><i></i><span class="frame"></span></span>`;
     case 'convert': return `${['DOCX', 'PPTX', 'XLSX'].map((t, i) => `<span class="s-pp s-sm cv-in c${i}" style="--k:${['#2b579a', '#c43e1c', '#217346'][i]}"><i class="t"></i><i></i><i></i><i></i><em>${t}</em></span>`).join('')}<span class="s-pp cv-out" style="--k:#af52de"><i class="t"></i><i></i><i></i><i class="f"></i><i></i><i></i><em>PDF</em></span>`;
+    case 'review': return `<span class="s-pp cm-a" style="--k:#2f9e44"><i class="t"></i><i></i><i class="x"></i><i></i><i class="f"></i><i></i><em>옛 판</em></span><span class="s-pp cm-b" style="--k:#2f9e44"><i class="t"></i><i></i><i class="y"></i><i></i><i class="f"></i><i class="y"></i><em>새 판</em></span>`;
     case 'tidy': return `<span class="s-pp td" style="--k:#0f9bb8"><i class="t"></i><i></i><i></i><i class="f"></i><i></i><i></i><i></i><span class="scan"></span><b class="wt"><s>15MB</s>288KB</b></span>`;
     case 'image': return `<span class="im-sheet">${sheetSvg('#ffcc00')}</span><span class="im-photo"><i class="sun"></i><i class="hill"></i></span><span class="im-qr">${Array.from({ length: 25 }, (_, i) => `<i${[0, 1, 2, 4, 5, 6, 10, 12, 14, 18, 20, 22, 23, 24, 8, 16].includes(i) ? ' class="on"' : ''}></i>`).join('')}</span>`;
     case 'mark': return `<span class="s-pp mk" style="--k:#8a6a43"><i class="t"></i><i></i><i class="bar"></i><i></i><i class="f"></i><i class="bar s"></i><i></i><b class="seal">대외비</b><em>- 3 -</em></span>`;

@@ -769,7 +769,7 @@ def job_cancel(job_id: str, request: Request):
 
 
 # 툴킷 페이지 파일만 골라서 내려줘요. 폴더 전체를 열면 .git 같은 파일까지 보이게 돼요.
-WEB_FILES = {"index.html", "styles.css", "app.js", "pdfops.js", "tools.js", "more.js", "clip.js", "ocr.js", "convert.js", "pdfwork.js", "pdfmu.js", "favicon.svg", "favicon-32.png", "apple-touch-icon.png"}
+WEB_FILES = {"index.html", "styles.css", "app.js", "pdfops.js", "tools.js", "more.js", "clip.js", "ocr.js", "convert.js", "compare.js", "pdfwork.js", "pdfmu.js", "favicon.svg", "favicon-32.png", "apple-touch-icon.png"}
 # 배포하면 페이지(HTML)와 모양(css)·동작(js)이 늘 같은 판으로 맞아야 해요.
 # Cloudflare와 브라우저는 css·js를 따로 오래 보관해서, 새 HTML에 옛 css·js가 섞이면 화면이 깨져요.
 # 그래서 HTML이 부르는 css·js 주소에 파일 내용으로 만든 판 번호(?v=)를 붙여 내려주고,
