@@ -176,16 +176,21 @@
     if (isHangul(next)) return { part: !JOSA.includes(text.slice(e, we)), whole };
     return { part: true, whole };
   }
+  // p.text의 위치(UTF-16)를 units 번호로 바꿔요. 이모지처럼 두 칸짜리 글자가 있으면 둘이 달라요.
+  function uix(p, k) {
+    if (!p.u16) { p.u16 = []; let o = 0; p.units.forEach((u, i) => { for (let j = 0; j < u.ch.length; j++) p.u16[o++] = i; }); p.u16[o] = p.units.length; }
+    return p.u16[k] ?? p.units.length;
+  }
   function find(doc, word) {
     const out = [];
     if (!word) return out;
     for (const p of doc.paras) {
       let k = 0;
       while ((k = p.text.indexOf(word, k)) >= 0) {
-        const e = k + word.length, us = p.units.slice(k, e);
+        const e = k + word.length, us = p.units.slice(uix(p, k), uix(p, e));
         const fixed = us.some(u => u.rs == null);
         const { part, whole } = partOfWord(p.text, k, e);
-        out.push({ i: out.length, para: p, s: k, e, place: p.place, field: p.field, editable: !fixed, part, whole, del: us.some(u => u.del),
+        out.push({ i: out.length, para: p, s: k, e, us: uix(p, k), ue: uix(p, e), place: p.place, field: p.field, editable: !fixed, part, whole, del: us.some(u => u.del),
           before: p.text.slice(Math.max(0, k - 40), k).replace(/[\uFFFC]/g, ' '), hit: p.text.slice(k, e), after: p.text.slice(e, e + 40).replace(/[\uFFFC]/g, ' ') });
         k = e;
       }
@@ -246,17 +251,19 @@
     if (oldLen && s.length > oldLen) s = s.slice(0, oldLen);
     return s;
   }
-  async function apply(doc, picks, repl) {
+  async function apply(doc, picks, repl, extra) {
     const byEntry = new Map(), touched = new Set();
     const rep = escXml(repl);
     for (const m of picks) {
-      if (!m.editable) continue;
-      const p = m.para, us = p.units.slice(m.s, m.e);
+      if (!m.editable && !m.redact) continue;
+      const p = m.para, us = p.units.slice(m.us ?? m.s, m.ue ?? m.e), r = m.repl != null ? escXml(m.repl) : rep;
       const edits = byEntry.get(p.entry) || []; byEntry.set(p.entry, edits);
       let first = true;
       for (let a = 0; a < us.length;) {
-        let b = a; while (b + 1 < us.length && us[b + 1].node === us[a].node) b++;
-        edits.push([us[a].rs, us[b].re, first ? rep : '']);
+        // 탭 같은 특수 요소는 글자가 아니라서 그대로 두고, 그 앞뒤 글자만 고쳐요(가리기에서만 이런 곳을 고쳐요).
+        if (us[a].rs == null) { a++; continue; }
+        let b = a; while (b + 1 < us.length && us[b + 1].node === us[a].node && us[b + 1].rs != null) b++;
+        edits.push([us[a].rs, us[b].re, first ? r : '']);
         first = false; a = b + 1;
       }
       touched.add(p);
@@ -278,8 +285,9 @@
       const pi = doc.z.entries.find(e => e.name === 'Preview/PrvImage.png');
       if (pi) { const sz = pngSize(await entryBytes(doc.z, pi)); const png = await blankPng(sz?.w, sz?.h); if (png) changed.set(pi.name, png); }
     }
+    if (extra) for (const [name, b] of await extra(changed)) changed.set(name, b);
     const out = await writeZip(doc.z, changed);
-    return { bytes: out, changed: [...changed.keys()], count: picks.filter(m => m.editable).length, previewImage: changed.has('Preview/PrvImage.png') };
+    return { bytes: out, changed: [...changed.keys()], count: picks.filter(m => m.editable || m.redact).length, previewImage: changed.has('Preview/PrvImage.png') };
   }
 
   /* ---------------- 다시 열어 확인 ---------------- */
@@ -305,7 +313,146 @@
     return { left, other, bin: doc.bin, doc };
   }
 
-  const _t = { readZip, writeZip, load, find, apply, verify, parseParas, previewText, crc32, HwpxError, entryBytes };
+  /* ---------------- 개인정보 가리기 ----------------
+     고른 글자를 ■로 바꿔요. 바꾸는 방법은 낱말 바꾸기와 같아서 나머지 바이트는 그대로예요.
+     - 본문 밖(책갈피 이름, 링크 주소, 그림 설명 같은 속성과 글)에서 찾은 것도 같은 글자를 모두 ■로 바꿔요.
+     - 저장한 파일을 다시 열어 같은 방법으로 찾아서, 남겨 두기로 하지 않은 곳이 하나라도 남았으면 받지 않아요.
+     - 그림(BinData) 속 글자와 문서에 넣은 다른 파일은 찾지도 지우지도 못해요. */
+  // more.js의 PDF 가리기와 같은 찾기 규칙이에요. 고칠 때 둘을 함께 고쳐 주세요.
+  const PII = {
+    phone: { name: '전화번호', re: /(?<!\d[-.]?|\+)(?:\+82[-.\s]?(?:\(0\)\s?)?(?:1[016789]|2|[3-6][1-5]|70)[-.\s)]{0,2}\d{3,4}[-.\s]?\d{4}|\((?:02|0[3-6][1-5]|070|050[2-8])\)\s?\d{3,4}[-.\s]?\d{4}|(?:01[016789]|02|0[3-6][1-5]|070|050[2-8])[-.\s)]?\d{3,4}[-.\s]?\d{4}|1[5689]\d{2}[-.\s]\d{4})(?!\d|[-.]\d)/g },
+    email: { name: '이메일', re: /[\w.+-]+@[\w-]+(\.[\w-]+)+/g },
+    rrn: { name: '주민등록번호', re: /(?<!\d)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])[-\s]?[1-8]\d{6}(?!\d)/g }
+  };
+  const reEsc = w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  function rules(kinds, words) {
+    const r = kinds.filter(k => PII[k]).map(k => ({ name: PII[k].name, re: new RegExp(PII[k].re.source, 'g'), pat: true }));
+    for (const w of words) if (w.trim()) r.push({ name: w.trim(), re: new RegExp(reEsc(w.trim()).replace(/\s+/g, '\\s*'), 'gi'), pat: false });
+    return r;
+  }
+  const ctx = (t, a, b) => ({ before: t.slice(Math.max(0, a - 24), a).replace(/\uFFFC/g, ' '), after: t.slice(b, b + 24).replace(/\uFFFC/g, ' ') });
+  // 문서 글(본문, 표, 머리말, 각주, 메모, 문서 정보…)에서 찾아요.
+  function scanBody(doc, rs) {
+    const out = [], seen = new Set();
+    for (const p of doc.paras) {
+      if (!p.text) continue;
+      for (const r of rs) {
+        r.re.lastIndex = 0; let m;
+        while ((m = r.re.exec(p.text))) {
+          if (!m[0].length) { r.re.lastIndex++; continue; }
+          const s = m.index, e = s + m[0].length, k = `${p.id}:${s}:${e}`;
+          if (seen.has(k)) continue; seen.add(k);
+          out.push({ para: p, s, e, us: uix(p, s), ue: uix(p, e), text: m[0], why: r.name, place: p.place, field: p.field, del: p.units.slice(uix(p, s), uix(p, e)).some(u => u.del), ...ctx(p.text, s, e) });
+        }
+      }
+    }
+    return out;
+  }
+  // 본문 밖: 속성 값과, 글 칸(hp:t)·문서 정보 밖의 글. 미리보기 글은 고친 글로 다시 만들어서 빼요.
+  const OUT_PLACE = { 'hp:stringParam': '링크 주소·필드 값', 'hp:bookmark': '책갈피 이름', 'hp:fieldBegin': '책갈피·필드 이름', 'hh:style': '스타일 이름', 'hp:shapeComment': '그림·도형 설명', 'hh:trackChangeAuthor': '변경 기록의 사람 이름' };
+  const META_TAG = /^(opf:title|opf:meta|dc:\w+)$/;
+  function outsideSegs(name, s) {
+    const segs = [];
+    if (name === 'Preview/PrvText.txt') return segs;
+    if (!/\.(xml|hpf|rdf)$/i.test(name)) { segs.push({ entry: name, place: '문서 속 다른 글', v: s }); return segs; }
+    const re = /<!--[\s\S]*?-->|<\?[\s\S]*?\?>|<!\[CDATA\[[\s\S]*?\]\]>|<[^>]*>/g; let m, last = 0, inT = 0, inMeta = 0; const stack = [];
+    while (true) {
+      m = re.exec(s); const end = m ? m.index : s.length;
+      if (end > last && !inT && !inMeta) { const v = decEnt(s.slice(last, end)); if (v.trim()) segs.push({ entry: name, place: OUT_PLACE[stack[stack.length - 1]] || '문서 속 다른 글', v }); }
+      if (!m) break;
+      last = re.lastIndex;
+      const tag = m[0]; if (tag[1] === '!' || tag[1] === '?') continue;
+      const close = tag[1] === '/', self = tag.endsWith('/>'), nm = (tag.match(/^<\/?([^\s/>]+)/) || [])[1];
+      if (close) { if (nm === 'hp:t') inT = 0; if (META_TAG.test(nm)) inMeta = 0; stack.pop(); continue; }
+      let a; const ar = /([\w:]+)="([^"]*)"/g;
+      while ((a = ar.exec(tag))) { const v = decEnt(a[2]); if (v.trim()) segs.push({ entry: name, place: OUT_PLACE[nm] || `${nm} ${a[1]}`, v, attr: true }); }
+      if (!self) { stack.push(nm); if (nm === 'hp:t') inT = 1; if (META_TAG.test(nm)) inMeta = 1; }
+    }
+    return segs;
+  }
+  function scanOutside(doc, rs) {
+    const byText = new Map();
+    for (const [name, s] of doc.texts) for (const g of outsideSegs(name, s)) for (const r of rs) {
+      // 숫자만 있는 속성 값(번호, 크기)은 전화번호나 주민번호로 보지 않아요.
+      if (r.pat && g.attr && /^\d+$/.test(g.v)) continue;
+      r.re.lastIndex = 0; let m;
+      while ((m = r.re.exec(g.v))) {
+        if (!m[0].length) { r.re.lastIndex++; continue; }
+        const h = byText.get(m[0]) || { outside: true, text: m[0], why: r.name, places: [], n: 0, ...ctx(g.v, m.index, m.index + m[0].length) };
+        h.n++; if (!h.places.includes(g.place)) h.places.push(g.place); h.place = h.places.join(', '); byText.set(m[0], h);
+      }
+    }
+    return [...byText.values()];
+  }
+  // 가린 자리에 넣을 글: 기본은 길이를 숨기려고 늘 ■ 세 개, 고르면 글자 수만큼(띄어쓰기는 그대로).
+  const maskOf = (t, mode) => mode === 'len' ? t.replace(/[^\s\uFFFC]/gu, '■').replace(/\uFFFC/g, '') : '■■■';
+  // 본문 밖에서 같은 글자를 모두 ■로 바꿔요. 글 칸(hp:t)과 문서 정보는 위에서 고쳤으니 건드리지 않아요.
+  function scrubXml(s, strs, mode, hits) {
+    const re = /<!--[\s\S]*?-->|<\?[\s\S]*?\?>|<!\[CDATA\[[\s\S]*?\]\]>|<[^>]*>/g; let m, last = 0, inT = 0, inMeta = 0, out = '';
+    const swap = (v, attr) => { for (const t of strs) { const f = attr ? escXml(t).replace(/"/g, '&quot;') : escXml(t); if (v.includes(f)) { hits.n += v.split(f).length - 1; v = v.split(f).join(escXml(maskOf(t, mode))); } } return v; };
+    while (true) {
+      m = re.exec(s); const end = m ? m.index : s.length;
+      if (end > last) out += !inT && !inMeta ? swap(s.slice(last, end), false) : s.slice(last, end);
+      if (!m) break;
+      last = re.lastIndex;
+      const tag = m[0]; if (tag[1] === '!' || tag[1] === '?') { out += tag; continue; }
+      const close = tag[1] === '/', self = tag.endsWith('/>'), nm = (tag.match(/^<\/?([^\s/>]+)/) || [])[1];
+      if (close) { if (nm === 'hp:t') inT = 0; if (META_TAG.test(nm)) inMeta = 0; out += tag; continue; }
+      out += tag.replace(/="([^"]*)"/g, (q, v) => '="' + swap(v, true) + '"');
+      if (!self) { if (nm === 'hp:t') inT = 1; if (META_TAG.test(nm)) inMeta = 1; }
+    }
+    return out;
+  }
+  const WHO = /^(creator|lastsaveby|dc:creator)$/;
+  // hits: 가릴 곳(본문 hits와 본문 밖 hits). opts: { mode, who }
+  async function redact(doc, hits, opts = {}) {
+    const mode = opts.mode || 'fixed', body = hits.filter(h => !h.outside), clear = new Set();
+    if (opts.who) for (const p of doc.paras) if (p.meta && WHO.test(p.field || '') && p.text.trim()) clear.add(p);
+    // 문단마다 겹치는 곳을 하나로 합쳐요.
+    const byPara = new Map();
+    for (const h of body) { if (clear.has(h.para)) continue; (byPara.get(h.para) || byPara.set(h.para, []).get(h.para)).push(h); }
+    const picks = [];
+    for (const [p, l] of byPara) {
+      l.sort((a, b) => a.us - b.us);
+      let cur = null;
+      for (const h of l) { if (cur && h.us < cur.ue) cur.ue = Math.max(cur.ue, h.ue); else { cur = { para: p, us: h.us, ue: h.ue, redact: true }; picks.push(cur); } }
+    }
+    for (const m of picks) m.repl = maskOf(m.para.units.slice(m.us, m.ue).map(u => u.ch).join(''), mode);
+    for (const p of clear) picks.push({ para: p, us: 0, ue: p.units.length, redact: true, repl: '' });
+    const strs = [...new Set(hits.map(h => h.text.trim()).filter(t => [...t].length >= 2))].sort((a, b) => b.length - a.length);
+    const scrubbed = { n: 0 };
+    const r = await apply(doc, picks, '', async changed => {
+      const out = [];
+      if (!strs.length) return out;
+      for (const [name, s0] of doc.texts) {
+        if (name === 'Preview/PrvText.txt') continue;
+        const s = changed.has(name) ? td.decode(changed.get(name)) : s0;
+        const s2 = /\.(xml|hpf|rdf)$/i.test(name) ? scrubXml(s, strs, mode, scrubbed) : strs.reduce((v, t) => { const k = v.split(t).length - 1; scrubbed.n += k; return k ? v.split(t).join(maskOf(t, mode)) : v; }, s);
+        if (s2 !== s) out.push([name, te.encode(s2)]);
+      }
+      return out;
+    });
+    return { ...r, places: picks.length - clear.size, cleared: clear.size, scrubbed: scrubbed.n };
+  }
+  // 저장한 파일을 다시 열어 같은 규칙으로 찾아요. kept: 남겨 두기로 한 곳(고르지 않은 곳).
+  async function checkRedacted(bytes, rs, chosen, kept) {
+    const doc = await load(bytes), left = [], warn = [];
+    const keyOf = h => `${h.para.id}|${h.text}`, want = new Map();
+    for (const h of kept.filter(h => !h.outside)) want.set(keyOf(h), (want.get(keyOf(h)) || 0) + 1);
+    for (const h of scanBody(doc, rs)) { const k = keyOf(h), n = want.get(k) || 0; if (n) want.set(k, n - 1); else left.push(h); }
+    const keptOut = new Set(kept.filter(h => h.outside).map(h => h.text));
+    for (const h of scanOutside(doc, rs)) if (!keptOut.has(h.text)) left.push(h);
+    // 직접 고른 글이 다른 곳에도 나오면 알려 줘요(찾기 규칙에 없는 글이라 위에서 안 걸려요).
+    const keptN = t => kept.filter(h => h.text === t).length;
+    for (const t of new Set(chosen.filter(h => h.hand).map(h => h.text.trim()).filter(t => [...t].length >= 2))) {
+      const n = doc.paras.reduce((c, p) => c + (p.text.split(t).length - 1), 0) - keptN(t);
+      if (n > 0) warn.push({ text: t, n });
+    }
+    const bin = doc.bin.filter(n => !/\.(ole|bin)$/i.test(n)).length, ole = doc.bin.length - bin;
+    return { ok: !left.length, left, warn, bin, ole, doc };
+  }
+
+  const _t = { readZip, writeZip, load, find, apply, verify, parseParas, previewText, crc32, HwpxError, entryBytes, rules, scanBody, scanOutside, redact, checkRedacted, maskOf };
   const $ = id => (typeof document !== 'undefined' ? document.getElementById(id) : null);
   if (!$('v-hwpx')) { window.Hwpx = { _t }; return; }
 
@@ -424,4 +571,173 @@
     $('hxWord').focus();
   });
   window.Hwpx = { open, show() { window.fillIcons?.($('v-hwpx')); }, _t };
+
+  /* ---------------- 화면: 개인정보 가리기의 한글 문서 쪽 ----------------
+     가리기 화면(v-redact)은 PDF와 한글 문서를 함께 받아요. 한글 문서를 넣으면 PDF 쪽 대신 이 쪽이 보여요. */
+  if (!$('rxMain')) return;
+  const X = { name: '', size: 0, doc: null, hits: [], out: [], rs: [], done: null };
+  const PLACE_TAG = p => p.meta ? `문서 정보${p.field ? ' · ' + ({ creator: '작성자', lastsaveby: '마지막 저장', subject: '주제', description: '설명', keyword: '키워드' }[p.field] || p.field) : ' · 제목'}` : p.place === '본문' ? (p.depth ? '표·글상자 안' : '') : p.place;
+  const chosen = () => [...X.hits.filter(h => h.on), ...X.out.filter(h => h.on)];
+  function rxReady() {
+    const n = chosen().length, who = $('rxWho').checked && X.doc?.paras.some(p => p.meta && /^(creator|lastsaveby)$/.test(p.field || '') && p.text.trim());
+    $('rxCount').textContent = X.hits.length + X.out.length ? `가릴 곳 ${n}개${X.hits.length + X.out.length > n ? `, 뺀 곳 ${X.hits.length + X.out.length - n}개` : ''}` : '아직 가릴 곳이 없어요. 찾거나 직접 골라 주세요.';
+    show('rxAllRow', X.hits.length + X.out.length > 1);
+    const can = !!X.doc && (n > 0 || who);
+    $('rxGo').disabled = !can || !$('rxCheck').checked;
+    $('rxGoWhy').textContent = !X.doc ? '' : !can ? '가릴 곳을 찾거나 직접 골라 주세요.' : !$('rxCheck').checked ? '문서 전체를 확인했다고 표시하면 받을 수 있어요.' : '';
+  }
+  // 문단 하나를 그려요. 가릴 곳은 mark로 감싸요(겹치면 먼저 나온 곳에 붙여요).
+  const paraEl = new Map();
+  function drawPara(p) {
+    const el = paraEl.get(p.id); if (!el) return;
+    const t = p.text.replace(/\uFFFC/g, '▫'), hs = X.hits.filter(h => h.para === p).sort((a, b) => a.s - b.s);
+    let html = '', at = 0;
+    for (const h of hs) { if (h.e <= at) continue; const s0 = Math.max(h.s, at); html += esc(t.slice(at, s0)) + `<mark class="${h.on ? 'on' : 'off'}" data-h="${h.i}" title="${esc(h.why)}">${esc(t.slice(s0, h.e))}</mark>`; at = h.e; }
+    el.querySelector('.tx').innerHTML = html + esc(t.slice(at));
+  }
+  function drawDoc() {
+    paraEl.clear();
+    const box = $('rxDoc'), frag = document.createDocumentFragment();
+    for (const p of X.doc.paras) {
+      if (!p.text.trim() && !p.meta) continue;
+      if (p.meta && !p.text.trim()) continue;
+      const el = document.createElement('p'), tag = PLACE_TAG(p);
+      el.className = 'rxp' + (p.meta ? ' meta' : '') + (p.depth ? ' nest' : ''); el.dataset.p = p.id;
+      el.innerHTML = (tag ? `<span class="rxpl" contenteditable="false">${esc(tag)}</span>` : '') + '<span class="tx"></span>';
+      paraEl.set(p.id, el); frag.append(el);
+    }
+    box.replaceChildren(frag);
+    X.doc.paras.forEach(drawPara);
+  }
+  function drawList() {
+    // 문서 순서대로 보여 줘요. 보이지 않는 곳은 맨 뒤에.
+    const all = [...X.hits, ...X.out].map((h, k) => [h, k]).sort(([a], [b]) => (a.outside - b.outside) || (a.outside ? 0 : a.para.id - b.para.id || a.s - b.s));
+    $('rxList').innerHTML = all.map(([h, k]) => `<label class="hxhit${h.on ? ' on' : ''}" data-k="${k}">
+      <input type="checkbox" data-k="${k}" ${h.on ? 'checked' : ''}>
+      <span class="hxbody"><span class="hxplace">${esc(h.why)} · ${esc(h.outside ? `보이지 않는 곳(${h.place})${h.n > 1 ? ` ${h.n}곳` : ''}` : PLACE_TAG(h.para) || '본문')}${h.del ? ' · 지운 글(변경 기록)' : ''}</span>
+      <span class="hxctx">${esc(h.before)}<mark>${esc(h.text)}</mark>${esc(h.after)}</span></span></label>`).join('');
+  }
+  function redrawAll() { drawList(); X.doc.paras.forEach(drawPara); rxReady(); }
+  const hitOf = (p, s, e, why, hand) => ({ i: X.hits.length, para: p, s, e, us: uix(p, s), ue: uix(p, e), text: p.text.slice(s, e), why, hand, on: true, place: p.place, del: p.units.slice(uix(p, s), uix(p, e)).some(u => u.del), ...ctx(p.text, s, e) });
+  async function rxOpen(f) {
+    if (!f) return;
+    $('rdName').textContent = f.name; $('rdMeta').textContent = kb(f.size);
+    show('rdBar', true); show('rdDrop', false); show('rdMain', false); show('rxMain', true);
+    Object.assign(X, { name: f.name, size: f.size, doc: null, hits: [], out: [], done: null });
+    $('rxDoc').innerHTML = ''; $('rxList').innerHTML = ''; $('rxCheck').checked = false; show('rxReport', false);
+    say('rxMsg', ''); say('rxFindMsg', '여는 중이에요…'); rxReady();
+    if (/\.hwp$/i.test(f.name)) { say('rxFindMsg', ERR.hwp, 'err'); return; }
+    try {
+      X.doc = await load(new Uint8Array(await f.arrayBuffer()));
+      $('rdMeta').textContent = `한글 문서 · ${kb(f.size)} · 글 ${X.doc.sectionChars.toLocaleString()}자`;
+      drawDoc();
+      const pics = X.doc.bin.length;
+      $('rxNotCover').textContent = `그림 속 글자와 문서에 넣은 다른 파일은 찾지도 지우지도 못해요.${pics ? ` 이 문서에는 그림이나 개체가 ${pics}개 있어요. 그 안에 개인정보가 보이면 한글에서 직접 지워 주세요.` : ''}`;
+      await rxFind();
+    } catch (e) {
+      (e.code ? console.warn : console.error)(e); X.doc = null; rxReady();
+      say('rxFindMsg', ERR[e.code] || '파일을 열지 못했어요. 한글에서 HWPX로 다시 저장해 넣어 주세요.', 'err');
+    }
+  }
+  async function rxFind() {
+    if (!X.doc) return;
+    const kinds = [...document.querySelectorAll('#rxPat input:checked')].map(c => c.value), words = $('rxWords').value.split(/[,\n]/).map(w => w.trim()).filter(Boolean);
+    X.rs = rules(kinds, words);
+    // 직접 고른 곳은 그대로 두고, 찾은 곳만 새로 찾아요. 전에 뺀 곳은 다시 찾아도 빼 둔 채예요.
+    const offBefore = new Set([...X.hits, ...X.out].filter(h => !h.on && !h.hand).map(h => h.outside ? 'o|' + h.text : `${h.para.id}|${h.s}|${h.e}`));
+    const hand = X.hits.filter(h => h.hand);
+    X.hits = []; for (const h of hand) X.hits.push({ ...h, i: X.hits.length });
+    if (X.rs.length) for (const h of scanBody(X.doc, X.rs)) {
+      if (X.hits.some(o => o.hand && o.para === h.para && o.s <= h.s && o.e >= h.e)) continue;
+      X.hits.push({ ...h, i: X.hits.length, on: !offBefore.has(`${h.para.id}|${h.s}|${h.e}`) });
+    }
+    X.out = X.rs.length ? scanOutside(X.doc, X.rs).map(h => ({ ...h, on: !offBefore.has('o|' + h.text) })) : [];
+    $('rxCheck').checked = false; show('rxReport', false);
+    redrawAll();
+    const n = X.hits.filter(h => !h.hand).length + X.out.length;
+    say('rxFindMsg', !X.rs.length ? '찾을 낱말을 적거나 찾을 종류를 골라 주세요. 직접 골라 더할 수도 있어요.' : n ? `${n}곳을 찾았어요. 찾기는 놓칠 수 있으니 문서를 직접 확인해 주세요.${X.out.length ? ` 그중 ${X.out.length}곳은 링크 주소처럼 화면에 안 보이는 곳이에요.` : ''}` : '찾은 곳이 없어요. 문서를 직접 확인하고, 필요하면 글을 골라 더해 주세요.', n ? 'ok' : '');
+  }
+  // 직접 고르기: 문서 글에서 끌어 고른 범위를 문단마다 나눠 가릴 곳으로 더해요.
+  function selRanges() {
+    const sel = getSelection(); if (!sel.rangeCount || sel.isCollapsed) return [];
+    const r = sel.getRangeAt(0), out = [];
+    if (!$('rxDoc').contains(r.commonAncestorContainer)) return [];
+    for (const el of $('rxDoc').querySelectorAll('.rxp')) {
+      if (!r.intersectsNode(el)) continue;
+      const tx = el.querySelector('.tx'), p = X.doc.paras[+el.dataset.p], len = p.text.length;
+      const off = (node, o) => { const q = document.createRange(); q.selectNodeContents(tx); q.setEnd(node, o); return q.toString().length; };
+      // 고른 범위가 이 문단 앞에서 시작하면 0부터, 뒤에서 끝나면 끝까지예요.
+      const s = tx.contains(r.startContainer) ? off(r.startContainer, r.startOffset) : 0;
+      const e = tx.contains(r.endContainer) ? off(r.endContainer, r.endOffset) : r.comparePoint(tx, tx.childNodes.length) === 1 ? 0 : len;
+      // 앞뒤 빈칸은 빼요.
+      let a = Math.max(0, Math.min(s, len)), b = Math.max(a, Math.min(e, len));
+      while (a < b && /\s/.test(p.text[a])) a++; while (b > a && /\s/.test(p.text[b - 1])) b--;
+      // 두 칸짜리 글자(이모지)를 반으로 자르지 않아요.
+      if (a > 0 && /[\udc00-\udfff]/.test(p.text[a])) a--; if (b < len && /[\udc00-\udfff]/.test(p.text[b])) b++;
+      if (b > a) out.push([p, a, b]);
+    }
+    return out;
+  }
+  const selCheck = () => { const n = X.doc ? selRanges().reduce((c, [, a, b]) => c + b - a, 0) : 0; $('rxAddSel').disabled = !n; $('rxSelHint').textContent = n ? `고른 글 ${n}자를 가릴 곳에 더해요.` : '글을 끌어서 고르면 직접 더할 수 있어요.'; };
+  document.addEventListener('selectionchange', () => { if (!$('rxMain').hidden) selCheck(); });
+  $('rxAddSel').addEventListener('mousedown', e => e.preventDefault());
+  $('rxAddSel').addEventListener('click', () => {
+    const rs = selRanges(); if (!rs.length) return;
+    for (const [p, a, b] of rs) {
+      const same = X.hits.find(h => h.para === p && h.s === a && h.e === b);
+      if (same) same.on = true; else X.hits.push(hitOf(p, a, b, '직접 고름', true));
+    }
+    getSelection().removeAllRanges(); $('rxCheck').checked = false; show('rxReport', false); redrawAll(); selCheck();
+    say('rxFindMsg', `고른 글 ${rs.length > 1 ? rs.length + '곳' : ''}을 가릴 곳에 더했어요.`, 'ok');
+  });
+  $('rxDoc').addEventListener('click', e => {
+    const m = e.target.closest('mark[data-h]'); if (!m || !getSelection().isCollapsed) return;
+    const h = X.hits[+m.dataset.h]; h.on = !h.on; $('rxCheck').checked = false; show('rxReport', false); redrawAll();
+  });
+  $('rxList').addEventListener('change', e => {
+    const c = e.target.closest('input[data-k]'); if (!c) return;
+    const all = [...X.hits, ...X.out], h = all[+c.dataset.k]; h.on = c.checked; $('rxCheck').checked = false; show('rxReport', false);
+    c.closest('.hxhit').classList.toggle('on', h.on); if (!h.outside) drawPara(h.para); rxReady();
+  });
+  // 목록에서 본문 곳을 누르면 문서의 그 자리를 보여 줘요.
+  $('rxList').addEventListener('click', e => {
+    if (e.target.closest('input')) return; const l = e.target.closest('.hxhit'); if (!l) return;
+    const h = [...X.hits, ...X.out][+l.dataset.k]; if (h.outside) return;
+    const el = paraEl.get(h.para.id); if (!el) return;
+    const box = $('rxDoc'); box.scrollTo({ top: el.offsetTop - box.clientHeight / 3, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash');
+  });
+  $('rxAll').addEventListener('click', () => { [...X.hits, ...X.out].forEach(h => h.on = true); $('rxCheck').checked = false; redrawAll(); });
+  $('rxNone').addEventListener('click', () => { [...X.hits, ...X.out].forEach(h => h.on = false); $('rxCheck').checked = false; redrawAll(); });
+  $('rxFindGo').addEventListener('click', () => rxFind());
+  $('rxWords').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); rxFind(); } });
+  $('rxPat').addEventListener('change', () => rxFind());
+  for (const id of ['rxCheck', 'rxWho', 'rxMask']) $(id).addEventListener('change', () => { show('rxReport', false); rxReady(); });
+  $('rxGo').addEventListener('click', async () => {
+    const btn = $('rxGo'), pick = chosen(), kept = [...X.hits, ...X.out].filter(h => !h.on);
+    btn.disabled = true; say('rxMsg', '가리는 중이에요…'); show('rxReport', false);
+    try {
+      const r = await redact(X.doc, pick, { mode: $('rxMask').value, who: $('rxWho').checked });
+      say('rxMsg', '다시 열어 남은 곳을 확인하는 중이에요…');
+      const c = await checkRedacted(r.bytes, X.rs, pick, kept);
+      const rows = [];
+      if (!c.ok) {
+        rows.push(`<li class="warn">저장한 파일을 다시 열어 보니 가리기로 한 글이 <b>${c.left.length}곳</b> 남아 있어서 받지 않았어요: ${c.left.slice(0, 3).map(h => `"${esc(h.text)}"(${esc(h.place)})`).join(', ')}. 원본은 그대로예요. 문서를 한글에서 다시 저장해 넣거나, 관리자에게 알려 주세요.</li>`);
+        $('rxReport').innerHTML = rows.join(''); show('rxReport', true); say('rxMsg', '받지 않았어요. 아래 내용을 확인해 주세요.', 'err'); return;
+      }
+      const name = `${baseName(X.name)}_가림.hwpx`;
+      await saveFile(name, new Blob([r.bytes], { type: 'application/hwp+zip' }));
+      rows.push(`<li class="ok">문서 글 <b>${r.places}곳</b>을 ■로 바꿨어요${r.cleared ? `. 작성자 이름 ${r.cleared}곳도 지웠어요` : ''}.</li>`);
+      if (r.scrubbed) rows.push(`<li class="ok">링크 주소, 책갈피 이름처럼 보이지 않는 곳의 같은 글자 <b>${r.scrubbed}곳</b>도 ■로 바꿨어요.</li>`);
+      rows.push(`<li class="ok">저장한 파일을 다시 열어 찾아보니 가리기로 한 글이 남지 않았어요${kept.length ? `. 뺀 곳 ${kept.length}곳은 그대로예요` : ''}.</li>`);
+      for (const w of c.warn) rows.push(`<li class="warn">직접 고른 "${esc(w.text)}"이(가) 다른 곳에 <b>${w.n}곳</b> 더 있어요. 가려야 하면 낱말 칸에 적고 다시 찾아 주세요.</li>`);
+      if (r.previewImage) rows.push('<li>파일 탐색기의 미리보기 그림은 빈 그림으로 바꿨어요. 한글에서 한 번 저장하면 다시 생겨요.</li>');
+      rows.push(`<li>${c.bin + c.ole ? `그림이나 개체 ${c.bin + c.ole}개 속 글자는 확인하지 못했어요.` : '그림 속 글자는 확인하지 못해요.'} 한글에서 열어 가린 곳의 줄 나눔이 괜찮은지도 봐 주세요.</li>`);
+      $('rxReport').innerHTML = rows.join(''); show('rxReport', true);
+      say('rxMsg', `${name}을(를) 받았어요.`, 'ok');
+    } catch (e) {
+      console.error(e); say('rxMsg', '가리지 못했어요. 파일이 이 도구가 모르는 모양일 수 있어요. 원본은 그대로예요.', 'err');
+    } finally { rxReady(); }
+  });
+  window.HwpxRedact = { open: rxOpen, isMine: f => /\.hwpx?$/i.test(f?.name || ''), show() { rxReady(); } };
 })();

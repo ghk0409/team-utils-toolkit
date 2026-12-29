@@ -1065,3 +1065,22 @@ dialog.zoomdlg::backdrop{background:rgba(20,18,14,.55)}
 .smr-v{position:absolute;left:8px;top:8px;padding:3px 8px;border-radius:999px;background:rgba(29,29,31,.78);color:#fff;font-size:12.5px;font-weight:700;line-height:1.4;opacity:0;transition:opacity .2s ease}
 .smrot.on .smr-v,.smrot:focus-within .smr-v{opacity:1}
 @media(prefers-reduced-motion:reduce){.smr-line,.smr-v{transition:none}}
+/* 개인정보 가리기: 한글 문서 */
+.rxbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:10px}
+.rxbar .fine{margin:0}
+.rxdoc{max-height:min(72vh,860px);overflow:auto;padding:18px 22px;margin:0;font-size:15.5px;line-height:1.75;color:var(--ink);overscroll-behavior:contain;position:relative}
+.rxp{margin:0 0 8px;white-space:pre-wrap;overflow-wrap:anywhere;border-radius:6px}
+.rxp.nest{padding-left:14px;border-left:2px solid var(--hair)}
+.rxp.meta{font-size:13.5px;color:var(--charcoal)}
+.rxpl{display:inline-block;margin-right:8px;padding:0 6px;border-radius:5px;background:var(--soft);font-size:12px;font-weight:600;color:var(--steel);vertical-align:1px;user-select:none;-webkit-user-select:none}
+.rxp mark{cursor:pointer;border-radius:3px;padding:0 1px;color:inherit}
+.rxp mark.on{background:var(--ink);color:var(--surface)}
+.rxp mark.off{background:light-dark(#fff1b8,#5a4a10);text-decoration:line-through;text-decoration-color:var(--steel)}
+.rxp.flash{animation:rxflash 1.6s ease-out}
+@keyframes rxflash{from{background:color-mix(in srgb,var(--c,var(--primary)) 22%,transparent)}to{background:transparent}}
+.rxlist{display:grid;gap:8px;margin-top:12px;max-height:340px;overflow:auto;overscroll-behavior:contain}
+.rxlist:empty{display:none}
+.rxlist .hxhit{padding:10px 12px}
+.rxlist .hxctx{font-size:14px}
+#rxReport{margin-top:14px}
+@media (prefers-reduced-motion:reduce){.rxp.flash{animation:none;outline:2px solid var(--c,var(--primary))}}

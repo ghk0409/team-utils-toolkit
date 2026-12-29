@@ -660,19 +660,19 @@
  <div class="page">
  <nav class="crumb" aria-label="위치"><a href="#home" class="back"><span data-i="back"></span>홈으로</a></nav>
  <div class="th">
-  <div class="ph"><span class="pico" style="margin-top:20px"><span data-i="shield"></span></span><h1>개인정보 가리기</h1><p class="lead">가릴 곳을 칠하면 그 자리의 글자, 그림, 도형을 파일에서 지우고 까맣게 칠해요. 지운 글자는 복사나 검색으로도 꺼낼 수 없어요.</p></div>
+  <div class="ph"><span class="pico" style="margin-top:20px"><span data-i="shield"></span></span><h1>개인정보 가리기</h1><p class="lead">PDF와 한글 문서(HWPX)에서 이름, 연락처, 주민번호를 가려요. 가린 글자는 파일에서 지워서 복사나 검색으로도 꺼낼 수 없어요.</p></div>
   <div class="acts"><span class="badge ok"><span data-i="lock"></span>브라우저에서 처리</span></div>
  </div>
   <label class="drop" id="rdDrop">
-   <input type="file" id="rdFile" accept="application/pdf,.pdf">
+   <input type="file" id="rdFile" accept="application/pdf,.pdf,.hwpx,.hwp">
    <span class="dico" data-i="upload"></span>
-   <b>가릴 PDF를 놓거나 골라 주세요</b>
-   <span class="dsub">쪽을 끌어서 칠하거나, 낱말과 번호를 찾아서 칠해요</span>
+   <b>가릴 PDF나 한글 문서(HWPX)를 놓거나 골라 주세요</b>
+   <span class="dsub">낱말과 번호를 찾아서 가리고, 직접 골라 더할 수도 있어요</span>
   </label>
   <div class="card docbar" id="rdBar" hidden>
    <span class="ficon" data-i="doc"></span>
    <div class="nm"><b id="rdName"></b><span id="rdMeta"></span></div>
-   <label class="btn ghost sm">다른 파일<input type="file" id="rdSwap" accept="application/pdf,.pdf"></label>
+   <label class="btn ghost sm">다른 파일<input type="file" id="rdSwap" accept="application/pdf,.pdf,.hwpx,.hwp"></label>
   </div>
   <div class="rdgrid" id="rdMain" hidden>
    <div>
@@ -688,6 +688,7 @@
       <label class="chk"><input type="checkbox" value="email" checked> 이메일</label>
       <label class="chk"><input type="checkbox" value="rrn" checked> 주민등록번호</label>
      </div>
+     <p class="fine" style="margin-top:8px">전화번호는 휴대폰, 지역번호(괄호 포함), 070·050, +82, 1588·1644 같은 대표번호를 찾아요. 대표번호는 1588-1234처럼 띄우거나 줄을 그은 것만 찾아요. 금액이나 문서 번호로 잘못 잡지 않으려고요.</p>
      <div class="act"><button class="btn ghost sm" id="rdUndoAuto">찾은 곳 빼기</button><button class="btn ghost" id="rdFindGo">찾기</button></div>
      <p class="msg" id="rdFindMsg" aria-live="polite" style="margin-top:10px"></p>
      <p class="callout"><span data-i="warn"></span><span>찾기는 스캔본처럼 그림으로 된 글자나, 표 안에서 쪼개진 글자를 놓칠 수 있어요. 받기 전에 쪽마다 직접 확인해 주세요.</span></p>
@@ -701,6 +702,46 @@
      <label class="chk strong" style="margin-top:14px"><input type="checkbox" id="rdCheck"> 모든 쪽을 직접 확인했어요</label>
      <div class="act"><p class="msg" id="rdMsg" aria-live="polite"></p><button class="btn pri" id="rdGo" disabled>가려서 받기</button></div>
      <p class="fine" id="rdGoWhy"></p>
+    </div>
+   </aside>
+  </div>
+  <!-- 한글 문서(hwpx) 가리기: 같은 화면에서 문서 종류에 따라 바뀌어요 -->
+  <div class="rdgrid" id="rxMain" hidden>
+   <div>
+    <p class="fine rdhow">문서의 글이에요. 가릴 곳은 까맣게, 뺀 곳은 노랗게 보여요. 누르면 넣고 빼요.</p>
+    <div class="rxbar"><button type="button" class="btn ghost sm" id="rxAddSel" disabled><span data-i="plus"></span>고른 글 가리기</button><span class="fine" id="rxSelHint">글을 끌어서 고르면 직접 더할 수 있어요.</span></div>
+    <div class="rxdoc card" id="rxDoc" aria-label="문서 글"></div>
+   </div>
+   <aside class="rdside">
+    <div class="card pad">
+     <h3>찾아서 가리기</h3>
+     <label class="fld" style="margin-top:12px"><span>낱말 (쉼표로 여러 개)</span><input class="in" id="rxWords" placeholder="예: 홍길동, 서울시 강남구" autocomplete="off"></label>
+     <div class="checks" id="rxPat" style="margin-top:12px">
+      <label class="chk"><input type="checkbox" value="phone" checked> 전화번호</label>
+      <label class="chk"><input type="checkbox" value="email" checked> 이메일</label>
+      <label class="chk"><input type="checkbox" value="rrn" checked> 주민등록번호</label>
+     </div>
+     <p class="fine" style="margin-top:8px">전화번호는 휴대폰, 지역번호(괄호 포함), 070·050, +82, 1588·1644 같은 대표번호를 찾아요. 대표번호는 1588-1234처럼 띄우거나 줄을 그은 것만 찾아요. 금액이나 문서 번호로 잘못 잡지 않으려고요.</p>
+     <div class="act"><button class="btn ghost" id="rxFindGo">찾기</button></div>
+     <p class="msg" id="rxFindMsg" aria-live="polite" style="margin-top:10px"></p>
+     <p class="callout"><span data-i="warn"></span><span>찾기는 놓칠 수 있어요. 받기 전에 문서를 처음부터 끝까지 직접 확인해 주세요.</span></p>
+    </div>
+    <div class="card pad">
+     <h3>가릴 곳</h3>
+     <p class="fine" id="rxCount" style="margin-top:8px">아직 가릴 곳이 없어요</p>
+     <div class="rxlist" id="rxList"></div>
+     <div class="act" id="rxAllRow" hidden><button class="btn ghost sm" id="rxNone">모두 빼기</button><button class="btn ghost sm" id="rxAll">모두 가리기</button></div>
+    </div>
+    <div class="card pad">
+     <h3>받기</h3>
+     <label class="fld" style="margin-top:12px"><span>가린 자리</span><select class="in" id="rxMask"><option value="fixed" selected>■■■ 로 (글자 수를 숨겨요)</option><option value="len">글자 수만큼 ■ 로</option></select></label>
+     <label class="chk" style="margin-top:12px"><input type="checkbox" id="rxWho" checked> 문서 정보의 작성자 이름도 지우기</label>
+     <p class="fine" style="margin-top:10px">가린 글자는 표, 머리말, 각주, 메모, 지운 글(변경 기록)에서도 지워요. 책갈피 이름이나 링크 주소처럼 보이지 않는 곳에 같은 글자가 있으면 그것도 ■로 바꿔요. 원본은 그대로 두고 새 파일로 받아요.</p>
+     <p class="callout"><span data-i="info"></span><span id="rxNotCover">그림 속 글자와 문서에 넣은 다른 파일은 찾지도 지우지도 못해요.</span></p>
+     <label class="chk strong" style="margin-top:14px"><input type="checkbox" id="rxCheck"> 문서 전체를 직접 확인했어요</label>
+     <div class="act"><p class="msg" id="rxMsg" aria-live="polite"></p><button class="btn pri" id="rxGo" disabled>가려서 받기</button></div>
+     <p class="fine" id="rxGoWhy"></p>
+     <ul class="hxreport" id="rxReport" hidden></ul>
     </div>
    </aside>
   </div>

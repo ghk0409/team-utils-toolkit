@@ -783,7 +783,7 @@ const isOffice = f => /\.(docx?|odt|rtf|xlsx?|ods|csv|pptx?|odp)$/i.test(f.name)
 const isHwp = f => /\.hwpx?$/i.test(f.name);
 const kindOf = f => isPdf(f) ? 'pdf' : isImg(f) ? 'img' : isMedia(f) ? 'media' : isOffice(f) ? 'office' : isHwp(f) ? 'hwpx' : null;
 const ACTS = () => TOOLS.flatMap(t => t.subs ? t.subs.map(([sid, tab, d, act, takes]) => ({ tool: t, sid, title: act || tab, desc: d || '', takes: takes || t.takes, href: `#${t.id}-${sid}`, ready: t.status === 'ready' }))
-  : [{ tool: t, sid: null, title: t.name, desc: t.desc, takes: t.takes, href: '#' + t.id, ready: t.status === 'ready' }]);
+  : [t.takes, ...(t.also || [])].map(k => ({ tool: t, sid: null, title: t.name, desc: t.desc, takes: k, href: '#' + t.id, ready: t.status === 'ready' })));
 function markTop(view) { document.querySelectorAll('.top a[href^="#"]').forEach(a => a.getAttribute('href').slice(1) === view ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')); }
 function josa(w, a, b) {
   const s = String(w).trim(), d = s.slice(-1), c = s.charCodeAt(s.length - 1);
@@ -876,6 +876,7 @@ function needText(a) {
   if (a.takes.includes('yt')) return any ? '지금 든 것은 유튜브 주소가 아니에요. 맨 위에 주소를 붙여 넣으면 그 영상으로 바로 받아요.' : '맨 위에 유튜브 주소를 붙여 넣으면 그 영상으로 바로 받아요.';
   if (a.min) return f.length ? `${a.min}개 이상 들면 바로 합칠 수 있어요. 지금은 ${f.length}개예요.` : '맨 위에서 PDF나 사진을 두 개 이상 들면 그 파일들로 바로 합쳐요.';
   if (a.takes.includes('link')) return '열고 링크나 글자를 넣으면 바로 만들어져요.';
+  if (a.takes.includes('hwpx') && a.takes.includes('pdf')) return any ? '지금 든 것 중에 PDF나 한글 문서가 없어요. PDF나 HWPX를 들면 그 파일로 바로 열려요.' : '맨 위에서 PDF나 한글 문서(HWPX)를 들면 그 파일이 들어간 채로 열려요.';
   if (a.takes.includes('hwpx')) return any ? '지금 든 것 중에 한글 문서가 없어요. HWPX 파일을 들면 그 파일로 바로 열려요.' : '맨 위에서 한글 문서(HWPX)를 들면 그 파일이 들어간 채로 열려요.';
   if (a.takes.includes('office')) return any ? '지금 든 것 중에 Word, PowerPoint, Excel 문서가 없어요. 문서를 들면 그 파일로 바로 열려요.' : '맨 위에서 Word, PowerPoint, Excel 문서를 들면 그 파일이 들어간 채로 열려요.';
   if (a.takes.includes('media')) return any ? '지금 든 것 중에 영상이나 녹음이 없어요. MP4나 MP3를 들면 그 파일로 바로 열려요.' : '맨 위에서 영상이나 녹음 파일을 들면 그 파일이 들어간 채로 열려요.';
