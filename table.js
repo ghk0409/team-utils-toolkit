@@ -270,6 +270,8 @@
     const t = String(s ?? '').trim();
     if (!t) return null;
     if (/^0\d/.test(t.replace(/^[-+]/, '')) && !/^0[.,]/.test(t)) return { s: t };
+    // 엑셀은 숫자를 15자리까지만 지켜요. 주문·카드·송장 번호처럼 더 긴 숫자는 끝자리가 0으로 바뀌니 글로 넣어요.
+    if ((t.match(/\d/g) || []).length > 15) return { s: t };
     let m = t.match(/^\(([\d,]+)(\.\d+)?\)$/); if (m && validCommas(m[1])) return { n: -+(m[1].replace(/,/g, '') + (m[2] || '')), comma: m[1].includes(','), dec: (m[2] || '').length - 1 };
     m = t.match(/^([-+−]?)([\d,]+(\.\d+)?)%$/); if (m && validCommas(m[2])) return { n: (m[1] === '-' || m[1] === '−' ? -1 : 1) * +m[2].replace(/,/g, '') / 100, pct: (m[3] || '').length > 1 ? 2 : 1 };
     m = t.match(/^([-+−]?)([\d,]+)(\.\d+)?$/); if (m && validCommas(m[2])) return { n: (m[1] === '-' || m[1] === '−' ? -1 : 1) * +(m[2].replace(/,/g, '') + (m[3] || '')), comma: m[2].includes(','), dec: (m[3] || '').length - 1 };
@@ -309,7 +311,13 @@
     bodies.forEach((b, i) => add(`xl/worksheets/sheet${i + 1}.xml`, b));
     return PdfOps.zip(files);
   }
-  const csv = rows => '\ufeff' + rows.map(r => r.map(v => { v = String(v ?? ''); return /[",\n\r]/.test(v) || /^[=+\-@]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(',')).join('\r\n') + '\r\n';
+  // 수식처럼 시작하는 글(= + - @, 탭)은 앞에 ' 를 붙여 엑셀이 수식으로 돌리지 않게 해요. -1,200 같은 진짜 숫자는 그대로 둬요.
+  const csvCell = v => {
+    v = String(v ?? '');
+    if (/^[=+\-@\t\r\uff1d\uff0b\uff0d\uff20]/.test(v) && cellValue(v)?.n == null) v = "'" + v;
+    return /[",\n\r]/.test(v) || /^[=+\-@]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
+  };
+  const csv = rows => '\ufeff' + rows.map(r => r.map(csvCell).join(',')).join('\r\n') + '\r\n';
 
   /* ---------- 화면 ---------- */
   if (!$ || !$('v-table')) { window.Tbl = { _t: { readPage, extract, joinTables, cellValue, xlsx, csv } }; return; }
@@ -341,7 +349,7 @@
     $('tbList').innerHTML = n ? T.view.map((t, i) => `<div class="card tbcard" data-i="${i}">
       <div class="tbhead"><label class="chk"><input type="checkbox" data-keep="${i}" ${t.keep ? 'checked' : ''}> <b>표 ${i + 1}</b></label>
         <span class="fine">${t.pages.length > 1 ? `${t.pages[0]}~${t.pages[t.pages.length - 1]}쪽` : `${t.pages[0]}쪽`} · ${t.rows.length}줄 × ${t.rows[0].length}칸 · ${t.kind === 'ruled' ? '칸 선이 있는 표' : '칸 선이 없는 표, 칸 나눔을 확인해 주세요'}${t.merges.length ? ` · 합친 칸 ${t.merges.length}개` : ''}</span>
-        <span class="row"><label class="chk"><input type="checkbox" data-head="${i}" ${t.head ? 'checked' : ''}> 첫 줄은 머리 줄</label><button type="button" class="btn ghost sm" data-csv="${i}">CSV</button></span></div>
+        <span class="row"><label class="chk"><input type="checkbox" data-head="${i}" ${t.head ? 'checked' : ''}> 첫 줄은 머리 줄</label><span class="tbcsv"><button type="button" class="btn ghost sm" data-csv="${i}" aria-describedby="tbCsvNote${i}">CSV</button><small id="tbCsvNote${i}">엑셀에서 바로 열면 007의 0이나 긴 번호 끝자리가 바뀌어요. 그런 값은 '엑셀로 받기'가 지켜요</small></span></span></div>
       <div class="tbwrap">${grid(t, i)}</div></div>`).join('')
       : `<div class="card pad"><p>표를 찾지 못했어요. 그림으로 들어간 표나 스캔본은 글자 인식을 먼저 해야 해요. 칸 선도 칸 사이 빈 띠도 없는 글은 표로 보지 않아요.</p></div>`;
     $('tbOut').hidden = false; placeAll?.();

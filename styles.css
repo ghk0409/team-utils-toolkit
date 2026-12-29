@@ -1008,3 +1008,7 @@ dialog.zoomdlg::backdrop{background:rgba(20,18,14,.55)}
 .tbgrid td.num{text-align:right;font-variant-numeric:tabular-nums}
 .tbgrid td:focus{outline:2px solid var(--sc,var(--primary));outline-offset:-2px;background:color-mix(in srgb,var(--sc,var(--primary)) 6%,var(--surface))}
 .tbgrid.head tbody tr:first-child td{font-weight:700;background:color-mix(in srgb,var(--sc,var(--primary)) 7%,var(--surface))}
+
+.tbcsv{display:inline-flex;align-items:center;gap:8px}
+.tbcsv small{max-width:260px;font-size:12px;line-height:1.35;color:var(--steel)}
+@media (max-width:640px){.tbcsv{flex-direction:row-reverse}.tbcsv small{max-width:none}}
