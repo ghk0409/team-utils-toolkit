@@ -72,12 +72,13 @@ window.TOOLKIT = {
         { name: '개인정보 가리기', lines: ['보이면 안 될 곳은', '까맣게'], lead: '이름, 연락처, 주민번호를 가리고, 가린 곳의 글자와 그림은 파일에서 지워요. 나머지 글자는 그대로 검색돼요.', tags: ['직접 칠하기', '찾아서 가리기', '원문 안 남김'], act: 1 }
       ], views: ['stamp', 'redact'] },
     { id: 'yt', name: '소리·영상 받기', color: '#ff9500', ink: '#1d1d1f', lines: ['영상에서', '소리만 쏙'], stage: 'yt',
-      lead: '유튜브 주소로 MP3나 MP4를 받고, 받은 파일에서 필요한 장면만 잘라요.', tags: ['유튜브', '자르기·GIF'], note: '연구·분석용 사내 전용이에요. 받은 파일은 밖에 다시 올리지 말아 주세요.',
-      acts: [{ href: '#youtube-audio', label: '이 영상에서 소리 받기', idle: '소리 받기 열기', takes: ['yt'] }, { href: '#youtube-video', label: '이 영상 그대로 받기', idle: '영상 받기 열기', takes: ['yt'] }, { href: '#clip', label: '이 파일 자르기', idle: '자르기·GIF 열기', takes: ['media'] }],
+      lead: '유튜브 주소로 MP3나 MP4, 자막을 받고, 받은 파일에서 필요한 장면만 잘라요.', tags: ['유튜브', '자르기·GIF'], note: '연구·분석용 사내 전용이에요. 받은 파일은 밖에 다시 올리지 말아 주세요.',
+      acts: [{ href: '#youtube-audio', label: '이 영상에서 소리 받기', idle: '소리 받기 열기', takes: ['yt'] }, { href: '#youtube-video', label: '이 영상 그대로 받기', idle: '영상 받기 열기', takes: ['yt'] }, { href: '#youtube-subs', label: '이 영상 자막 받기', idle: '자막 받기 열기', takes: ['yt'] }, { href: '#clip', label: '이 파일 자르기', idle: '자르기·GIF 열기', takes: ['media'] }],
       steps: [
         { name: '소리 받기', lines: ['영상에서', '소리만 쏙'], lead: '강연, 인터뷰, 회의 녹화를 MP3, M4A, WAV로 받아요. 음질과 필요한 구간만 골라 받을 수 있어요.', tags: ['MP3, M4A, WAV', '음질 선택', '구간 선택'], act: 0 },
         { name: '영상 받기', lines: ['영상은', '화질 그대로'], lead: '연구 자료로 쓸 영상을 MP4로 받아요. 4K부터 360p까지 화질과 필요한 구간을 골라요.', tags: ['MP4', '화질 선택', '구간 선택'], act: 1 },
-        { name: '자르기·GIF', lines: ['필요한 장면만', '잘라 내고'], lead: '받은 영상이나 녹음에서 필요한 부분만 잘라요. 짧은 장면은 GIF로 만들어 문서나 메신저에 붙여요.', tags: ['다시 변환 없이 빠르게', 'GIF', '브라우저 안'], act: 2 }
+        { name: '자막 받기', lines: ['말은', '글로 읽고'], lead: '강연과 인터뷰의 자막을 글로 읽고 검색해요. 올린 사람이 단 자막인지 자동 자막인지 구분해서 보여 주고, TXT나 SRT로 받아요.', tags: ['TXT, SRT', '언어 선택', '자막 있는 영상만'], act: 2 },
+        { name: '자르기·GIF', lines: ['필요한 장면만', '잘라 내고'], lead: '받은 영상이나 녹음에서 필요한 부분만 잘라요. 짧은 장면은 GIF로 만들어 문서나 메신저에 붙여요.', tags: ['다시 변환 없이 빠르게', 'GIF', '브라우저 안'], act: 3 }
       ], views: ['youtube', 'clip'] },
     { id: 'soon', name: '곧 생길 일', color: '#34c759', ink: '#08210f', lines: ['곧 생길', '도구들'], stage: 'soon',
       lead: '사내 서버로 처리할 도구들이에요. 생기면 맞는 장면에 걸음으로 더해져요.', tags: ['준비 중'], acts: [], views: [] }
@@ -88,9 +89,9 @@ window.TOOLKIT = {
       subs: [['merge', '합치기', '순서를 정해 한 파일로', '하나로 합치기', 'pdf'], ['split', '나누기', '범위나 쪽수로 여러 파일로', '나누기', 'pdf'], ['pages', '페이지 편집', '쪽 순서 바꾸기, 돌리기, 빼기', '쪽 정리하기', 'pdf'], ['crop', '자르기', '여백과 머리말 잘라 내기', '여백 자르기', 'pdf'], ['merge', '합치기', '사진을 한 장씩 쪽으로', 'PDF로 만들기', 'img']],
       keys: 'pdf merge split crop rotate 합치기 병합 나누기 분할 추출 회전 삭제 순서 자르기 여백' },
     { id: 'youtube', cat: 'media', icon: 'video', name: '유튜브 추출', where: 'server', status: 'ready',
-      desc: '연구용 영상을 MP4로, 강연·인터뷰를 MP3·M4A·WAV로 받아요. 화질과 구간을 고를 수 있어요.',
-      subs: [['video', '영상 받기', 'MP4, 화질과 구간 선택', '영상으로 받기', 'yt'], ['audio', '오디오 받기', 'MP3, M4A, WAV', '소리만 받기', 'yt']],
-      keys: 'youtube 유튜브 영상 오디오 mp4 mp3 m4a wav 다운로드 추출 음성' },
+      desc: '연구용 영상을 MP4로, 강연·인터뷰를 MP3·M4A·WAV로 받아요. 자막은 글로 읽고 TXT·SRT로 받아요.',
+      subs: [['video', '영상 받기', 'MP4, 화질과 구간 선택', '영상으로 받기', 'yt'], ['audio', '오디오 받기', 'MP3, M4A, WAV', '소리만 받기', 'yt'], ['subs', '자막 받기', '글로 읽기, TXT, SRT', '자막 받기', 'yt']],
+      keys: 'youtube 유튜브 영상 오디오 mp4 mp3 m4a wav 다운로드 추출 음성 자막 subtitle caption srt 대본 스크립트 받아쓰기 텍스트' },
     { id: 'pdf2img', cat: 'doc', icon: 'img', name: 'PDF를 그림으로', takes: 'pdf', where: 'browser', status: 'ready',
       desc: '쪽마다 PNG·JPG로 내보내요. 발표 자료나 메신저에 붙일 때 좋아요.', keys: 'pdf image png jpg 이미지 그림 변환 캡처' },
     { id: 'stamp', cat: 'doc', icon: 'stamp', name: '쪽 번호, 워터마크 넣기', where: 'browser', status: 'ready',

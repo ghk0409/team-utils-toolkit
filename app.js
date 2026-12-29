@@ -251,7 +251,7 @@ function route() {
   if (view === 'home') requestAnimationFrame(() => allThumbs());
   const t = TOOLS.find(x => x.id === view);
   if (view === 'pdf') showSub(sub && ['merge', 'split', 'pages', 'crop'].includes(sub) ? sub : curSub.pdf);
-  if (view === 'youtube') { ytTab(sub === 'audio' || sub === 'video' ? sub : curSub.youtube); checkServer(); }
+  if (view === 'youtube') { ytTab(['audio', 'video', 'subs'].includes(sub) ? sub : curSub.youtube); checkServer(); }
   if (MORE.includes(view)) window.More?.show(view, sub);
   markTop(view);
   $('rail').hidden = view !== 'home';
@@ -806,7 +806,7 @@ function stageHtml(sc) {
     case 'tidy': return `<span class="s-pp td" style="--k:#0f9bb8"><i class="t"></i><i></i><i></i><i class="f"></i><i></i><i></i><i></i><span class="scan"></span><b class="wt"><s>15MB</s>288KB</b></span>`;
     case 'image': return `<span class="im-sheet">${sheetSvg('#ffcc00')}</span><span class="im-photo"><i class="sun"></i><i class="hill"></i></span><span class="im-qr">${Array.from({ length: 25 }, (_, i) => `<i${[0, 1, 2, 4, 5, 6, 10, 12, 14, 18, 20, 22, 23, 24, 8, 16].includes(i) ? ' class="on"' : ''}></i>`).join('')}</span>`;
     case 'mark': return `<span class="s-pp mk" style="--k:#8a6a43"><i class="t"></i><i></i><i class="bar"></i><i></i><i class="f"></i><i class="bar s"></i><i></i><b class="seal">대외비</b><em>- 3 -</em></span>`;
-    case 'yt': return `<span class="vframe"><span class="vplay">${I.play}</span><span class="vbar"><i class="vsel"></i><i class="vhead"></i></span><span class="vq"><b>1080p</b><b>720p</b><b>480p</b></span></span><span class="wave">${Array.from({ length: 22 }, (_, i) => `<i style="--h:${[30, 55, 80, 45, 95, 60, 35, 70, 100, 50, 25, 65, 90, 40, 75, 55, 85, 30, 60, 45, 70, 35][i]}"></i>`).join('')}</span>`;
+    case 'yt': return `<span class="vframe"><span class="vplay">${I.play}</span><span class="vbar"><i class="vsel"></i><i class="vhead"></i></span><span class="vq"><b>1080p</b><b>720p</b><b>480p</b></span><span class="vcap"><i></i><i></i></span></span><span class="vlines"><i></i><i></i><i></i></span><span class="wave">${Array.from({ length: 22 }, (_, i) => `<i style="--h:${[30, 55, 80, 45, 95, 60, 35, 70, 100, 50, 25, 65, 90, 40, 75, 55, 85, 30, 60, 45, 70, 35][i]}"></i>`).join('')}</span>`;
     default: return TOOLS.filter(t => t.status === 'soon').slice(0, 4).map((t, i) => `<span class="s-pp s-sm s-soon s${i}" style="--k:#34c759"><i class="t"></i><i></i><i></i><em>${esc(t.name.split(/[ ,]/)[0])}</em></span>`).join('');
   }
 }
@@ -1099,7 +1099,11 @@ $('ytKind').addEventListener('click', e => { const b = e.target.closest('button'
 function ytTab(t) {
   curSub.youtube = t;
   document.querySelectorAll('#ytSubs a').forEach(a => a.setAttribute('aria-selected', a.dataset.s === t));
-  $('ytKindF').hidden = t === 'video';
+  const subsOn = t === 'subs';
+  $('ytSubBox').hidden = !subsOn; $('ytSubOut').hidden = !subsOn || !SUB.cues;
+  $('v-youtube').classList.toggle('subs-on', subsOn);
+  $('ytKindF').hidden = t === 'video' || subsOn;
+  if (subsOn) return;
   if (t === 'video') setKind('video'); else if (ytKind === 'video') setKind('mp3');
 }
 function setSt(cls, label, txt) { const s = $('ytSt'); s.className = 'st ' + cls; s.querySelector('span').textContent = label; $('ytStTxt').textContent = txt; }
@@ -1181,15 +1185,91 @@ $('ytInfoGo').addEventListener('click', async () => {
     const r = await fetchT(srvBase() + '/api/info?url=' + encodeURIComponent(url), { headers: srvHeaders() }, 30000);
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.detail || '정보를 불러오지 못했어요.');
-    showInfo(j); say('ytMsg', j.live ? '생방송은 받을 수 없어요.' : '형식을 고르고 받아 주세요.', j.live ? 'err' : '');
+    showInfo(j); subList(j.subs || [], url); say('ytMsg', j.live ? '생방송은 받을 수 없어요.' : curSub.youtube === 'subs' ? '' : '형식을 고르고 받아 주세요.', j.live ? 'err' : '');
   } catch (e) { say('ytMsg', netMsg(e, '서버 응답이 너무 늦어요.'), 'err'); }
 });
 $('ytRe').addEventListener('click', () => checkServer());
 $('ytDemo').addEventListener('click', () => {
   if (!$('ytUrl').value) $('ytUrl').value = 'https://www.youtube.com/watch?v=예시';
   showInfo({ title: 'UX 리서치 세미나: 인터뷰 결과를 정리하는 법 (예시)', channel: '예시 채널', duration: 3725, heights: [1080, 720, 480, 360] }, true);
+  subList([{ id: 'm:ko', lang: 'ko', name: '한국어', kind: 'manual' }, { id: 'a:en-orig', lang: 'en', name: '영어', kind: 'auto' }], '', true);
   say('ytMsg', '예시 화면이에요. 사내 서버를 연결하면 실제 영상 정보가 이 자리에 나와요.');
 });
+/* ---------- 자막 받기: 서버가 자막 주소에서 글만 가져와요. 영상은 받지 않아요. ---------- */
+const SUB_KIND = { manual: ['올린 사람이 단 자막', ''], auto: ['자동 자막', '말소리로 만든 것'], translated: ['자동 번역', '자동 자막을 옮긴 것'] };
+const SUB = { list: [], pick: '', url: '', demo: false, cues: null, track: null, title: '' };
+function subList(list, url, demo = false) {
+  Object.assign(SUB, { list, url, demo, pick: '' });
+  const rank = t => (t.kind === 'manual' ? 0 : t.kind === 'auto' ? 2 : 4) + (t.lang === 'ko' ? 0 : 1);
+  const sorted = [...list].sort((a, b) => rank(a) - rank(b));
+  SUB.pick = sorted[0]?.id || '';
+  $('ytSubList').innerHTML = sorted.map(t => `<button type="button" role="radio" class="subpick k-${t.kind}" data-id="${esc(t.id)}" aria-checked="${t.id === SUB.pick}"><b>${esc(t.name)}</b><span>${SUB_KIND[t.kind][0]}${SUB_KIND[t.kind][1] ? ` · ${SUB_KIND[t.kind][1]}` : ''}</span></button>`).join('');
+  $('ytSubNone').innerHTML = list.length ? '' : '이 영상에는 자막이 없어요. 올린 사람이 단 자막도, 유튜브가 만든 자동 자막도 없어요.';
+  $('ytSubNone').hidden = !!list.length;
+  $('ytSubGo').disabled = !list.length;
+  say('ytSubMsg', list.length ? `자막 ${list.length}개가 있어요. 하나를 고르고 불러와 주세요.` : '');
+}
+$('ytSubList').addEventListener('click', e => {
+  const b = e.target.closest('.subpick'); if (!b) return;
+  SUB.pick = b.dataset.id;
+  document.querySelectorAll('#ytSubList .subpick').forEach(x => x.setAttribute('aria-checked', x === b));
+});
+$('ytSubList').addEventListener('keydown', e => {
+  if (!['ArrowDown', 'ArrowRight', 'ArrowUp', 'ArrowLeft'].includes(e.key)) return;
+  const bs = [...document.querySelectorAll('#ytSubList .subpick')], i = bs.indexOf(document.activeElement); if (i < 0) return;
+  e.preventDefault(); const n = bs[(i + (e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : bs.length - 1)) % bs.length]; n.focus(); n.click();
+});
+const DEMO_CUES = [[0, 4.2, '안녕하세요, 오늘은 사용자 인터뷰를 정리하는 법을 이야기해 볼게요.'], [4.2, 9, '인터뷰가 끝나면 녹음을 바로 글로 옮겨 두는 게 첫 번째예요.'], [9, 13.5, '기억은 하루만 지나도 흐려지거든요.'], [15, 20, '두 번째는 말한 그대로와 내 해석을 나눠 적는 거예요.'], [20, 25.5, '해석은 나중에 바뀔 수 있지만, 말한 그대로는 바뀌지 않아요.'], [27, 32, '마지막으로 비슷한 말끼리 묶어서 주제를 찾아요.']];
+const clock = (t, srt) => { const h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), s = Math.floor(t % 60), ms = Math.round((t % 1) * 1000);
+  return srt ? `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')},${String(ms).padStart(3, '0')}` : (h ? `${h}:${String(m).padStart(2, '0')}` : m) + ':' + String(s).padStart(2, '0'); };
+/* 읽기 좋게: 2초 넘게 쉬거나 문장이 끝나고 글이 길어지면 문단을 나눠요. 자동 자막의 짧은 줄도 한 문단으로 이어져요. */
+function subParas(cues) {
+  const out = []; let cur = null;
+  for (const [a, b, t] of cues) {
+    const line = t.replace(/\s*\n\s*/g, ' ').trim(); if (!line) continue;
+    const brk = !cur || a - cur.end > 2 || (cur.text.length > 160 && /[.?!。？！]$|[요다죠]\.?$/.test(cur.text));
+    if (brk) { cur = { start: a, end: b, text: line }; out.push(cur); } else { cur.text += ' ' + line; cur.end = b; }
+  }
+  return out;
+}
+const subTxt = (cues, withTime) => subParas(cues).map(p => (withTime ? `[${clock(p.start)}] ` : '') + p.text).join('\n\n') + '\n';
+const subSrt = cues => cues.map(([a, b, t], i) => `${i + 1}\n${clock(a, true)} --> ${clock(b, true)}\n${t}\n`).join('\n');
+function subRender() {
+  const withTime = $('ytSubTime').checked, ps = subParas(SUB.cues || []);
+  $('ytSubView').innerHTML = ps.map(p => `<p>${withTime ? `<time>${clock(p.start)}</time>` : ''}<span>${esc(p.text)}</span></p>`).join('');
+}
+function subShow(j, demo) {
+  SUB.cues = j.cues; SUB.track = j.track; SUB.title = j.title || '';
+  const k = SUB_KIND[j.track.kind] || SUB_KIND.auto, last = j.cues[j.cues.length - 1];
+  $('ytSubTitle').textContent = `${j.track.name} ${k[0]}${demo ? ' (예시)' : ''}`;
+  $('ytSubMeta').textContent = `${j.title ? j.title + ' · ' : ''}${j.cues.length}줄 · ${fmtDur(last ? last[1] : 0)}`;
+  $('ytSubWarn').hidden = j.track.kind === 'manual';
+  $('ytSubOut').hidden = false; subRender();
+}
+const subName = ext => `${safeTitle(SUB.title || 'youtube')}.${SUB.track?.lang || 'sub'}${SUB.track?.kind === 'manual' ? '' : '.auto'}.${ext}`;
+function safeTitle(t) { return t.normalize('NFC').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || 'youtube'; }
+$('ytSubTime').addEventListener('change', subRender);
+$('ytSubTxt').addEventListener('click', () => SUB.cues && saveFile(subName('txt'), new Blob(['\ufeff' + subTxt(SUB.cues, $('ytSubTime').checked)], { type: 'text/plain;charset=utf-8' })));
+$('ytSubSrt').addEventListener('click', () => SUB.cues && saveFile(subName('srt'), new Blob(['\ufeff' + subSrt(SUB.cues)], { type: 'application/x-subrip;charset=utf-8' })));
+$('ytSubCopy').addEventListener('click', async () => {
+  if (!SUB.cues) return;
+  try { await navigator.clipboard.writeText(subTxt(SUB.cues, $('ytSubTime').checked)); toast('자막 글을 복사했어요'); }
+  catch { const r = document.createRange(); r.selectNodeContents($('ytSubView')); getSelection().removeAllRanges(); getSelection().addRange(r); toast('글을 골라 뒀어요. 복사해 주세요'); }
+});
+$('ytSubGo').addEventListener('click', async () => {
+  const t = SUB.list.find(x => x.id === SUB.pick); if (!t) return;
+  if (SUB.demo) { subShow({ title: 'UX 리서치 세미나: 인터뷰 결과를 정리하는 법 (예시)', track: t, cues: t.kind === 'manual' ? DEMO_CUES : DEMO_CUES.map(([a, b, x]) => [a, b, x.replace(/[,.]/g, '')]) }, true); say('ytSubMsg', '예시 자막이에요. 사내 서버를 연결하면 실제 자막이 이 자리에 나와요.'); return; }
+  $('ytSubGo').disabled = true; say('ytSubMsg', '자막을 가져오는 중이에요…');
+  try {
+    const r = await fetchT(srvBase() + '/api/subs', { method: 'POST', headers: { ...srvHeaders(), 'Content-Type': 'application/json' }, body: JSON.stringify({ url: SUB.url, track: t.id }) }, 45000);
+    if (!r.ok) throw await apiErr(r);
+    const j = await r.json(); subShow(j);
+    say('ytSubMsg', `${j.track.name} ${(SUB_KIND[j.track.kind] || SUB_KIND.auto)[0]}을 불러왔어요. 아래에서 읽고 받을 수 있어요.`, 'ok');
+    $('ytSubOut').scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'nearest' });
+  } catch (e) { say('ytSubMsg', netMsg(e, '서버 응답이 너무 늦어요.'), 'err'); }
+  $('ytSubGo').disabled = false;
+});
+$('ytUrl').addEventListener('input', () => { if (SUB.list.length || SUB.cues) { subList([], ''); $('ytSubNone').hidden = false; $('ytSubNone').innerHTML = '주소가 바뀌었어요. <b>정보 불러오기</b>를 다시 눌러 주세요.'; SUB.cues = null; $('ytSubOut').hidden = true; } });
 /* 받기는 작업으로 나눠서 해요: 시작 → 진행 상황 묻기 → 다 되면 파일 받기.
    Cloudflare를 거치면 응답 없이 125초가 지날 때 연결이 끊겨서, 긴 영상도 끊기지 않게 하려는 거예요.
    작업 번호는 이 탭에만 기억해서, 새로 고쳐도 이어서 볼 수 있어요. */

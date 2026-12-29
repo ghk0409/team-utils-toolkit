@@ -876,3 +876,38 @@ dialog.zoomdlg::backdrop{background:rgba(20,18,14,.55)}
 .pin[data-step="1"] .st-tidy .td i:not(.f):not(.t){background:color-mix(in srgb,var(--k) 38%,#e4e7ec)}
 @keyframes tdscan{from{top:12%}to{top:88%}}
 @media (prefers-reduced-motion:reduce){.pin[data-step="1"] .st-tidy .scan{animation:none;top:50%}.st-pages *,.st-tidy *{transition:none!important}}
+
+/* 유튜브 자막 받기 */
+.subs-on .dlonly,.subs-on #ytCancel,.subs-on #ytBar,.subs-on #ytKindF{display:none!important}
+.sublist{display:grid;gap:8px;margin-top:8px}
+.sublist:empty{display:none}
+.subpick{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:12px 14px 12px 42px;border-radius:12px;border:1.5px solid var(--hair);background:var(--surface);text-align:left;cursor:pointer;position:relative;font:inherit;color:var(--ink-deep)}
+.subpick::before{content:"";position:absolute;left:14px;top:50%;width:18px;height:18px;margin-top:-9px;border-radius:50%;border:2px solid var(--stone);background:var(--surface);box-sizing:border-box}
+.subpick[aria-checked="true"]{border-color:var(--sc,var(--primary));background:color-mix(in srgb,var(--sc,var(--primary)) 8%,var(--surface))}
+.subpick[aria-checked="true"]::before{border:6px solid var(--sc,var(--primary))}
+.subpick:focus-visible{outline:3px solid color-mix(in srgb,var(--sc,var(--primary)) 45%,transparent);outline-offset:2px}
+.subpick b{font-size:15px}
+.subpick span{font-size:13px;color:var(--steel)}
+.subpick.k-manual span{color:var(--success);font-weight:600}
+.subout{grid-column:1/-1;order:3}
+@media(max-width:1000px){.subs-on .yside{order:4}}
+.subhead{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start;justify-content:space-between;margin-bottom:12px}
+.subhead h3{margin:0}
+.subhead .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.chk{display:inline-flex;gap:6px;align-items:center;font-size:14px;color:var(--charcoal);cursor:pointer;margin-right:4px}
+.notice.sm{padding:10px 12px;margin:0 0 12px;font-size:13px;display:flex;gap:8px;align-items:flex-start}
+.subview{max-height:min(60vh,560px);overflow:auto;padding:4px 18px 4px 4px;font-size:16px;line-height:1.75;color:var(--ink-deep)}
+.subview p{display:flex;gap:14px;margin:0 0 14px}
+.subview time{flex:none;min-width:48px;font-size:13px;font-variant-numeric:tabular-nums;color:var(--steel);padding-top:3px}
+@media(max-width:600px){.subview{font-size:15px;max-height:none}.subview p{flex-direction:column;gap:2px}}
+/* 장면 그림: 자막 받기 */
+.st-yt .vcap{position:absolute;left:50%;bottom:52px;transform:translateX(-50%);display:grid;gap:4px;justify-items:center;opacity:0;transition:opacity .4s ease}
+.st-yt .vcap i{display:block;height:9px;border-radius:5px;background:rgba(255,255,255,.92)}
+.st-yt .vcap i:first-child{width:170px}.st-yt .vcap i:last-child{width:120px}
+.st-yt .vlines{position:absolute;left:50%;top:50%;width:190px;margin:110px 0 0 -95px;display:grid;gap:7px;opacity:0;transform:translateY(-10px);transition:opacity .4s ease,transform .5s var(--spring)}
+.st-yt .vlines i{display:block;height:8px;border-radius:4px;background:var(--fg)}
+.st-yt .vlines i:nth-child(2){width:80%}.st-yt .vlines i:nth-child(3){width:90%}
+.pin[data-step="2"] .st-yt .wave{opacity:0}
+.pin[data-step="2"] .st-yt .vframe{opacity:1;transform:translateY(-30px)}
+.pin[data-step="2"] .st-yt .vcap{opacity:1}
+.pin[data-step="2"] .st-yt .vlines{opacity:1;transform:none}
