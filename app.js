@@ -48,6 +48,7 @@ const I = {
   chev: sv('<path d="m9 6 6 6-6 6"/>'),
   star: sv('<path d="m12 3.5 2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/>'),
   back: sv('<path d="M19 12H5"/><path d="m11 6-6 6 6 6"/>'),
+  next: sv('<path d="M5 12h14"/><path d="m13 6 6 6-6 6"/>'),
   grid: sv('<rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/>'),
   plus: sv('<path d="M12 5v14M5 12h14"/>'),
   stamp: sv('<path d="M9 3h6v4a3 3 0 0 1-1 2.2L13 11h5a2 2 0 0 1 2 2v3H4v-3a2 2 0 0 1 2-2h5l-1-1.8A3 3 0 0 1 9 7z"/><path d="M5 20h14"/>'),
@@ -188,6 +189,34 @@ function pdfjs() {
   pdfjsP.catch(() => { pdfjsP = null; });
   return pdfjsP;
 }
+/* 쪽 크게 보기: 미리보기가 작아서 내용으로 고르기 어려울 때 눌러서 크게 봐요. ←, →로 옆 쪽으로 넘겨요. */
+const ZM = { get: null, i: 0, n: 0, rot: 0, tok: 0, from: null };
+async function zoomDraw() {
+  const tok = ++ZM.tok, d = $('zoomDlg'), wrap = $('zoomBox');
+  $('zoomNo').textContent = `${ZM.i + 1}쪽 / ${ZM.n}쪽`;
+  $('zoomPrev').disabled = ZM.i <= 0; $('zoomNext').disabled = ZM.i >= ZM.n - 1;
+  try {
+    const pdf = await ZM.get(); if (!pdf || tok !== ZM.tok) return;
+    const page = await pdf.getPage(ZM.i + 1), v1 = page.getViewport({ scale: 1 });
+    const side = ZM.rot % 180 !== 0, pw = side ? v1.height : v1.width, ph = side ? v1.width : v1.height;
+    const maxW = Math.min((wrap.clientWidth || innerWidth) - 16, 1000), maxH = Math.max(280, innerHeight - 140);
+    const css = Math.min(maxW / pw, maxH / ph);
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const vp = page.getViewport({ scale: css * dpr, rotation: (v1.rotation + ZM.rot) % 360 });
+    const cv = document.createElement('canvas'); cv.width = Math.ceil(vp.width); cv.height = Math.ceil(vp.height);
+    cv.style.width = Math.round(vp.width / dpr) + 'px'; cv.style.height = Math.round(vp.height / dpr) + 'px';
+    await page.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise;
+    if (tok === ZM.tok) wrap.replaceChildren(cv);
+  } catch { if (tok === ZM.tok) wrap.textContent = '이 쪽을 그리지 못했어요.'; }
+}
+function zoomPage(get, i, n, from, rot = 0) {
+  Object.assign(ZM, { get, i, n, rot, from });
+  const d = $('zoomDlg'); $('zoomBox').replaceChildren();
+  if (!d.open) d.showModal();
+  zoomDraw();
+}
+function zoomGo(k) { const j = ZM.i + k; if (j < 0 || j >= ZM.n) return; ZM.i = j; ZM.rot = 0; zoomDraw(); }
+
 async function renderPage(pdf, n, cssW, cv) {
   const page = await pdf.getPage(n + 1);
   const vp1 = page.getViewport({ scale: 1 });
@@ -394,13 +423,13 @@ function splitGroups() {
 const ST = { thumbs: new Map(), v: -1, tok: 0 };
 function stripThumb(i) {
   if (ST.v !== D.v) { ST.thumbs.clear(); ST.v = D.v; }
-  if (!ST.thumbs.has(i)) ST.thumbs.set(i, docPdf().then(pdf => renderPage(pdf, i, 46)).then(r => r.cv));
+  if (!ST.thumbs.has(i)) ST.thumbs.set(i, docPdf().then(pdf => renderPage(pdf, i, 92)).then(r => r.cv));
   return ST.thumbs.get(i);
 }
 function renderStrip(clusters) {
   const el = $('splitStrip');
   if (!clusters) { el.innerHTML = ''; return; }
-  const th = i => `<span class="tn" data-pi="${i}"><i>${i + 1}</i></span>`;
+  const th = i => `<button type="button" class="tn" data-pi="${i}" aria-label="${i + 1}쪽 크게 보기" title="눌러서 크게 보기"><i>${i + 1}</i></button>`;
   const pages = ps => ps.length <= 8 ? ps.map(th).join('') : ps.slice(0, 3).map(th).join('') + `<span class="tn">+${ps.length - 5}</span>` + ps.slice(-2).map(th).join('');
   const shown = clusters.slice(0, 16);
   el.innerHTML = shown.map((c, k) => `${k && !c.off ? `<span class="cutmark" aria-hidden="true">${I.scissors}</span>` : ''}<div class="sg${c.off ? ' off' : ''}"><span class="lab">${esc(c.label)}</span><div class="pp">${pages(c.pages)}</div></div>`).join('') + (clusters.length > 16 ? `<div class="sg"><span class="lab">외 ${clusters.length - 16}개</span></div>` : '');
@@ -412,6 +441,7 @@ function renderStrip(clusters) {
     }
   })();
 }
+$('splitStrip').addEventListener('click', e => { const t = e.target.closest('.tn[data-pi]'); if (t) zoomPage(docPdf, +t.dataset.pi, D.pages, t); });
 function splitPlan() {
   if (!D.bytes) { renderStrip(null); say('splitMsg', 'PDF를 올려놓으면 어디서 잘리는지 미리 보여 드려요.'); return; }
   if (splitMode === 'ranges' && !$('splitRange').value.trim()) { renderStrip(null); say('splitMsg', `전체 ${D.pages}쪽이에요. 범위를 적어 주세요.`); return; }
@@ -478,7 +508,7 @@ function makeNode(it) {
   el.className = 'pg'; el.draggable = true; el.tabIndex = 0; el.dataset.k = it.k;
   el.innerHTML = `<div class="tbox"><canvas width="10" height="13" style="transform:translate(-50%,-50%)"></canvas></div>
     <div class="no"><span class="n"></span><em class="o"></em></div>
-    <div class="acts"><button data-pa="rotl" aria-label="왼쪽으로 돌리기">${I.rotl}</button><button data-pa="rotr" aria-label="오른쪽으로 돌리기">${I.rotr}</button><button class="del" data-pa="del" aria-label="삭제">${I.trash}</button></div>`;
+    <div class="acts"><button data-pa="zoom" aria-label="크게 보기" title="크게 보기">${I.search}</button><button data-pa="rotl" aria-label="왼쪽으로 돌리기">${I.rotl}</button><button data-pa="rotr" aria-label="오른쪽으로 돌리기">${I.rotr}</button><button class="del" data-pa="del" aria-label="삭제">${I.trash}</button></div>`;
   P.io.observe(el);
   return el;
 }
@@ -498,7 +528,7 @@ function queueThumb(el) {
   thumbQ = thumbQ.then(async () => {
     if (v !== D.v) return;
     const pdf = await docPdf();
-    const r = await renderPage(pdf, it.i, 150);
+    const r = await renderPage(pdf, it.i, 200);
     if (v !== D.v) return;
     const cv = el.querySelector('canvas'); cv.width = r.cv.width; cv.height = r.cv.height; cv.getContext('2d').drawImage(r.cv, 0, 0);
     P.thumbs.set(it.i, { w: r.w, h: r.h }); fitThumb(el, it);
@@ -549,10 +579,12 @@ function pageAct(a, targets) {
   renderPages();
 }
 $('pTools').addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b && D.bytes) pageAct(b.dataset.a); });
+$('pGrid').addEventListener('dblclick', e => { const el = e.target.closest('.pg'); if (!el || e.target.closest('[data-pa]')) return; const it = P.items.find(x => x.k === +el.dataset.k); it && zoomPage(docPdf, it.i, D.pages, el, it.rot); });
 $('pGrid').addEventListener('click', e => {
   const el = e.target.closest('.pg'); if (!el) return;
   const k = +el.dataset.k, it = P.items.find(x => x.k === k);
   const act = e.target.closest('[data-pa]');
+  if (act?.dataset.pa === 'zoom') { zoomPage(docPdf, it.i, D.pages, act, it.rot); return; }
   if (act) { pageAct(act.dataset.pa, [it]); return; }
   if (e.shiftKey && P.last != null) {
     const a = P.items.findIndex(x => x.k === P.last), b = P.items.findIndex(x => x.k === k);
@@ -768,9 +800,10 @@ function stageHtml(sc) {
   switch (sc.stage) {
     case 'merge': return `${sheetSvg('#007aff', '12쪽')}${sheetSvg('#ff375f', '5쪽')}`;
     case 'split': return `<span class="s-pp half l" style="--k:#ff375f"><i class="t"></i><i></i><i></i><i class="f"></i><i></i><i></i></span><span class="s-pp half r" style="--k:#ff375f"><i class="t"></i><i></i><i></i><i class="f"></i><i></i><i></i></span><span class="cut"></span>`;
-    case 'pages': return [0, 1, 2].map(i => `<span class="s-pp s-sm p${i}" style="--k:#5e5ce6"><i class="t"></i><i></i><i></i><i class="f"></i><i></i><em>${i + 1}쪽</em></span>`).join('');
+    case 'pages': return [0, 1, 2].map(i => `<span class="s-pp s-sm p${i}" style="--k:#5e5ce6"><i class="t"></i><i></i><i></i><i class="f"></i><i></i><em>${i + 1}쪽</em></span>`).join('')
+      + `<span class="s-pp crop" style="--k:#5e5ce6"><i class="t"></i><i></i><i></i><i class="f"></i><i></i><i></i><span class="frame"></span></span>`;
     case 'convert': return `${['DOCX', 'PPTX', 'XLSX'].map((t, i) => `<span class="s-pp s-sm cv-in c${i}" style="--k:${['#2b579a', '#c43e1c', '#217346'][i]}"><i class="t"></i><i></i><i></i><i></i><em>${t}</em></span>`).join('')}<span class="s-pp cv-out" style="--k:#af52de"><i class="t"></i><i></i><i></i><i class="f"></i><i></i><i></i><em>PDF</em></span>`;
-    case 'crop': return `<span class="s-pp crop" style="--k:#0f9bb8"><i class="t"></i><i></i><i></i><i class="f"></i><i></i><i></i><span class="frame"></span></span>`;
+    case 'tidy': return `<span class="s-pp td" style="--k:#0f9bb8"><i class="t"></i><i></i><i></i><i class="f"></i><i></i><i></i><i></i><span class="scan"></span><b class="wt"><s>15MB</s>288KB</b></span>`;
     case 'image': return `<span class="im-sheet">${sheetSvg('#ffcc00')}</span><span class="im-photo"><i class="sun"></i><i class="hill"></i></span><span class="im-qr">${Array.from({ length: 25 }, (_, i) => `<i${[0, 1, 2, 4, 5, 6, 10, 12, 14, 18, 20, 22, 23, 24, 8, 16].includes(i) ? ' class="on"' : ''}></i>`).join('')}</span>`;
     case 'mark': return `<span class="s-pp mk" style="--k:#8a6a43"><i class="t"></i><i></i><i class="bar"></i><i></i><i class="f"></i><i class="bar s"></i><i></i><b class="seal">대외비</b><em>- 3 -</em></span>`;
     case 'yt': return `<span class="vframe"><span class="vplay">${I.play}</span><span class="vbar"><i class="vsel"></i><i class="vhead"></i></span><span class="vq"><b>1080p</b><b>720p</b><b>480p</b></span></span><span class="wave">${Array.from({ length: 22 }, (_, i) => `<i style="--h:${[30, 55, 80, 45, 95, 60, 35, 70, 100, 50, 25, 65, 90, 40, 75, 55, 85, 30, 60, 45, 70, 35][i]}"></i>`).join('')}</span>`;
@@ -1337,7 +1370,13 @@ renderRecent();
 setKind('video');
 renderMerge();
 // more.js(더 붙은 도구)가 같이 쓰는 도우미
-window.TK = { $, esc, kb, sleep, toast, say, saveFile, readBytes, wasUnlocked, isPdf, isImg, pdfjs, renderPage, dropZone, baseName, fillIcons, placeAll, loadAny, I, R, MIME, route, srvBase, srvHeaders, fetchT, isArtifact };
+$('zoomPrev').addEventListener('click', () => zoomGo(-1));
+$('zoomNext').addEventListener('click', () => zoomGo(1));
+$('zoomClose').addEventListener('click', () => $('zoomDlg').close());
+$('zoomDlg').addEventListener('keydown', e => { if (e.key === 'ArrowLeft') { e.preventDefault(); zoomGo(-1); } if (e.key === 'ArrowRight') { e.preventDefault(); zoomGo(1); } });
+$('zoomDlg').addEventListener('click', e => { if (e.target === $('zoomDlg')) $('zoomDlg').close(); });
+$('zoomDlg').addEventListener('close', () => { ZM.tok++; $('zoomBox').replaceChildren(); ZM.from?.focus?.(); });
+window.TK = { zoomPage, $, esc, kb, sleep, toast, say, saveFile, readBytes, wasUnlocked, isPdf, isImg, pdfjs, renderPage, dropZone, baseName, fillIcons, placeAll, loadAny, I, R, MIME, route, srvBase, srvHeaders, fetchT, isArtifact };
 route();
 requestAnimationFrame(placeAll);
 }

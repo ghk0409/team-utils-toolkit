@@ -11,7 +11,7 @@
    SCENES (첫 화면의 장면):
    - color: 장면 바탕색. 그 도구 화면의 강조색도 이 색이 돼요. ink: 장면 위 글자색.
    - lines: 큰 제목 줄들. lead: 한두 문장 설명. tags: 작은 알약들.
-   - stage: 오른쪽 그림 종류(merge, split, pages, crop, image, mark, yt, soon). 스크롤하는 만큼 그 일이 일어나는 모습을 보여 줘요.
+   - stage: 오른쪽 그림 종류(merge, split, pages, convert, tidy, image, mark, yt, soon). 스크롤하는 만큼 그 일이 일어나는 모습을 보여 줘요.
    - acts: 장면의 버튼 [{ href, label, idle, takes: [받는 것], min: 최소 개수 }]. 들고 있는 파일이 맞으면 label로, 아니면 idle로 보여요.
    - steps: 한 장면 안에서 스크롤로 넘기는 걸음들(소리 받기 → 영상 받기). 장면이 화면에 붙은 채 내용만 바뀌어요.
      걸음마다 lines, lead, tags와 버튼(act: acts의 번호)이 있어요. 걸음이 있으면 바로 가기 알약과 오른쪽 점도 걸음마다 생겨요.
@@ -39,20 +39,23 @@ window.TOOLKIT = {
       lead: '범위대로, 몇 쪽씩, 한 쪽씩 나눠요. 내려 보면 종이가 갈라져요.', tags: ['PDF', 'ZIP으로 받기', '브라우저 안'],
       acts: [{ href: '#pdf-split', label: '이 파일 나누기', idle: '나누기 열기', takes: ['pdf'] }], views: ['pdf-split'] },
     { id: 'pages', name: '쪽 정리', color: '#5e5ce6', ink: '#ffffff', lines: ['누운 쪽은', '바로 세우고'], stage: 'pages',
-      lead: '쪽 순서를 바꾸고, 돌리고, 빼요. 내려 보면 쪽이 바로 서요.', tags: ['PDF', '되돌리기', '브라우저 안'],
-      acts: [{ href: '#pdf-pages', label: '이 파일 쪽 정리하기', idle: '쪽 정리 열기', takes: ['pdf'] }], views: ['pdf-pages'] },
+      lead: '쪽 순서를 바꾸고, 돌리고, 빼고, 여백을 잘라요. 둘 다 PDF 편집기에서 해요.', tags: ['PDF', '브라우저 안'],
+      acts: [{ href: '#pdf-pages', label: '이 파일 쪽 정리하기', idle: '쪽 정리 열기', takes: ['pdf'] }, { href: '#pdf-crop', label: '이 파일 여백 자르기', idle: '여백 자르기 열기', takes: ['pdf'] }],
+      steps: [
+        { name: '페이지 편집', lines: ['누운 쪽은', '바로 세우고'], lead: '쪽 순서를 바꾸고, 돌리고, 빼요. 쪽을 크게 보며 고를 수 있어요.', tags: ['끌어서 순서', '돌리기·빼기', '되돌리기'], act: 0 },
+        { name: '여백 자르기', lines: ['여백은', '깔끔하게'], lead: '스캔본의 머리말과 가장자리를 mm 단위로 잘라요. 잘라 낸 부분은 파일에서도 지워요.', tags: ['쪽마다 다르게', '잘라 낸 곳 지우기'], act: 1 }
+      ], views: ['pdf-pages', 'pdf-crop'] },
     { id: 'convert', name: 'PDF로 바꾸기', color: '#af52de', ink: '#ffffff', lines: ['어떤 문서든', 'PDF 한 장으로'], stage: 'convert',
       lead: 'Word, PowerPoint, Excel 문서를 PDF로 바꿔요. 내려 보면 문서들이 PDF로 바뀌어요.', tags: ['DOCX, PPTX, XLSX', '팀 서버에서', '바꾸면 바로 지워요'],
       note: '이 도구만 파일이 팀 서버로 올라가요. 인터넷과 끊긴 변환기에서 바꾸고 바로 지워요.',
       acts: [{ href: '#convert', label: '이 문서를 PDF로', idle: '문서를 PDF로 열기', takes: ['office'] }], views: ['convert'] },
-    { id: 'crop', name: '다듬기', color: '#0f9bb8', ink: '#ffffff', lines: ['여백은', '깔끔하게'], stage: 'crop',
-      lead: '스캔본의 여백을 자르고, 무거운 PDF는 가볍게 줄이고, 글자를 읽어 검색되게 해요.', tags: ['PDF', '브라우저 안'],
-      acts: [{ href: '#pdf-crop', label: '이 파일 여백 자르기', idle: '여백 자르기 열기', takes: ['pdf'] }, { href: '#compress', label: '이 파일 용량 줄이기', idle: 'PDF 용량 줄이기 열기', takes: ['pdf'] }, { href: '#ocr', label: '이 파일 글자 읽기', idle: '글자 인식 열기', takes: ['pdf', 'img'] }],
+    { id: 'tidy', name: '다듬기', color: '#0f9bb8', ink: '#ffffff', lines: ['무거운 PDF는', '가볍게'], stage: 'tidy',
+      lead: '무거운 PDF는 가볍게 줄이고, 스캔본은 글자를 읽어 검색되게 해요.', tags: ['PDF', '브라우저 안'],
+      acts: [{ href: '#compress', label: '이 파일 용량 줄이기', idle: 'PDF 용량 줄이기 열기', takes: ['pdf'] }, { href: '#ocr', label: '이 파일 글자 읽기', idle: '글자 인식 열기', takes: ['pdf', 'img'] }],
       steps: [
-        { name: '여백 자르기', lines: ['여백은', '깔끔하게'], lead: '스캔본의 머리말과 가장자리를 mm 단위로 잘라요. 잘라 낸 부분은 파일에서도 지워요.', tags: ['쪽마다 다르게', '잘라 낸 곳 지우기'], act: 0 },
-        { name: '용량 줄이기', lines: ['무거운 PDF는', '가볍게'], lead: '사진이 많은 PDF를 메일로 보낼 만한 크기로 줄여요. 글자, 책갈피, 입력 칸은 그대로예요.', tags: ['조금·보통·많이', '글자 그대로', '브라우저 안'], act: 1 },
-        { name: '글자 인식', lines: ['스캔본도', '검색되게'], lead: '스캔한 PDF나 사진에서 한국어와 영어를 읽어요. 겉모습은 그대로 두고 검색과 복사만 되게 해요.', tags: ['한국어·영어', 'TXT로도', '브라우저 안'], act: 2 }
-      ], views: ['pdf-crop', 'compress', 'ocr'] },
+        { name: '용량 줄이기', lines: ['무거운 PDF는', '가볍게'], lead: '사진이 많은 PDF를 메일로 보낼 만한 크기로 줄여요. 글자, 책갈피, 입력 칸은 그대로예요.', tags: ['조금·보통·많이', '글자 그대로', '브라우저 안'], act: 0 },
+        { name: '글자 인식', lines: ['스캔본도', '검색되게'], lead: '스캔한 PDF나 사진에서 한국어와 영어를 읽어요. 겉모습은 그대로 두고 검색과 복사만 되게 해요.', tags: ['한국어·영어', 'TXT로도', '브라우저 안'], act: 1 }
+      ], views: ['compress', 'ocr'] },
     { id: 'image', name: '그림으로', color: '#ffcc00', ink: '#1d1d1f', lines: ['쪽은 그림으로', '빼내고'], stage: 'image',
       lead: 'PDF를 그림으로 빼고, 사진 크기와 형식을 바꾸고, QR 코드를 만들어요.', tags: ['PNG, JPG, WebP', '브라우저 안'],
       acts: [{ href: '#pdf2img', label: '이 파일을 그림으로', idle: 'PDF를 그림으로 열기', takes: ['pdf'] }, { href: '#imgconv', label: '이 사진 바꾸기', idle: '사진 바꾸기 열기', takes: ['img'] }, { href: '#qr', label: 'QR 코드 만들기', idle: 'QR 코드 만들기 열기', takes: ['link'] }],
