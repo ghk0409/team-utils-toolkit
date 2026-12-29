@@ -195,7 +195,7 @@
   function smOpts() {
     return SM.sub === 'num'
       ? { kind: 'num', pos: $('smPos').value, fmt: $('smFmt').value, start: Math.max(0, +$('smStart').value || 1), skip: $('smSkip').checked, pt: Math.min(40, Math.max(6, +$('smPt').value || 10)), mm: Math.max(0, +$('smMm').value || 0) }
-      : { kind: 'mark', text: $('smText').value.trim() || '대외비', pt: Math.min(200, Math.max(10, +$('smMPt').value || 60)), angle: +smAng(), color: smCol(), op: +$('smOp').value / 100 };
+      : { kind: 'mark', text: $('smText').value.trim() || '대외비', pt: Math.min(200, Math.max(10, +$('smMPt').value || 60)), angle: SM.ang, color: smCol(), op: +$('smOp').value / 100 };
   }
   async function smApply(doc, opts, only, tick) {
     const { degrees } = PDFLib, pages = doc.getPages(), cache = new Map(), total = pages.length;
@@ -252,14 +252,51 @@
       const lib = await pdfjs(), pdf = await lib.getDocument({ data: bytes }).promise;
       const r = await renderPage(pdf, 0, Math.min(440, $('smPv').clientWidth || 440)); pdf.destroy(); if (tok !== SM.tok) return; swapCanvas($('smCv'), r.cv);
       $('smPno').textContent = `${SM.i + 1} / ${ST.pages}쪽`;
+      $('smRot').hidden = SM.sub !== 'mark' || !inScope;
       if (!$('smMsg').classList.contains('ok')) say('smMsg', inScope ? '' : '이 쪽은 고른 범위 밖이라 그대로예요.');
     } catch (e) { say('smMsg', e.message, 'err'); }
   }
-  const smAng = pick('smAng', smPreview), smCol = pick('smCol', smPreview);
+  const smCol = pick('smCol', smPreview);
+  /* 워터마크 방향: 자주 쓰는 방향 버튼, 각도 입력, 미리보기의 손잡이(끌기·화살표 키) 세 가지가 같은 값을 바꿔요.
+     각도는 보이는 쪽 기준으로 반시계 방향이 +예요(0 = 가로, 45 = 왼쪽 아래에서 오른쪽 위로). */
+  SM.ang = 45;
+  function setAng(v, from) {
+    v = Math.round(((+v % 360) + 540) % 360 - 180); if (v === -180) v = 180;
+    if (!Number.isFinite(v)) return;
+    SM.ang = v;
+    if (from !== 'input') $('smDeg').value = v;
+    $('smAng').querySelectorAll('button[data-v]').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.v === v)));
+    $('smRot').style.setProperty('--a', v);
+    $('smRotV').textContent = `${v}°`;
+    const k = $('smKnob'); k.setAttribute('aria-valuenow', v); k.setAttribute('aria-valuetext', `${v}도`);
+    smPreview();
+  }
+  $('smAng').addEventListener('click', e => { const b = e.target.closest('button[data-v]'); if (b) setAng(+b.dataset.v); });
+  $('smDeg').addEventListener('input', () => { const v = $('smDeg').value.trim(); if (v !== '' && v !== '-' && Number.isFinite(+v)) setAng(Math.max(-180, Math.min(180, +v)), 'input'); });
+  $('smDeg').addEventListener('change', () => setAng($('smDeg').value === '' ? SM.ang : +$('smDeg').value));
+  // 손잡이를 끌면 미리보기 가운데를 중심으로 돌아가요. 0, ±45, ±90, 180 가까이에서는 살짝 붙어요(Alt를 누르면 안 붙어요).
+  {
+    const knob = $('smKnob'); let drag = null;
+    const ptAng = e => { const r = $('smCv').getBoundingClientRect(); return Math.atan2(r.top + r.height / 2 - e.clientY, e.clientX - (r.left + r.width / 2)) * 180 / Math.PI; };
+    knob.addEventListener('pointerdown', e => { e.preventDefault(); knob.setPointerCapture(e.pointerId); knob.focus(); drag = { p0: ptAng(e), a0: SM.ang }; $('smRot').classList.add('on'); });
+    knob.addEventListener('pointermove', e => {
+      if (!drag) return;
+      let v = drag.a0 + (ptAng(e) - drag.p0); v = ((v % 360) + 540) % 360 - 180;
+      if (!e.altKey) { const near = Math.round(v / 45) * 45; if (Math.abs(v - near) < 4) v = near; }
+      setAng(v);
+    });
+    const end = e => { if (!drag) return; drag = null; try { knob.releasePointerCapture(e.pointerId); } catch (_) {} $('smRot').classList.remove('on'); };
+    knob.addEventListener('pointerup', end); knob.addEventListener('pointercancel', end);
+    knob.addEventListener('keydown', e => {
+      const step = e.shiftKey ? 15 : 1, k = e.key;
+      const d = k === 'ArrowUp' || k === 'ArrowRight' ? step : k === 'ArrowDown' || k === 'ArrowLeft' ? -step : k === 'PageUp' ? 15 : k === 'PageDown' ? -15 : null;
+      if (d != null) { e.preventDefault(); setAng(SM.ang + d); } else if (k === 'Home') { e.preventDefault(); setAng(0); } else if (k === 'End') { e.preventDefault(); setAng(45); }
+    });
+  }
   ['smPos', 'smFmt', 'smStart', 'smSkip', 'smPt', 'smMm', 'smText', 'smMPt', 'smOp', 'smScope', 'smRange'].forEach(id => $(id).addEventListener('input', () => { if (id === 'smScope') $('smRangeF').hidden = $('smScope').value !== 'range'; if (id === 'smOp') $('smOpv').textContent = $('smOp').value + '%'; $('smMsg').classList.remove('ok'); smPreview(); }));
   $('smPrev').addEventListener('click', () => { if (SM.i > 0) { SM.i--; smPreview(); } });
   $('smNext').addEventListener('click', () => { if (SM.i < ST.pages - 1) { SM.i++; smPreview(); } });
-  function smSub(s) { SM.sub = s; document.querySelectorAll('#smSubs a').forEach(a => a.setAttribute('aria-selected', String(a.dataset.s === s))); $('smNum').hidden = s !== 'num'; $('smMark').hidden = s !== 'mark'; $('smGo').textContent = s === 'num' ? '쪽 번호 넣어 받기' : '워터마크 넣어 받기'; smPreview(); }
+  function smSub(s) { SM.sub = s; document.querySelectorAll('#smSubs a').forEach(a => a.setAttribute('aria-selected', String(a.dataset.s === s))); $('smNum').hidden = s !== 'num'; $('smMark').hidden = s !== 'mark'; $('smRot').hidden = s !== 'mark'; $('smGo').textContent = s === 'num' ? '쪽 번호 넣어 받기' : '워터마크 넣어 받기'; smPreview(); }
   $('smGo').addEventListener('click', () => work($('smGo'), 'smMsg', async tick => {
     if (!ST.bytes) throw new Error('먼저 PDF를 넣어 주세요.');
     const doc = await PdfOps.load(ST.bytes); const n = await smApply(doc, smOpts(), null, tick);

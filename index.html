@@ -596,7 +596,7 @@
    <label class="btn ghost sm">다른 파일<input type="file" id="smSwap" accept="application/pdf,.pdf"></label>
   </div>
   <div class="duo" id="smMain" hidden>
-   <div class="pvcard"><div class="pv" id="smPv"><canvas id="smCv"></canvas></div>
+   <div class="pvcard"><div class="pv" id="smPv"><canvas id="smCv"></canvas><div class="smrot" id="smRot" hidden><i class="smr-line"><button type="button" class="smr-knob" id="smKnob" role="slider" aria-label="워터마크 방향: 끌거나 화살표 키로 돌려요" aria-valuemin="-180" aria-valuemax="180" aria-valuenow="45" aria-valuetext="45도"></button></i><b class="smr-v" id="smRotV">45°</b></div></div>
     <div class="pnav"><button class="circle" id="smPrev" aria-label="이전 쪽"><span data-i="left"></span></button><span id="smPno">-</span><button class="circle" id="smNext" aria-label="다음 쪽"><span data-i="right"></span></button></div></div>
    <div class="card pad">
     <div id="smNum">
@@ -617,7 +617,9 @@
       <label class="fld"><span>크기 (pt)</span><input class="in num" id="smMPt" type="number" min="10" max="200" value="60" inputmode="numeric"></label>
       <label class="fld"><span>진하기 <b id="smOpv">25%</b></span><input type="range" id="smOp" min="10" max="80" step="5" value="25"></label>
      </div>
-     <div class="fld" style="margin-top:14px"><span>방향</span><div class="pills" id="smAng" role="group" aria-label="방향"><button type="button" data-v="45" aria-pressed="true">대각선</button><button type="button" data-v="0">가로</button></div></div>
+     <div class="fld" style="margin-top:14px"><span>방향 <small>미리보기의 동그라미를 끌어 돌려도 돼요</small></span>
+      <div class="angrow"><div class="pills" id="smAng" role="group" aria-label="자주 쓰는 방향"><button type="button" data-v="45" aria-pressed="true">대각선</button><button type="button" data-v="0">가로</button><button type="button" data-v="-45">반대 대각선</button><button type="button" data-v="90">세로</button></div>
+       <label class="angin"><input class="in num" id="smDeg" type="number" min="-180" max="180" step="1" value="45" inputmode="numeric" aria-label="각도(도)"><span aria-hidden="true">°</span></label></div></div>
      <div class="fld" style="margin-top:14px"><span>색</span><div class="pills" id="smCol" role="group" aria-label="색"><button type="button" data-v="gray" aria-pressed="true">회색</button><button type="button" data-v="red">빨강</button><button type="button" data-v="blue">파랑</button></div></div>
     </div>
     <div class="grid2" style="margin-top:18px">
