@@ -15,8 +15,8 @@
     const pages = [];
     try {
       for (let i = 1; i <= pdf.numPages; i++) {
-        const tc = await (await pdf.getPage(i)).getTextContent();
-        pages.push(pdfLines(tc.items));
+        const pg = await pdf.getPage(i), tc = await pg.getTextContent(), ls = pdfLines(tc.items);
+        ls.top = pg.view[3]; ls.bottom = pg.view[1]; pages.push(ls);
         onPage?.(i, pdf.numPages);
         if (i % 10 === 0) await new Promise(r => setTimeout(r));
       }
@@ -46,28 +46,64 @@
     }).filter(l => l.text);
   }
   // 쪽마다 맨 위·맨 아래에 되풀이되는 줄(머리말, 꼬리말, 쪽 번호)을 빼요.
-  // 쪽마다 맨 위·맨 아래에 되풀이되는 줄(머리말, 꼬리말, 쪽 번호)을 빼요.
-  // 되풀이는 한 문서 안에서 세고, 한쪽에서 찾은 머리말은 다른 문서에서도 빼요. 그래야 한 쪽짜리 새 판도 같은 머리말을 빼요.
+  // 쪽마다 맨 위·맨 아래에 되풀이되는 줄(머리말, 꼬리말, 쪽 번호)을 본문에서 빼요.
+  // 쪽의 위아래 가장자리(쪽 높이의 12%) 안에 있는 줄만 봐요. 그래서 본문이나 표의 숫자는 빼지 않아요.
+  // 되풀이는 한 문서 안에서 세고(숫자는 쪽마다 다를 수 있어서 #로 봐요), 한쪽에서 찾은 머리말은 다른 문서에서도 빼요.
+  // 뺀 줄은 따로 모아 두었다가 두 판을 견줘서, 날짜나 판 번호처럼 바뀐 것을 따로 보여 줘요.
   const lineKey = t => t.replace(/\d+/g, '#').replace(/\s/g, '');
-  const edges = p => [p[0], p[1], p[p.length - 2], p[p.length - 1]].filter(Boolean);
+  const inEdge = (p, l, at) => { const H = (p.top - p.bottom) || 842; return at === 'top' ? l.y > p.top - H * .12 : l.y < p.bottom + H * .12; };
+  const edges = p => [p[0], p[1], p[p.length - 2], p[p.length - 1]].filter(Boolean).filter((l, i, a) => a.indexOf(l) === i && (inEdge(p, l, 'top') || inEdge(p, l, 'bottom')));
   function repeatKeys(pages) {
     const keys = new Set(); if (pages.length < 2) return keys;
-    const count = new Map();
+    const count = new Map(), texts = new Map();
     pages.forEach(p => new Set(edges(p).map(l => lineKey(l.text))).forEach(k => count.set(k, (count.get(k) || 0) + 1)));
+    pages.forEach(p => edges(p).forEach(l => { const k = lineKey(l.text); (texts.get(k) || texts.set(k, new Set()).get(k)).add(l.text); }));
     const many = Math.max(2, Math.ceil(pages.length * .5));
-    count.forEach((n, k) => { if (n >= many) keys.add(k); });
+    // 두 쪽짜리 문서는 숫자까지 똑같은 줄만 되풀이로 봐요. 숫자만 다른 본문 두 줄을 머리말로 착각하지 않게요.
+    count.forEach((n, k) => { if (n >= many && (pages.length > 2 || texts.get(k).size === 1)) keys.add(k); });
     return keys;
   }
   function dropRepeats(pages, keys) {
-    pages.forEach(p => {
+    const dropped = [];
+    pages.forEach((p, pi) => {
       for (const at of ['top', 'bottom']) {
         for (let n = 0; n < 2 && p.length; n++) {
           const l = at === 'top' ? p[0] : p[p.length - 1];
-          if (PAGE_NO.test(l.text) || (keys.has(lineKey(l.text)) && l.text.length < 120)) at === 'top' ? p.shift() : p.pop();
+          if (!inEdge(p, l, at)) break;
+          // 숫자만 있는 줄은 그 쪽 번호와 맞을 때만 쪽 번호로 봐요. 표나 본문의 숫자는 남겨요.
+          const bare = /^\d{1,4}$/.test(l.text.trim()), pageNo = PAGE_NO.test(l.text) && (!bare || +l.text.trim() === pi + 1 || +l.text.trim() === pi);
+          if (pageNo || (keys.has(lineKey(l.text)) && l.text.length < 120)) { at === 'top' ? p.shift() : p.pop(); if (!pageNo) dropped.push({ at, text: l.text, page: pi + 1 }); }
           else break;
         }
       }
     });
+    return dropped;
+  }
+  // 뺀 머리말·꼬리말을 줄마다 하나로 줄여요. 쪽마다 달라지는 숫자(쪽 번호 같은 것)만 #로 두고, 나머지 숫자는 그대로 둬요.
+  function edgeSummary(dropped) {
+    const by = new Map();
+    for (const d of dropped) { const k = d.at + '|' + lineKey(d.text); (by.get(k) || by.set(k, []).get(k)).push(d.text); }
+    const out = new Map();
+    by.forEach((ts, k) => {
+      const runs = ts.map(t => t.match(/\d+/g) || []), first = ts[0];
+      let i = 0;
+      const rep = first.replace(/\d+/g, m => { const j = i++; return runs.every(r => r[j] === m) ? m : '#'; });
+      out.set(k, { at: k.split('|')[0], text: rep.replace(/\s+/g, ' ').trim() });
+    });
+    return out;
+  }
+  function edgeDiff(ea, eb) {
+    const res = [];
+    const keys = new Set([...ea.keys(), ...eb.keys()]);
+    for (const k of keys) {
+      const a = ea.get(k), b = eb.get(k);
+      if (a && b && a.text === b.text) continue;
+      res.push({ at: (a || b).at, old: a?.text || '', neu: b?.text || '' });
+    }
+    // 키는 다르지만 같은 자리에서 한쪽은 빠지고 한쪽은 생긴 줄은 고친 것으로 묶어요(예: 낱말이 바뀐 머리말).
+    const gone = res.filter(r => !r.neu), born = res.filter(r => !r.old), out = res.filter(r => r.old && r.neu);
+    for (const g of gone) { const j = born.findIndex(x => x.at === g.at); if (j >= 0) { out.push({ at: g.at, old: g.old, neu: born[j].neu }); born.splice(j, 1); } else out.push(g); }
+    return [...out, ...born];
   }
   // 한글 줄 끝이 낱말 가운데서 나뉘었는지는 쪽만 봐서는 알 수 없어요. 일단 표시해 두고,
   // 두 문서에서 붙여 쓴 낱말로 나온 적이 있으면 붙이고, 아니면 띄워요. 비교는 띄어쓰기를 보지 않아서 보이는 글에만 영향을 줘요.
@@ -257,15 +293,20 @@
   const text = (D, i0, i1) => { let s = ''; for (let i = i0; i < i1; i++) s += (i > i0 && (D.sp[i] || D.p[i] !== D.p[i - 1]) ? ' ' : '') + D.t[i]; return s; };
   const where = (doc, D, i) => { const pi = D.p[Math.min(i, D.p.length - 1)] ?? 0, pa = doc.paras[pi]; return pa?.page ? `${pa.page}쪽` : `${pi + 1}번째 문단`; };
   function kindOf(k) { return k.a1 === k.a0 ? 'add' : k.b1 === k.b0 ? 'del' : 'chg'; }
+  const NOT_COMPARED = '비교하지 않은 것: 그림과 사진, 도형, 글자 모양(굵기·색·크기), 표의 칸 나눔(칸 글은 순서대로 비교해요), 주석과 메모, 쪽 번호. Word 문서는 머리말·꼬리말, 각주, 바뀐 내용 추적 기록도 비교하지 않아요.';
   const KIND = { add: '더한 곳', del: '뺀 곳', chg: '고친 곳' };
 
   function render() {
     const { A, B, blocks, da, db } = S.res;
     const nb = blocks.length, cnt = { add: 0, del: 0, chg: 0 };
     blocks.forEach(k => cnt[kindOf(k)]++);
-    $('cmSum').innerHTML = nb ? `<b>바뀐 곳 ${nb}군데</b><span>고친 곳 ${cnt.chg} · 더한 곳 ${cnt.add} · 뺀 곳 ${cnt.del}</span>`
-      : '<b>바뀐 글자가 없어요</b><span>두 문서의 글은 같아요. 줄바꿈, 쪽 나눔, 띄어쓰기만 다를 수 있어요.</span>';
-    $('cmNav').hidden = !nb; $('cmTxt').disabled = !nb;
+    const ec = S.res.edgeCh || [];
+    $('cmSum').innerHTML = nb ? `<b>바뀐 곳 ${nb}군데</b><span>고친 곳 ${cnt.chg} · 더한 곳 ${cnt.add} · 뺀 곳 ${cnt.del}${ec.length ? ` · 머리말·꼬리말 ${ec.length}군데` : ''}</span>`
+      : ec.length ? `<b>본문 글은 같아요</b><span>머리말·꼬리말에서 ${ec.length}군데가 바뀌었어요. 아래에서 확인해 주세요.</span>`
+      : '<b>바뀐 글자가 없어요</b><span>두 문서의 본문과 머리말·꼬리말 글은 같아요. 줄바꿈, 쪽 나눔, 띄어쓰기만 다를 수 있어요. 아래에 적은 것은 비교하지 않았어요.</span>';
+    $('cmEdge').hidden = !ec.length;
+    $('cmEdgeList').innerHTML = ec.map(e => `<li><span class="cmk">${e.at === 'top' ? '머리말' : '꼬리말'} ${!e.old ? '더함' : !e.neu ? '뺌' : '고침'}</span> ${e.old ? `<del>${esc(e.old)}</del>` : ''}${e.old && e.neu ? ' → ' : ''}${e.neu ? `<ins>${esc(e.neu)}</ins>` : ''}</li>`).join('');
+    $('cmNav').hidden = !nb; $('cmTxt').disabled = !nb && !ec.length;
     // 바뀐 곳 목록
     $('cmList').innerHTML = blocks.map((k, i) => {
       const kd = kindOf(k), old = text(A, k.a0, k.a1), neu = text(B, k.b0, k.b1);
@@ -336,6 +377,9 @@
       if (k.b1 > k.b0) lines.push(`   새 판: ${text(B, k.b0, k.b1)}`);
       lines.push('');
     });
+    const ec = S.res.edgeCh || [];
+    if (ec.length) { lines.push('머리말·꼬리말에서 바뀐 것'); ec.forEach(e => lines.push(`   ${e.at === 'top' ? '머리말' : '꼬리말'}: ${e.old || '(없음)'} → ${e.neu || '(없음)'}`)); lines.push(''); }
+    lines.push(NOT_COMPARED);
     saveFile(`${baseName(S.b.file.name)} 바뀐 곳.txt`, new Blob(['\ufeff' + lines.join('\n')], { type: 'text/plain;charset=utf-8' }));
   });
 
@@ -382,7 +426,7 @@
       }
       const pdfs = [S.a.doc, S.b.doc].filter(d => d.lines);
       if (pdfs.length) {
-        const keys = new Set(pdfs.flatMap(d => [...repeatKeys(d.lines)])); pdfs.forEach(d => dropRepeats(d.lines, keys));
+        const keys = new Set(pdfs.flatMap(d => [...repeatKeys(d.lines)])); pdfs.forEach(d => { d.edges = edgeSummary(dropRepeats(d.lines, keys)); });
         pdfs.forEach(d => { d.paras = pdfParas(d.lines); delete d.lines; });
         resolveJoins([S.a.doc, S.b.doc]);
       }
@@ -390,7 +434,8 @@
       say('cmMsg', '바뀐 곳을 찾는 중이에요…'); await new Promise(r => setTimeout(r, 30));
       const A = tokens(S.a.doc.paras), B = tokens(S.b.doc.paras);
       const blocks = diff(A, B);
-      S.res = { A, B, blocks, da: S.a.doc, db: S.b.doc };
+      const edgeCh = edgeDiff(S.a.doc.edges || new Map(), S.b.doc.edges || new Map());
+      S.res = { A, B, blocks, da: S.a.doc, db: S.b.doc, edgeCh };
       render();
       say('cmMsg', blocks.length ? '바뀐 곳을 표시했어요. 목록이나 다음 버튼으로 하나씩 볼 수 있어요.' : '', blocks.length ? 'ok' : '');
       $('cmOut').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
@@ -405,7 +450,7 @@
   window.Cmp = {
     open: files => add(files),
     show() { paint(); fillIcons?.($('v-compare')); },
-    _t: { tokens, diff, text, pdfParas, dropRepeats, repeatKeys }
+    _t: { tokens, diff, text, pdfParas, dropRepeats, repeatKeys, edgeSummary, edgeDiff }
   };
   paint();
 })();
