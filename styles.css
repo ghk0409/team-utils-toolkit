@@ -1012,3 +1012,40 @@ dialog.zoomdlg::backdrop{background:rgba(20,18,14,.55)}
 .tbcsv{display:inline-flex;align-items:center;gap:8px}
 .tbcsv small{max-width:260px;font-size:12px;line-height:1.35;color:var(--steel)}
 @media (max-width:640px){.tbcsv{flex-direction:row-reverse}.tbcsv small{max-width:none}}
+
+/* ---------- 한글 낱말 바꾸기 ---------- */
+.hxform{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:14px;align-items:end;margin-top:16px}
+.hxform .fine{grid-column:1/-1;margin:0}
+.hxform small{font-weight:500;color:var(--steel)}
+.hxtop{display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between;margin-top:16px}
+.hxtop b{font-size:17px}
+.hxtop .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.hxpart:empty{display:none}
+.hxpart{color:var(--charcoal)}
+.hxlist{display:grid;gap:8px;margin-top:12px}
+.hxhit{display:grid;grid-template-columns:22px minmax(0,1fr);gap:12px;align-items:start;padding:12px 16px;border:1px solid var(--hair);border-radius:var(--r-md);background:var(--surface);cursor:pointer}
+.hxhit input{width:18px;height:18px;margin-top:3px;accent-color:var(--c,var(--primary))}
+.hxhit.on{border-color:color-mix(in srgb,var(--c,var(--primary)) 55%,var(--hair))}
+.hxhit.off{cursor:default;opacity:.7}
+.hxbody{display:grid;gap:4px;min-width:0}
+.hxplace{font-size:12.5px;font-weight:600;color:var(--steel)}
+.hxctx{font-size:15.5px;line-height:1.6;color:var(--ink);overflow-wrap:anywhere;white-space:pre-wrap}
+.hxctx mark{background:light-dark(#fff1b8,#5a4a10);color:inherit;border-radius:3px;padding:0 2px}
+.hxhit.on .hxctx mark{text-decoration:line-through;text-decoration-thickness:2px;background:light-dark(#ffe0e0,#5a1f1f)}
+.hxctx ins{text-decoration:none;background:light-dark(#dcf5e3,#173a22);border-radius:3px;padding:0 2px;margin-left:2px}
+.hxbody small{font-size:12.5px;color:var(--charcoal)}
+.hxdone{margin-top:16px;display:grid;gap:12px}
+.hxdone>b{font-size:17px}
+.hxreport{margin:0;padding-left:20px;display:grid;gap:6px;font-size:14.5px;line-height:1.55}
+.hxreport li.ok::marker{color:var(--positive,#2f9e44)}
+.hxreport li.warn{color:var(--ink)}
+.hxreport li.warn::marker{color:var(--attention,#c77700)}
+.hxempty{margin-top:12px}
+@media (max-width:640px){.hxform{grid-template-columns:1fr}.hxform .btn{width:100%}}
+/* 표시하기 장면의 세 번째 걸음: 낱말이 바뀌는 그림 */
+.st-mark .hxw{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);display:flex;gap:6px;align-items:center;opacity:0;transition:opacity .4s ease;font-weight:800;font-size:15px}
+.st-mark .hxw s{color:#d70015;text-decoration-thickness:3px}
+.st-mark .hxw ins{text-decoration:none;color:#0f7b3a;background:#dcf5e3;border-radius:4px;padding:1px 6px}
+.st-mark .hxb{position:absolute;right:-14px;top:-12px;padding:4px 10px;border-radius:999px;background:#1d1d1f;color:#fff;font-size:12px;font-weight:800;opacity:0;transition:opacity .4s ease}
+.pin[data-step="2"] .st-mark .seal{opacity:0}
+.pin[data-step="2"] .st-mark .hxw,.pin[data-step="2"] .st-mark .hxb{opacity:1}

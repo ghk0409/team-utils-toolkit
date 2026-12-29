@@ -5,7 +5,7 @@
   'use strict';
   const { $, esc, kb, toast, say, saveFile, readBytes, isPdf, dropZone, baseName, fillIcons, placeAll, loadAny, pdfjs, renderPage } = window.TK;
   const PdfOps = window.PdfOps;
-  const MORE_HREF = { '#pdf2img': 'pdf2img', '#imgconv': 'imgconv', '#stamp': 'stamp', '#qr': 'qr', '#redact': 'redact', '#compress': 'compress', '#clip': 'clip', '#ocr': 'ocr', '#convert': 'convert', '#compare': 'compare', '#table': 'table' };
+  const MORE_HREF = { '#pdf2img': 'pdf2img', '#imgconv': 'imgconv', '#stamp': 'stamp', '#qr': 'qr', '#redact': 'redact', '#compress': 'compress', '#clip': 'clip', '#ocr': 'ocr', '#convert': 'convert', '#compare': 'compare', '#table': 'table', '#hwpx': 'hwpx' };
   const MAX_PX = 16e6;                 // 브라우저가 그릴 수 있는 그림 한 장의 넉넉한 한계(가로×세로)
   const pressed = (box, v) => box.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === v)));
   const pick = (id, cb) => { const box = $(id); box.addEventListener('click', e => { const b = e.target.closest('button[data-v]'); if (!b) return; pressed(box, b.dataset.v); cb(b.dataset.v); placeAll?.(); }); return () => box.querySelector('[aria-pressed=true]')?.dataset.v; };
@@ -550,6 +550,7 @@
       else if (id === 'convert') await window.Conv?.open(files);
       else if (id === 'compare') window.Cmp?.open(files);
       else if (id === 'table') await window.Tbl?.open(f);
+      else if (id === 'hwpx') await window.Hwpx?.open(f);
       else if (id === 'imgconv') { IC.items.splice(0).forEach(g => g.thumb && URL.revokeObjectURL(g.thumb)); await icAdd(files); }
     },
     show(view, sub) {
