@@ -966,4 +966,45 @@ dialog.zoomdlg::backdrop{background:rgba(20,18,14,.55)}
 .st-review .cm-b{left:50%;margin-left:10px;transform:translateX(calc((1 - var(--p)) * -60px)) rotate(calc(4deg * var(--p)))}
 .st-review .cm-a .x{background:color-mix(in srgb,#ff375f 55%,#e4e7ec)!important;opacity:calc(.3 + var(--p) * .7)}
 .st-review .cm-b .y{background:color-mix(in srgb,#34c759 60%,#e4e7ec)!important;opacity:calc(.3 + var(--p) * .7)}
-.st-review em{position:absolute;left:50%;bottom:-30px;transform:translateX(-50%);font-style:normal;font-size:13px;font-weight:700;color:var(--fg);white-space:nowrap}
+.st-review .s-pp em{position:absolute;left:50%;bottom:-30px;transform:translateX(-50%);font-style:normal;font-size:13px;font-weight:700;color:var(--fg);white-space:nowrap}
+
+/* 장면 그림: 살펴보기 2걸음 (표를 엑셀로) */
+.st-review .cm-a,.st-review .cm-b{transition:transform .7s var(--spring),opacity .4s ease}
+.st-review .tb-pdf,.st-review .tb-xl{position:absolute;left:50%;top:50%;opacity:0;transition:opacity .45s ease,transform .7s var(--spring)}
+.st-review .tb-pdf{margin:-100px 0 0 -170px;transform:translateX(40px)}
+.st-review .tb-pdf .s-pp{position:relative;left:auto;top:auto;margin:0}
+.st-review .tb-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:0;border:1.5px solid var(--k);border-radius:3px;overflow:hidden;margin:4px 0}
+.st-review .tb-grid b{height:15px;border-right:1px solid color-mix(in srgb,var(--k) 45%,#fff);border-bottom:1px solid color-mix(in srgb,var(--k) 45%,#fff)}
+.st-review .tb-grid b:nth-child(-n+3){background:color-mix(in srgb,var(--k) 30%,#fff)}
+.st-review .tb-xl{margin:-90px 0 0 20px;transform:translateX(-40px) scale(.9)}
+.st-review .tb-sheet{display:grid;gap:0;width:170px;background:#fff;border-radius:8px;overflow:hidden;box-shadow:0 2px 4px rgba(0,0,0,.12),0 30px 60px -20px rgba(0,0,0,.45);font-size:11px;font-weight:700;color:#5b6170}
+.st-review .tb-h,.st-review .tb-r{display:grid;grid-template-columns:22px 49px 49px 50px}
+.st-review .tb-sheet b,.st-review .tb-sheet em{display:block;min-width:0;width:auto;margin:0;padding:0}
+.st-review .tb-h b,.st-review .tb-r em{display:grid;place-items:center;height:22px;background:#eef1f5;font-style:normal;border-right:1px solid #dde1e7;border-bottom:1px solid #dde1e7}
+.st-review .tb-h::before{content:"";background:#eef1f5;border-right:1px solid #dde1e7;border-bottom:1px solid #dde1e7}
+.st-review .tb-r b{height:22px;border-right:1px solid #e8ebf0;border-bottom:1px solid #e8ebf0;position:relative}
+.st-review .tb-r b::after{content:"";position:absolute;left:5px;right:8px;top:9px;height:5px;border-radius:3px;background:#c9d0da}
+.st-review .tb-r:first-of-type b::after{background:#2f9e44}
+.st-review .tb-badge{position:absolute;right:-14px;top:-14px;padding:4px 10px;border-radius:999px;background:#1d6f42;color:#fff;font-size:12px;font-weight:800;box-shadow:0 8px 18px -8px rgba(0,0,0,.5)}
+.pin[data-step="1"] .st-review .cm-a,.pin[data-step="1"] .st-review .cm-b{opacity:0;transform:scale(.85)}
+.pin[data-step="1"] .st-review .tb-pdf{opacity:1;transform:none}
+.pin[data-step="1"] .st-review .tb-xl{opacity:1;transform:none}
+@media (max-width:600px){.st-review .tb-pdf{margin-left:-130px}.st-review .tb-xl{margin-left:0}.st-review .tb-sheet{width:130px}}
+/* 표를 엑셀로 */
+.tbtop{display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between;margin-top:16px}
+.tbtop b{font-size:17px}
+.tbtop .row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.tbtrust{margin:10px 2px 0}
+.tbcard{display:block;margin-top:16px;padding:0;overflow:hidden}
+.tbhead{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;padding:12px 16px;border-bottom:1px solid var(--hair)}
+.tbhead .fine{flex:1;min-width:200px}
+.tbhead .row{display:flex;gap:10px;align-items:center}
+.tbwrap{overflow:auto;max-height:70vh}
+.tbgrid{border-collapse:collapse;font-size:15px;line-height:1.45;min-width:100%}
+.tbgrid th{position:sticky;top:0;background:var(--soft2);color:var(--steel);font-size:12px;font-weight:600;padding:4px 8px;border:1px solid var(--hair);z-index:1}
+.tbgrid th.rn{position:sticky;left:0;z-index:2;min-width:34px;text-align:center}
+.tbgrid tbody th.rn{z-index:1}
+.tbgrid td{border:1px solid var(--hair);padding:7px 10px;min-width:64px;max-width:340px;vertical-align:top;color:var(--ink-deep);background:var(--surface);white-space:pre-wrap;overflow-wrap:anywhere}
+.tbgrid td.num{text-align:right;font-variant-numeric:tabular-nums}
+.tbgrid td:focus{outline:2px solid var(--sc,var(--primary));outline-offset:-2px;background:color-mix(in srgb,var(--sc,var(--primary)) 6%,var(--surface))}
+.tbgrid.head tbody tr:first-child td{font-weight:700;background:color-mix(in srgb,var(--sc,var(--primary)) 7%,var(--surface))}
