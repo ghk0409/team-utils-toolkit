@@ -75,7 +75,7 @@ function renderRecent() {
   document.querySelectorAll('[data-recent]').forEach(el => {
     const lim = +el.dataset.recent || 99;
     if (!R.length) { el.innerHTML = '<p class="empty">아직 없어요. 이 창에서 도구로 만든 파일이 여기 쌓여서 다시 받을 수 있어요.</p>'; return; }
-    el.innerHTML = R.slice(0, lim).map((r, i) => { const ext = r.name.split('.').pop().toLowerCase(); return `<div class="rec"><span class="ficon">${ext === 'pdf' || ext === 'zip' ? I.doc : /^(png|jpe?g|webp|svg)$/.test(ext) ? I.img : I.video}</span><div><b>${esc(r.name)}</b><span>${kb(r.size)}, ${r.at.toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' })}</span></div><span class="ra">${ext === 'pdf' ? `<button class="btn ghost sm" data-cont="${i}">다시 들기</button>` : ''}<button class="btn ghost sm" data-rec="${i}">다시 받기</button></span></div>`; }).join('');
+    el.innerHTML = R.slice(0, lim).map((r, i) => { const ext = r.name.split('.').pop().toLowerCase(); return `<div class="rec"><span class="ficon">${ext === 'pdf' || ext === 'zip' ? I.doc : /^(png|jpe?g|webp|svg)$/.test(ext) ? I.img : I.video}</span><div><b>${esc(r.name)}</b><span>${kb(r.size)}, ${r.at.toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' })}</span></div><span class="ra">${ext === 'pdf' ? `<button class="btn ghost sm" data-cont="${i}">이어서 작업하기</button>` : ''}<button class="btn ghost sm" data-rec="${i}">다시 받기</button></span></div>`; }).join('');
   });
 }
 async function saveFile(name, data, again) {
@@ -774,9 +774,9 @@ $('cropGo').addEventListener('click', () => {
 
 /* ====================== 장면 ======================
    첫 화면은 할 일의 묶음마다 장면 한 장이에요(tools.js의 SCENES). 내리면 바탕이 그 일의 색으로 바뀌고,
-   오른쪽 그림이 스크롤하는 만큼 그 일을 보여 줘요. 올린 파일은 '들고 있는 것'이 되어 위쪽 막대에 따라다니고,
+   오른쪽 그림이 스크롤하는 만큼 그 일을 보여 줘요. 올린 파일은 위쪽 막대에 따라다니고,
    맞는 장면의 버튼을 누르면 그 파일이 들어간 채로 도구가 열려요. 도구 화면도 그 장면의 색을 이어 써요.
-   들고 있는 것과 만든 파일 목록은 이 브라우저 창 안에만 있어요. */
+   올린 파일과 만든 파일 목록은 이 브라우저 창 안에만 있어요. */
 // '곧 생길 일' 장면은 준비 중(status: 'soon')인 도구가 있을 때만 보여요.
 const SCENES = window.TOOLKIT.SCENES.filter(sc => sc.stage !== 'soon' || window.TOOLKIT.TOOLS.some(t => t.status === 'soon'));
 const DESK = []; let deskSeq = 0;
@@ -861,11 +861,11 @@ function buildScenes() {
   $('jump').innerHTML = spots.filter(s => s.sc).map(s => `<a href="#home" data-jump="${s.id}"${s.k != null ? ` data-k="${s.k}"` : ''} style="--c:${s.sc.color};--fg:${s.sc.ink}">${esc(s.name)}</a>`).join('');
 }
 
-/* ---------- 들고 있는 것 ---------- */
+/* ---------- 올린 파일 ---------- */
 // only: 같은 종류 안에서도 받는 파일만(가리기는 Word만 받고 PowerPoint·Excel은 받지 않아요).
 const fits = a => DESK.filter(o => !o.bad && a.takes.includes(o.kind) && (!a.only || o.kind === 'yt' || a.only.test(o.name || '')));
 const canDo = a => fits(a).length >= (a.min || 1);
-// 방금 든 것에 맞는 장면을 먼저 골라요. 유튜브 주소를 들었으면 PDF가 있어도 소리·영상 장면으로 가요.
+// 방금 올린 것에 맞는 장면을 먼저 골라요. 유튜브 주소를 넣었으면 PDF가 있어도 소리·영상 장면으로 가요.
 function sceneFor(kinds = []) {
   for (const sc of SCENES) for (const a of sc.acts) if (canDo(a) && a.takes.some(k => kinds.includes(k))) return sc;
   for (const sc of SCENES) for (const a of sc.acts) if (canDo(a)) return sc;
@@ -875,20 +875,25 @@ function sceneFor(kinds = []) {
 function needText(a) {
   if (canDo(a)) return '';
   const f = fits(a), any = DESK.length > 0;
-  if (a.takes.includes('yt')) return any ? '지금 든 것은 유튜브 주소가 아니에요. 맨 위에 주소를 붙여 넣으면 그 영상으로 바로 받아요.' : '맨 위에 유튜브 주소를 붙여 넣으면 그 영상으로 바로 받아요.';
-  if (a.min) return f.length ? `${a.min}개 이상 들면 바로 합칠 수 있어요. 지금은 ${f.length}개예요.` : '맨 위에서 PDF나 사진을 두 개 이상 들면 그 파일들로 바로 합쳐요.';
+  if (a.takes.includes('yt')) return any ? '올린 것 중에 유튜브 주소가 없어요. 맨 위에 주소를 붙여 넣으면 그 영상으로 바로 받아요.' : '맨 위에 유튜브 주소를 붙여 넣으면 그 영상으로 바로 받아요.';
+  if (a.min) {
+    const what = a.href === '#compare' ? '비교할' : '합칠', which = a.href === '#compare' ? '옛 판과 새 판 두 파일을' : 'PDF나 사진을 두 개 이상';
+    return f.length ? `파일을 ${a.min - f.length}개 더 올리면 바로 ${what} 수 있어요. 지금은 ${f.length}개예요.` : `맨 위에서 ${which} 올리면 그 파일들로 바로 ${what} 수 있어요.`;
+  }
   if (a.takes.includes('link')) return '열고 링크나 글자를 넣으면 바로 만들어져요.';
-  if (a.takes.includes('hwpx') && a.takes.includes('pdf')) return any ? '지금 든 것 중에 PDF, 한글, Word 문서가 없어요. PDF, HWPX, DOCX를 들면 그 파일로 바로 열려요.' : '맨 위에서 PDF, 한글(HWPX), Word(DOCX) 문서를 들면 그 파일이 들어간 채로 열려요.';
-  if (a.takes.includes('hwpx')) return any ? '지금 든 것 중에 한글 문서가 없어요. HWPX 파일을 들면 그 파일로 바로 열려요.' : '맨 위에서 한글 문서(HWPX)를 들면 그 파일이 들어간 채로 열려요.';
-  if (a.takes.includes('office')) return any ? '지금 든 것 중에 Word, PowerPoint, Excel 문서가 없어요. 문서를 들면 그 파일로 바로 열려요.' : '맨 위에서 Word, PowerPoint, Excel 문서를 들면 그 파일이 들어간 채로 열려요.';
-  if (a.takes.includes('media')) return any ? '지금 든 것 중에 영상이나 녹음이 없어요. MP4나 MP3를 들면 그 파일로 바로 열려요.' : '맨 위에서 영상이나 녹음 파일을 들면 그 파일이 들어간 채로 열려요.';
-  if (a.takes.includes('img') && !a.takes.includes('pdf')) return any ? '지금 든 것 중에 사진이 없어요. JPG나 PNG를 들면 그 사진으로 바로 열려요.' : '맨 위에서 사진(JPG, PNG)을 들면 그 사진이 들어간 채로 열려요.';
-  return any ? '지금 든 것 중에 PDF가 없어요. PDF를 들면 그 파일로 바로 열려요.' : '맨 위에서 PDF를 들면 그 파일이 들어간 채로 열려요.';
+  // [올린 파일에 없을 때, 아무것도 안 올렸을 때]
+  const t = a.takes.includes('hwpx') && a.takes.includes('pdf') ? ['올린 파일 중에 PDF, 한글, Word 문서가 없어요. PDF, HWPX, DOCX 파일을 올리면 그 파일로 바로 열려요.', '맨 위에서 PDF, 한글(HWPX), Word(DOCX) 문서를 올리면 그 파일로 바로 열려요.']
+    : a.takes.includes('hwpx') ? ['올린 파일 중에 한글 문서가 없어요. HWPX 파일을 올리면 그 파일로 바로 열려요.', '맨 위에서 한글 문서(HWPX)를 올리면 그 파일로 바로 열려요.']
+    : a.takes.includes('office') ? ['올린 파일 중에 Word, PowerPoint, Excel 문서가 없어요. 그런 문서를 올리면 그 파일로 바로 열려요.', '맨 위에서 Word, PowerPoint, Excel 문서를 올리면 그 파일로 바로 열려요.']
+    : a.takes.includes('media') ? ['올린 파일 중에 영상이나 녹음이 없어요. MP4나 MP3 파일을 올리면 그 파일로 바로 열려요.', '맨 위에서 영상이나 녹음 파일을 올리면 그 파일로 바로 열려요.']
+    : a.takes.includes('img') && !a.takes.includes('pdf') ? ['올린 파일 중에 사진이 없어요. JPG나 PNG 사진을 올리면 그 사진으로 바로 열려요.', '맨 위에서 사진(JPG, PNG)을 올리면 그 사진으로 바로 열려요.']
+    : ['올린 파일 중에 PDF가 없어요. PDF를 올리면 그 파일로 바로 열려요.', '맨 위에서 PDF를 올리면 그 파일로 바로 열려요.'];
+  return t[any ? 0 : 1];
 }
 function renderHeld(added = 0) {
   const has = DESK.length > 0;
   $('held').hidden = !has;
-  $('objs').innerHTML = DESK.map((o, i) => `<div class="obj${i >= DESK.length - added ? ' enter' : ''}">${objThumb(o)}<span class="ot"><span class="nm">${esc(o.name)}</span><span class="meta">${esc(o.meta)}</span></span><button type="button" class="x" data-ox="${i}" aria-label="${esc(o.name)} 내려놓기">${I.x}</button></div>`).join('');
+  $('objs').innerHTML = DESK.map((o, i) => `<div class="obj${i >= DESK.length - added ? ' enter' : ''}">${objThumb(o)}<span class="ot"><span class="nm">${esc(o.name)}</span><span class="meta">${esc(o.meta)}</span></span><button type="button" class="x" data-ox="${i}" aria-label="${esc(o.name)} 빼기">${I.x}</button></div>`).join('');
   DESK.forEach(o => o.kind !== 'yt' && deskThumb(o));
   // 버튼 글자와 필요한 것 안내
   SCENES.forEach(sc => sc.acts.forEach((a, j) => {
@@ -898,10 +903,19 @@ function renderHeld(added = 0) {
     b.innerHTML = ok ? `${esc(a.label)}<small>${f.length > 1 ? f.length + '개' : esc(f[f.length - 1].name)}</small>` : esc(a.idle || a.label);
     const n = document.querySelector(`[data-need="${sc.id}-${j}"]`); if (n) n.textContent = needText(a);
   }));
-  document.querySelectorAll('#jump a').forEach(l => { const sc = SCENES.find(s => s.id === l.dataset.jump), acts = l.dataset.k != null ? [sc.acts[sc.steps[+l.dataset.k].act]] : sc.acts; l.classList.toggle('fit', !!DESK.length && acts.some(canDo)); l.classList.toggle('dim', !!DESK.length && !acts.some(canDo)); });
-  // 위쪽 막대의 들고 있는 것
+  // 장면 바로 가기 알약: 올린 파일로 할 수 있으면 색을 채우고, 못 쓰면 흐리게 하고 누를 수 없게 해요.
+  // 합치기·문서 비교처럼 맞는 파일이 하나 더 있으면 되는 일, 파일이 필요 없는 일(QR 코드)은 그대로 둬요.
+  const usable = a => canDo(a) || a.takes.includes('link') || (a.min && fits(a).length > 0);
+  document.querySelectorAll('#jump a').forEach(l => {
+    const sc = SCENES.find(s => s.id === l.dataset.jump), acts = l.dataset.k != null ? [sc.acts[sc.steps[+l.dataset.k].act]] : sc.acts;
+    const off = !!DESK.length && !acts.some(usable), why = off ? needText(acts[0]) : '';
+    l.classList.toggle('fit', !!DESK.length && acts.some(canDo)); l.classList.toggle('dim', off);
+    if (off) { l.setAttribute('aria-disabled', 'true'); l.setAttribute('tabindex', '-1'); l.title = why; l.setAttribute('aria-label', `${l.textContent}: ${why}`); }
+    else { l.removeAttribute('aria-disabled'); l.removeAttribute('tabindex'); l.removeAttribute('title'); l.removeAttribute('aria-label'); }
+  });
+  // 위쪽 막대의 올린 파일
   const c = $('carry'); c.hidden = !has;
-  if (has) { const o = DESK[DESK.length - 1]; $('carryMini').className = 'mini ' + o.kind; $('carryTxt').textContent = DESK.length > 1 ? `${DESK.length}개 들고 있어요` : `${o.name}`; c.setAttribute('aria-label', `들고 있는 것: ${DESK.map(x => x.name).join(', ')}. 누르면 맨 위로 가요`); }
+  if (has) { const o = DESK[DESK.length - 1]; $('carryMini').className = 'mini ' + o.kind; $('carryTxt').textContent = DESK.length > 1 ? `올린 파일 ${DESK.length}개` : `${o.name}`; c.setAttribute('aria-label', `올린 파일: ${DESK.map(x => x.name).join(', ')}. 누르면 맨 위로 가요`); }
 }
 const objThumb = o => o.kind === 'pdf' ? `<span class="s-th pdf" data-th="${o.id}"><i class="t"></i><i></i><i></i><i class="f"></i><i></i></span>`
   : o.kind === 'img' ? `<span class="s-th photo" data-th="${o.id}"></span>`
@@ -927,7 +941,7 @@ function flyToCarry(from) {
 let lastFrom = null;
 function afterHold(n) {
   renderHeld(n); flyToCarry(lastFrom); lastFrom = null;
-  // 방금 든 것이 모두 열 수 없는 파일이면 장면으로 내려가지 않고 이유만 알려요.
+  // 방금 올린 것이 모두 열 수 없는 파일이면 장면으로 내려가지 않고 이유만 알려요.
   const fresh = DESK.slice(-n);
   if (fresh.length && fresh.every(o => o.bad)) { toast(fresh[fresh.length - 1].bad); return; }
   const kinds = fresh.filter(o => !o.bad).map(o => o.kind), sc = sceneFor(kinds);
@@ -937,7 +951,7 @@ function afterHold(n) {
 }
 async function deskAdd(files) {
   const ok = files.filter(kindOf);
-  if (ok.length < files.length) toast('PDF, 사진(JPG, PNG), Word·PowerPoint·Excel, 영상, 녹음 파일만 들 수 있어요');
+  if (ok.length < files.length) toast('PDF, 사진(JPG, PNG), 한글·Word·PowerPoint·Excel, 영상, 녹음 파일만 올릴 수 있어요');
   for (const f of ok) {
     const o = { id: ++deskSeq, kind: kindOf(f), file: f, name: f.name, meta: kb(f.size) };
     if (o.kind === 'pdf') { try { const n = await PdfOps.pageCount(await readBytes(f)); o.pages = n; o.meta = `${n}쪽, ${kb(f.size)}`; } catch (e) { o.bad = e.message; o.meta = e.code === 'encrypted' ? e.message : '깨졌거나 PDF가 아니라 열 수 없어요'; } if (!o.bad && wasUnlocked(f)) o.meta += ', 암호 풀어 엶'; }
@@ -1059,7 +1073,7 @@ function unflood() {
 /* ---------- 이벤트 ---------- */
 $('main').addEventListener('click', e => {
   const g = e.target.closest('[data-go]'); if (g && !g.disabled) { goScene(g); return; }
-  const j = e.target.closest('[data-jump]'); if (j) { e.preventDefault(); jumpTo(j.dataset.jump, j.dataset.k != null ? +j.dataset.k : null); return; }
+  const j = e.target.closest('[data-jump]'); if (j) { e.preventDefault(); if (j.getAttribute('aria-disabled') === 'true') return; jumpTo(j.dataset.jump, j.dataset.k != null ? +j.dataset.k : null); return; }
   const st = e.target.closest('[data-step-to]'); if (st) { jumpTo(st.dataset.stepTo, +st.dataset.k); return; }
   const x = e.target.closest('[data-ox]');
   if (x) { const i = +x.dataset.ox, [gone] = DESK.splice(i, 1); gone?.src && URL.revokeObjectURL(gone.src); renderHeld(); toast(`${gone.name}${josa(gone.name, '을', '를')} 내려놨어요`); }
@@ -1071,13 +1085,13 @@ dropZone($('tray'), $('homeFile'), files => { lastFrom = $('tray'); deskAdd(file
 $('homeFile').addEventListener('click', () => lastFrom = $('tray'));
 $('moreFile').addEventListener('change', e => { lastFrom = e.target.closest('label'); deskAdd([...e.target.files]); e.target.value = ''; });
 $('urlForm').addEventListener('submit', e => { e.preventDefault(); lastFrom = $('homeUrl'); if (deskUrl($('homeUrl').value)) $('homeUrl').value = ''; });
-// 첫 화면에서 유튜브 주소나 파일을 붙여 넣으면 입력 칸이 아니어도 들어요.
+// 첫 화면에서 유튜브 주소나 파일을 붙여 넣으면 입력 칸이 아니어도 올려요.
 addEventListener('paste', e => {
   if (curTool !== 'home' || /input|textarea/i.test(document.activeElement?.tagName)) return;
   const t = e.clipboardData?.getData('text') || ''; if (/youtu\.?be/.test(t)) { e.preventDefault(); deskUrl(t); }
   else if (e.clipboardData?.files?.length) { e.preventDefault(); deskAdd([...e.clipboardData.files]); }
 });
-// 만든 파일: 다시 받기와 다시 들기
+// 만든 파일: 다시 받기와 이어서 작업하기
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-rec]'); if (b) { const r = R[+b.dataset.rec]; r && saveFile(r.name, r.blob, true); }
   const c = e.target.closest('[data-cont]'); if (c) { const r = R[+c.dataset.cont]; if (r) { lastFrom = c; deskAdd([new File([r.blob], r.name, { type: r.blob.type || MIME.pdf })]); } }
