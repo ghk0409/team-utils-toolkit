@@ -109,7 +109,7 @@ try {
   ok(await pg.$$eval('#smBatch li.bq-done', l => l.length) === 2, '여러 파일: 목록에 둘 다 넣었다고 나와요');
   // 고른 쪽이 없는 파일은 이유와 함께 빼요
   await pg.select('#smScope', 'range'); await pg.$eval('#smRange', e => { e.value = '2-3'; e.dispatchEvent(new Event('input')); });
-  await pg.click('#smGo'); await waitText(pg, '#smMsg', /ZIP으로 받았어요/);
+  await pg.click('#smGo'); await waitText(pg, '#smMsg', /하지 못해서/);
   ok(await pg.$$eval('#smBatch li.bq-err', l => l.length) === 1 && /1개는 하지 못해서/.test(await pg.$eval('#smMsg', e => e.textContent)), '여러 파일: 쪽이 모자란 파일은 빼고 이유를 보여 줘요');
 
   // 여러 파일 한 번에: 용량 줄이기
