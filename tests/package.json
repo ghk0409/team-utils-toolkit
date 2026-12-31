@@ -1,0 +1,8 @@
+{
+  "private": true,
+  "type": "module",
+  "description": "팀 유틸 툴킷 화면·엔진 점검 (GitHub에서 PR마다 돌아요)",
+  "dependencies": {
+    "puppeteer-core": "23.11.1"
+  }
+}

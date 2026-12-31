@@ -1,0 +1,76 @@
+// 점검용 파일을 만들어요. 모두 지어낸 내용이에요(저장소가 공개라 실제 문서는 쓰지 않아요).
+import fs from 'fs';
+import path from 'path';
+import { createRequire } from 'module';
+import { ROOT, OUT } from './lib.mjs';
+const require = createRequire(import.meta.url);
+const { PDFDocument, StandardFonts, degrees } = require(path.join(ROOT, 'vendor/pdf-lib-1.17.1/pdf-lib.min.js'));
+fs.mkdirSync(OUT, { recursive: true });
+
+// 세로 쪽, 90° 돌린 쪽, 가로 쪽
+{
+  const d = await PDFDocument.create(), f = await d.embedFont(StandardFonts.Helvetica);
+  const sizes = [[595, 842], [595, 842], [842, 595]];
+  sizes.forEach(([w, h], i) => {
+    const p = d.addPage([w, h]); p.drawText(`page ${i + 1}`, { x: 50, y: h - 60, size: 18, font: f });
+    for (let k = 0; k < 10; k++) p.drawRectangle({ x: 50, y: h - 120 - k * 30, width: w - 100, height: 18, borderWidth: 1 });
+    if (i === 1) p.setRotation(degrees(90));
+  });
+  fs.writeFileSync(path.join(OUT, 'three.pdf'), await d.save());
+}
+// 찾아야 할 번호와 찾으면 안 되는 번호
+{
+  const d = await PDFDocument.create(), f = await d.embedFont(StandardFonts.Helvetica), p = d.addPage([595, 842]);
+  ['Call 1588-1234 now', 'Office (031)123-4567', 'Mobile +82 10 9876 5432', 'Mail test.person@example.com', 'Cell 01012345678',
+   'Date 2026.12.29 amount 15881234', 'Doc 2026-1234 acct 110-123-456789'].forEach((t, i) => p.drawText(t, { x: 60, y: 780 - i * 30, size: 14, font: f }));
+  fs.writeFileSync(path.join(OUT, 'pii.pdf'), await d.save());
+}
+
+// 아주 작은 한글 문서(hwpx). 한글 프로그램에서 열려고 만든 것이 아니라 툴킷이 읽는 부분만 있어요.
+const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ c >>> 1 : c >>> 1; t[n] = c >>> 0; } return t; })();
+const crc32 = b => { let c = 0xffffffff; for (const x of b) c = CRC[(c ^ x) & 0xff] ^ c >>> 8; return (c ^ 0xffffffff) >>> 0; };
+function zip(files) {
+  const te = new TextEncoder(), parts = [], cds = []; let off = 0;
+  for (const [name, data0] of files) {
+    const data = typeof data0 === 'string' ? te.encode(data0) : data0, nm = te.encode(name), crc = crc32(data);
+    const lh = Buffer.alloc(30); lh.writeUInt32LE(0x04034b50, 0); lh.writeUInt16LE(20, 4); lh.writeUInt16LE(0x0800, 6); lh.writeUInt32LE(crc, 14); lh.writeUInt32LE(data.length, 18); lh.writeUInt32LE(data.length, 22); lh.writeUInt16LE(nm.length, 26);
+    const cd = Buffer.alloc(46); cd.writeUInt32LE(0x02014b50, 0); cd.writeUInt16LE(20, 4); cd.writeUInt16LE(20, 6); cd.writeUInt16LE(0x0800, 8); cd.writeUInt32LE(crc, 16); cd.writeUInt32LE(data.length, 20); cd.writeUInt32LE(data.length, 24); cd.writeUInt16LE(nm.length, 28); cd.writeUInt32LE(off, 42);
+    parts.push(lh, nm, data); cds.push(cd, nm); off += 30 + nm.length + data.length;
+  }
+  const cdLen = cds.reduce((n, b) => n + b.length, 0), end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(files.length, 8); end.writeUInt16LE(files.length, 10); end.writeUInt32LE(cdLen, 12); end.writeUInt32LE(off, 16);
+  return Buffer.concat([...parts.map(p => Buffer.from(p)), ...cds.map(p => Buffer.from(p)), end]);
+}
+const LS = '<hp:linesegarray><hp:lineseg textpos="0" vertpos="0" vertsize="1000" textheight="1000" baseline="850" spacing="600" horzpos="0" horzsize="42520" flags="393216"/></hp:linesegarray>';
+const P = (inner, id) => `<hp:p id="${id}" paraPrIDRef="0" styleIDRef="0" pageBreak="0" columnBreak="0" merged="0">${inner}${LS}</hp:p>`;
+const R = t => `<hp:run charPrIDRef="0"><hp:t>${t}</hp:t></hp:run>`;
+const SUB = ps => `<hp:subList id="" textDirection="HORIZONTAL" lineWrap="BREAK" vertAlign="TOP">${ps}</hp:subList>`;
+const body = [
+  P(R('담당자 홍길동(010-1234-5678, hong@example.com)이 접수했어요.'), 10),
+  P(R('주민등록번호 900101-1234567, 사무실 02-345-6789'), 11),
+  P('<hp:run charPrIDRef="0"><hp:t>나뉜 이름: 홍</hp:t></hp:run><hp:run charPrIDRef="1"><hp:t>길동 님</hp:t></hp:run>', 12),
+  P(R('탭 낀 번호 010-<hp:tab width="4000" leader="0" type="1"/>9999-8888 끝'), 13),
+  P(R('남겨 둘 번호 031-111-2222 입니다'), 14),
+  P(R('이모지 😀 뒤 김영희 씨'), 15),
+  P('<hp:run charPrIDRef="0"><hp:ctrl><hp:header id="1" applyPageType="BOTH">' + SUB(P(R('머리말 연락처 010-5555-6666'), 30)) + '</hp:header></hp:ctrl></hp:run>', 16),
+  P('<hp:run charPrIDRef="0"><hp:t>각주가 붙은 글</hp:t><hp:ctrl><hp:footNote number="1" instId="7">' + SUB(P(R('각주 홍길동 메일 kim@test.co.kr'), 32)) + '</hp:footNote></hp:ctrl><hp:t> 뒤 글</hp:t></hp:run>', 17),
+  P('<hp:run charPrIDRef="0"><hp:ctrl><hp:fieldBegin id="50" type="MEMO" name="" editable="1" dirty="0" zorder="-1" fieldid="0">' + SUB(P(R('메모: 홍길동 확인'), 33)) + '</hp:fieldBegin></hp:ctrl><hp:t>메모 붙은 글</hp:t></hp:run>', 18),
+  P('<hp:run charPrIDRef="0"><hp:t>고친 기록 </hp:t><hp:deleteBegin Id="1" TcId="1"/><hp:t>지운 010-7777-1212</hp:t><hp:deleteEnd Id="1" TcId="1" paraend="0"/><hp:t> 끝</hp:t></hp:run>', 19),
+  P('<hp:run charPrIDRef="0"><hp:ctrl><hp:fieldBegin id="70" type="BOOKMARK" name="홍길동 연락처" editable="0" dirty="0" zorder="-1" fieldid="0"/></hp:ctrl><hp:t>책갈피 글</hp:t></hp:run>', 20),
+  P('<hp:run charPrIDRef="0"><hp:ctrl><hp:fieldBegin id="71" type="HYPERLINK" name="" editable="0" dirty="0" zorder="-1" fieldid="0"><hp:parameters cnt="1" name=""><hp:stringParam name="Path">mailto:hong@example.com</hp:stringParam></hp:parameters></hp:fieldBegin></hp:ctrl><hp:t>메일 보내기</hp:t></hp:run>', 21),
+  P('<hp:run charPrIDRef="0"><hp:rect id="60"><hp:shapeComment>사진: 홍길동 증명사진</hp:shapeComment><hp:drawText lastWidth="1000" name="" editable="0">' + SUB(P(R('글상자 이메일 box@example.org'), 35)) + '</hp:drawText></hp:rect></hp:run>', 40),
+  P(R('대표 1588-1234, (031)123-4567, +82 10 9876 5432, 0505 123 4567'), 42),
+  P(R('날짜 2026.12.29 금액 1,500,000원 15881234 제2026-1234호 계좌 110-123-456789 번호 1234567890123'), 43)
+];
+const NS = 'xmlns:hp="http://www.hancom.co.kr/hwpml/2011/paragraph" xmlns:hs="http://www.hancom.co.kr/hwpml/2011/section"';
+const hwpx = zip([
+  ['mimetype', 'application/hwp+zip'],
+  ['version.xml', '<?xml version="1.0" encoding="UTF-8"?><hv:HCFVersion xmlns:hv="http://www.hancom.co.kr/hwpml/2011/version" major="5" minor="1"/>'],
+  ['Contents/content.hpf', '<?xml version="1.0" encoding="UTF-8"?><opf:package xmlns:opf="http://www.idpf.org/2007/opf/"><opf:metadata><opf:title>홍길동 접수 문서</opf:title><opf:meta name="creator" content="text">홍길동</opf:meta><opf:meta name="lastsaveby" content="text">Kim Tester</opf:meta></opf:metadata><opf:manifest><opf:item id="section0" href="Contents/section0.xml" media-type="application/xml"/></opf:manifest></opf:package>'],
+  ['Contents/section0.xml', `<?xml version="1.0" encoding="UTF-8"?><hs:sec ${NS}>${body.join('')}</hs:sec>`],
+  ['Preview/PrvText.txt', '담당자 홍길동(010-1234-5678, hong@example.com)이\r\n']
+]);
+fs.writeFileSync(path.join(OUT, 'pii.hwpx'), hwpx);
+// 받지 않아야 하는 것: 예전 .hwp, 잠긴 문서, 서명 문서
+fs.writeFileSync(path.join(OUT, 'old.hwp'), Buffer.concat([Buffer.from('d0cf11e0a1b11ae1', 'hex'), Buffer.alloc(600)]));
+console.log('fixtures:', fs.readdirSync(OUT).join(', '));

@@ -1,0 +1,96 @@
+// 실제 서버(보안 정책 켬)로 띄운 화면 점검. 눈에 보이는지까지 확인해요.
+import fs from 'fs';
+import path from 'path';
+import { BASE, OUT, sleep, checker, browser, page, lastFile, waitText } from './lib.mjs';
+const { ok, done } = checker('화면');
+const b = await browser();
+const pages = [];
+const open = async (hash, opt) => { const pg = await page(b, opt); pages.push(pg); await pg.goto(BASE + hash, { waitUntil: 'networkidle0' }); await sleep(300); return pg; };
+const inkOf = (pg, sel) => pg.$eval(sel, c => { if (c.hidden || !c.width) return 0; const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] < 160 && d[i + 3] > 0) n++; return n; });
+
+try {
+  // 첫 화면: 글꼴과 라이브러리가 툴킷 안에서 오고, 바깥으로 나가는 요청이 없어요.
+  let pg = await open('');
+  ok(await pg.evaluate(() => getComputedStyle(document.body).fontFamily.includes('Pretendard')) && await pg.evaluate(() => [...document.fonts].some(f => /Pretendard/.test(f.family) && f.status === 'loaded')), '첫 화면: Pretendard 글꼴이 툴킷에서 와요');
+  ok(await pg.evaluate(() => !!window.PDFLib), '첫 화면: pdf-lib가 있어요');
+  ok(await pg.evaluate(() => document.querySelectorAll('.scn').length >= 4), '첫 화면: 장면이 보여요');
+  await pg.evaluate(() => document.getElementById('allOpen').click()); await sleep(300);
+  const all = await pg.$eval('#allBody', e => e.innerText);
+  ok(/한글 문서를 올리면[\s\S]*개인정보 가리기/.test(all), '모든 도구: 한글 문서 묶음에 개인정보 가리기가 있어요');
+
+  // 쪽 정리: 쪽 그림이 그려져요(PDF.js와 worker).
+  pg = await open('#pdf-pages');
+  await (await pg.$('#docFile')).uploadFile(path.join(OUT, 'three.pdf')); await sleep(2500);
+  ok(await pg.evaluate(() => [...document.querySelectorAll('.tbox canvas')].filter(c => c.offsetParent && c.width > 100 && c.getContext('2d').getImageData(0, 0, c.width, c.height).data.some((v, i) => i % 4 === 0 && v < 120)).length === 3), '쪽 정리: 쪽 그림 3장이 화면에 보여요');
+
+  // QR: 코드가 화면에 그려져요.
+  pg = await open('#qr');
+  await pg.type('#qrText', 'https://example.com/check'); await sleep(1500);
+  ok(await inkOf(pg, '#qrCv') > 200 && await pg.$eval('#qrCv', c => c.getBoundingClientRect().width > 50), 'QR: 코드가 보여요');
+
+  // 워터마크: 각도를 적으면 미리보기가 그 각도로 바뀌고, 받은 파일과 미리보기가 같아요(누운 쪽 포함).
+  pg = await open('#stamp-mark');
+  await (await pg.$('#smFile')).uploadFile(path.join(OUT, 'three.pdf')); await sleep(2500);
+  await pg.click('#smDeg', { clickCount: 3 }); await pg.keyboard.type('30'); await sleep(900);
+  ok(await pg.$eval('#smKnob', k => k.getAttribute('aria-valuenow')) === '30', '워터마크: 각도 30을 적으면 손잡이도 30');
+  await pg.click('#smGo'); await sleep(2500);
+  const wm = await lastFile(pg, /\.pdf$/);
+  for (let i = 0; i < 3; i++) {
+    if (i) await pg.click('#smNext'); await sleep(1200);
+    const d = await pg.evaluate(async (bytes, i) => {
+      const L = await TK.pdfjs(), pdf = await L.getDocument({ data: new Uint8Array(bytes) }).promise, cv = document.getElementById('smCv');
+      const r = await TK.renderPage(pdf, i, Math.min(440, document.getElementById('smPv').clientWidth || 440));
+      if (cv.width !== r.cv.width || cv.height !== r.cv.height) return 999;
+      const a = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data, c = r.cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
+      let s = 0; for (let k = 0; k < a.length; k += 4) s += Math.abs(a[k] - c[k]) + Math.abs(a[k + 1] - c[k + 1]) + Math.abs(a[k + 2] - c[k + 2]); return s / (a.length / 4);
+    }, [...wm.bytes], i);
+    ok(d < 1, `워터마크: ${i + 1}쪽 미리보기와 받은 파일이 같아요 (차이 ${d.toFixed(3)})`);
+  }
+
+  // PDF 가리기: 찾은 번호를 지우고(MuPDF), 받은 파일에서 글자가 사라져요.
+  pg = await open('#redact');
+  await (await pg.$('#rdFile')).uploadFile(path.join(OUT, 'pii.pdf')); await sleep(2000);
+  await pg.click('#rdFindGo'); await sleep(2500);
+  ok(await pg.$$eval('.rdbox.auto', l => l.length) === 5, 'PDF 가리기: 번호 4개와 이메일 1개를 칠해요(날짜·금액·계좌는 빼요)');
+  ok(await pg.$eval('#rdGo', e => e.disabled), 'PDF 가리기: 확인 표시 전에는 못 받아요');
+  await pg.click('#rdCheck'); await pg.evaluate(() => document.getElementById('rdGo').click());
+  ok(/가렸어요/.test(await waitText(pg, '#rdMsg', /가렸어요|err/, 90000)), 'PDF 가리기: 받았어요');
+  const rd = await lastFile(pg, /\.pdf$/);
+  const txt = await pg.evaluate(async bytes => { const L = await TK.pdfjs(), pdf = await L.getDocument({ data: new Uint8Array(bytes) }).promise, t = await (await pdf.getPage(1)).getTextContent(); return t.items.map(i => i.str).join(' '); }, [...rd.bytes]);
+  ok(!['1588-1234', '(031)', '9876', 'example.com', '01012345678'].some(t => txt.includes(t)) && /2026\.12\.29/.test(txt), 'PDF 가리기: 받은 파일에서 칠한 글자는 없고 나머지는 남아요 ' + JSON.stringify(txt.slice(0, 160)));
+
+  // 한글 문서 가리기
+  pg = await open('#redact');
+  await (await pg.$('#rdFile')).uploadFile(path.join(OUT, 'pii.hwpx'));
+  await pg.waitForFunction(() => document.querySelectorAll('#rxDoc .rxp').length > 5, { timeout: 20000 }); await sleep(300);
+  ok(await pg.$eval('#rxMain', e => !e.hidden) && await pg.$eval('#rdMain', e => e.hidden), '한글 문서: 같은 화면에서 한글 쪽이 보여요');
+  ok(await pg.evaluate(() => { const m = document.querySelector('#rxDoc mark.on'); if (!m) return false; const s = getComputedStyle(m); return s.backgroundColor !== s.color && m.getBoundingClientRect().height > 10; }), '한글 문서: 찾은 곳이 까맣게 보여요');
+  await pg.evaluate(() => [...document.querySelectorAll('#rxDoc mark')].find(m => m.textContent === '031-111-2222').click()); await sleep(200);
+  ok(await pg.evaluate(() => [...document.querySelectorAll('#rxDoc mark')].find(m => m.textContent === '031-111-2222').classList.contains('off')), '한글 문서: 눌러서 뺄 수 있어요');
+  await pg.evaluate(() => { const p = [...document.querySelectorAll('#rxDoc .rxp')].find(p => p.textContent.includes('9999-8888')), t = p.querySelector('.tx').firstChild, r = document.createRange(); r.setStart(t, t.data.indexOf('010-')); r.setEnd(t, t.data.indexOf('8888') + 4); getSelection().removeAllRanges(); getSelection().addRange(r); });
+  await sleep(200); await pg.click('#rxAddSel'); await sleep(300);
+  ok(await pg.evaluate(() => [...document.querySelectorAll('#rxDoc mark.on')].some(m => m.textContent.includes('9999-8888'))), '한글 문서: 끌어 고른 글을 더해요');
+  ok(await pg.$eval('#rxGo', e => e.disabled), '한글 문서: 확인 표시 전에는 못 받아요');
+  await pg.click('#rxCheck'); await pg.click('#rxGo');
+  await pg.waitForFunction(() => !document.getElementById('rxReport').hidden, { timeout: 30000 });
+  ok(/남지 않았어요/.test(await pg.$eval('#rxReport', e => e.innerText)), '한글 문서: 다시 열어 확인한 결과를 보여 줘요');
+  const hx = await lastFile(pg, /\.hwpx$/);
+  ok(hx && hx.name === 'pii_가림.hwpx', '한글 문서: pii_가림.hwpx로 받아요');
+  await (await pg.$('#rdSwap')).uploadFile(path.join(OUT, 'old.hwp')); await sleep(800);
+  ok(/HWPX/.test(await pg.$eval('#rxFindMsg', e => e.textContent)), '한글 문서: 예전 .hwp는 HWPX로 저장하라고 알려 줘요');
+
+  // 휴대폰 폭: 옆으로 밀리지 않아요.
+  for (const h of ['', '#redact', '#stamp-mark', '#qr']) {
+    const ph = await open(h, { w: 390, h: 844, touch: true });
+    ok(await ph.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `휴대폰 폭 ${h || '첫 화면'}: 옆으로 밀리지 않아요`);
+  }
+} catch (e) {
+  ok(false, '점검 중 멈췄어요: ' + (e.stack || e.message));
+} finally {
+  const errs = pages.flatMap(p => p.log.errors), csp = pages.flatMap(p => p.log.csp), outside = pages.flatMap(p => p.log.outside);
+  ok(!outside.length, '이 서버 밖으로 나간 요청이 없어요 ' + outside.slice(0, 3).join(' '));
+  ok(!csp.length, '보안 정책에 막힌 것이 없어요 ' + csp.slice(0, 2).join(' | ').slice(0, 300));
+  ok(!errs.length, '화면 오류가 없어요 ' + errs.slice(0, 3).join(' | ').slice(0, 300));
+  await b.close();
+  done();
+}

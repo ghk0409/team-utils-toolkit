@@ -1,12 +1,48 @@
-name: 배포 파일 점검
+name: 점검
 on:
   push:
     branches: [main]
   pull_request:
 jobs:
   files:
+    name: 배포 파일 점검
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - name: 페이지와 스크립트가 부르는 파일이 서버 이미지와 서버 목록에 모두 있는지
         run: python3 tools/check_files.py
+
+  screens:
+    name: 화면·엔진 점검
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: 서버와 점검 도구 설치
+        run: |
+          pip install -r server/requirements.txt
+          cd tests && npm install --no-audit --no-fund
+      - name: 서버 띄우기 (보안 정책 켬)
+        run: |
+          cd server
+          WEB_DIR=.. nohup python -m uvicorn app:app --host 127.0.0.1 --port 8787 > ../server.log 2>&1 &
+          for i in $(seq 40); do curl -sf -o /dev/null http://127.0.0.1:8787/ && exit 0; sleep 1; done
+          cat ../server.log; exit 1
+      - name: 점검용 파일 만들기 (지어낸 내용)
+        run: node tests/fixtures.mjs
+      - name: 엔진 점검
+        run: node tests/engine.test.mjs
+      - name: 화면 점검
+        env:
+          BASE: http://127.0.0.1:8787/
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node tests/ui.test.mjs
+      - name: 서버 기록
+        if: failure()
+        run: cat server.log
