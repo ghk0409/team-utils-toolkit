@@ -137,7 +137,7 @@ async function pdfBytes(f) {
   for (;;) {
     const pw = await askPassword(f.name, mode, note);
     if (pw == null) throw pwErr(mode === 'open' ? '암호를 넣지 않아서 열지 않았어요.' : '편집 암호를 넣지 않아서 열지 않았어요.');
-    try { const out = await unlock(pw); UNLOCKED.add(f); toast('암호를 풀어 열었어요. 이 파일로 만든 결과에는 암호가 없어요'); return out; }
+    try { const out = await unlock(pw); UNLOCKED.add(f); toast(/^#lock\b/.test(location.hash) ? '원래 암호로 열었어요. 새 암호를 정해 주세요' : '암호를 풀어 열었어요. 이 파일로 만든 결과에는 암호가 없어요'); return out; }
     catch (e) {
       if (e.message === 'PW:wrong') note = '암호가 맞지 않아요. 대소문자와 한/영 전환을 확인하고 다시 넣어 주세요.';
       else if (e.message === 'PW:need-owner') { mode = 'owner'; note = '열기 암호는 맞아요. 이제 편집 암호를 넣어 주세요.'; }
@@ -249,7 +249,7 @@ async function renderPage(pdf, n, cssW, cv) {
    주소: #home, #cat-분류id, #search, #files, #도구id, #도구id-세부id (예: #pdf-merge), #settings */
 const { INPUTS, TOOLS } = window.TOOLKIT;
 // 더 붙은 도구(more.js): PDF를 그림으로, 사진 바꾸기, 쪽 번호·워터마크, QR 코드, 개인정보 가리기
-const MORE = ['pdf2img', 'imgconv', 'stamp', 'qr', 'redact', 'compress', 'clip', 'ocr', 'convert', 'compare', 'table', 'hwpx'];
+const MORE = ['pdf2img', 'imgconv', 'stamp', 'qr', 'redact', 'compress', 'clip', 'ocr', 'convert', 'compare', 'table', 'hwpx', 'lock'];
 const VIEWS = ['home', 'files', 'pdf', 'youtube', 'settings', ...MORE];
 const TOOL_VIEWS = ['pdf', 'youtube', ...MORE];
 const ALIAS = { merge: 'pdf-merge', split: 'pdf-split', pages: 'pdf-pages', crop: 'pdf-crop', server: 'settings', ideas: 'home', all: 'home' };

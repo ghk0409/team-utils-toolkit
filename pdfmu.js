@@ -296,3 +296,28 @@ export function unlock(mupdf, bytes, arg) {
     doc.destroy?.();
   }
 }
+
+/* 암호 걸기: 열기 암호를 AES-256으로 걸어요. 암호를 알면 열고 고치는 것까지 모두 돼요(편집 암호도 같은 암호예요).
+   - 다 만든 뒤 파일을 다시 열어, 암호 없이는 안 열리고 넣은 암호로는 열리는지, 쪽 수가 같은지 확인해요.
+   - 암호는 이 함수 안에서만 쓰고 어디에도 남기지 않아요.
+   - MuPDF의 저장 설정은 쉼표로 나뉘어서 쉼표가 든 암호는 쓸 수 없어요. 화면에서 먼저 막아요.
+   오류 메시지: LOCK:bad(쓸 수 없는 암호), LOCK:check(확인 실패) */
+export function lock(mupdf, bytes, arg) {
+  const pw = (arg && arg.password) || '';
+  if (!pw || pw.includes(',') || new TextEncoder().encode(pw).length > 127) throw new Error('LOCK:bad');
+  const doc = open(mupdf, bytes);
+  let out;
+  try {
+    const n = doc.countPages();
+    out = doc.saveToBuffer(`encrypt=aes-256,user-password=${pw},owner-password=${pw},permissions=-1,garbage=1`).asUint8Array().slice();
+    const chk = mupdf.Document.openDocument(out, 'application/pdf');
+    try {
+      if (!chk.needsPassword()) throw new Error('LOCK:check');
+      // 틀린 암호로는 안 열려야 해요. 끝에 덧붙이면 127바이트에서 잘려 같아질 수 있어서 첫 글자를 바꿔 봐요.
+      const wrong = (pw[0] === 'x' ? 'y' : 'x') + [...pw].slice(1).join('');
+      if (chk.authenticatePassword(wrong) || chk.authenticatePassword('')) throw new Error('LOCK:check');
+      if (!chk.authenticatePassword(pw) || chk.countPages() !== n) throw new Error('LOCK:check');
+    } finally { chk.destroy?.(); }
+  } finally { doc.destroy?.(); }
+  return { bytes: out };
+}

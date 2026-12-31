@@ -508,6 +508,43 @@
   </div>
  </div>
 </section>
+<section class="view tool" id="v-lock" hidden>
+ <div class="page">
+ <nav class="crumb" aria-label="위치"><a href="#home" class="back"><span data-i="back"></span>홈으로</a></nav>
+ <div class="th">
+  <div class="ph"><span class="pico" style="margin-top:20px"><span data-i="lock"></span></span><h1>PDF 암호 걸기</h1><p class="lead">PDF에 열기 암호를 걸어요. 암호를 아는 사람만 열 수 있어요. 암호는 이 브라우저 밖으로 나가지 않고, 툴킷 어디에도 남지 않아요.</p></div>
+  <div class="acts"><span class="badge ok"><span data-i="lock"></span>브라우저에서 처리</span></div>
+ </div>
+  <label class="drop" id="lkDrop">
+   <input type="file" id="lkFile" accept="application/pdf,.pdf" multiple>
+   <span class="dico" data-i="upload"></span>
+   <b>PDF를 놓거나 골라 주세요</b>
+   <span class="dsub">여러 개를 한 번에 넣으면 같은 암호를 걸어 ZIP으로 받아요. 파일은 이 브라우저 밖으로 나가지 않아요</span>
+  </label>
+  <div class="card docbar" id="lkBar" hidden>
+   <span class="ficon" data-i="doc"></span>
+   <div class="nm"><b id="lkName"></b><span id="lkMeta"></span></div>
+   <label class="btn ghost sm">다른 파일<input type="file" id="lkSwap" accept="application/pdf,.pdf" multiple></label>
+  </div>
+  <div class="card bq" id="lkBatch" hidden aria-live="polite"></div>
+  <div class="card pad" id="lkMain" hidden>
+   <h3>어떤 암호를 걸까요</h3>
+   <form class="lkform" id="lkForm" autocomplete="off">
+    <label class="fld" style="margin-top:14px"><span>암호</span><input class="in" id="lkPw" type="password" autocomplete="off" data-lpignore="true" maxlength="127" spellcheck="false" aria-describedby="lkPwNote"></label>
+    <p class="fine lknote" id="lkPwNote" aria-live="polite"></p>
+    <label class="fld" style="margin-top:10px"><span>암호 한 번 더</span><input class="in" id="lkPw2" type="password" autocomplete="off" data-lpignore="true" maxlength="127" spellcheck="false" aria-describedby="lkPw2Note"></label>
+    <p class="fine lknote" id="lkPw2Note" aria-live="polite"></p>
+    <label class="chk" style="margin-top:8px"><input type="checkbox" id="lkShow"> 암호 보이기</label>
+   </form>
+   <div class="lkwarn">
+    <p><b>암호를 잊으면 아무도 열 수 없어요.</b> 툴킷도 암호를 기억하지 않아서 찾아 드릴 수 없어요. 원래 파일은 그대로 남으니, 꼭 지켜야 하는 파일은 원본을 따로 보관해 주세요.</p>
+    <label class="chk"><input type="checkbox" id="lkOk"> 확인했어요. 암호는 따로 적어 둘게요</label>
+   </div>
+   <p class="fine" style="margin-top:10px">암호를 알면 열고 고치는 것까지 모두 할 수 있어요. 암호는 파일과 다른 길(메신저, 전화)로 알려 주세요. 이미 암호가 걸린 PDF는 넣을 때 그 암호로 연 뒤, 새 암호로 바꿔 걸어요.</p>
+   <div class="act"><p class="msg" id="lkMsg" aria-live="polite"></p><button class="btn pri" id="lkGo" disabled>암호 걸어 받기</button></div>
+  </div>
+ </div>
+</section>
 <section class="view tool" id="v-pdf2img" hidden>
  <div class="page">
  <nav class="crumb" aria-label="위치"><a href="#home" class="back"><span data-i="back"></span>홈으로</a></nav>

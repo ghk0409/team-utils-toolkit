@@ -85,4 +85,16 @@ ok(t4 === '이모지 😀 뒤 ■ 씨', '낱말 바꾸기는 이모지 뒤에서
   let bad = null; try { await H.loadDocx(new Uint8Array(fs.readFileSync(path.join(OUT, 'old.doc')))); } catch (e) { bad = e.code; }
   ok(bad === 'cfb', 'Word: 예전 .doc나 암호 걸린 문서는 받지 않아요');
 }
+// PDF 암호 걸기(pdfmu.js lock): 127바이트 한계, 저장 설정처럼 생긴 글자
+{
+  const mupdf = await import(path.join(ROOT, 'vendor/mupdf-1.28.6/mupdf.js'));
+  const { lock } = await import(path.join(ROOT, 'pdfmu.js'));
+  const src = fs.readFileSync(path.join(OUT, 'three.pdf'));
+  const pws = ['a'.repeat(127), 'x'.repeat(127), '가'.repeat(42) + 'a', 'k=v;encrypt=none', 'user-password=zz', 'p"w\\d ;=#%&'];
+  const res = pws.map(pw => { try { const d = mupdf.Document.openDocument(lock(mupdf, src, { password: pw }).bytes, 'application/pdf'); return d.needsPassword() && d.authenticatePassword(pw) ? '' : pw; } catch (e) { return pw + ':' + e.message; } });
+  ok(res.every(r => !r), `암호 걸기: 127바이트 암호와 '='·';'가 든 암호도 걸리고 그 암호로 열려요 ${res.filter(Boolean)}`);
+  let e128 = ''; try { lock(mupdf, src, { password: 'a'.repeat(128) }); } catch (e) { e128 = e.message; }
+  let eComma = ''; try { lock(mupdf, src, { password: 'ab,cd' }); } catch (e) { eComma = e.message; }
+  ok(e128 === 'LOCK:bad' && eComma === 'LOCK:bad', '암호 걸기: 128바이트가 넘거나 쉼표가 든 암호는 엔진도 받지 않아요');
+}
 done();
