@@ -30,7 +30,7 @@
   function pdfSlot(key, onOpen, other) {
     const st = { name: '', bytes: null, pages: 0, pdf: null, v: 0 };
     async function open(f) {
-      if (!isPdf(f)) { if (other) { if (await other(f)) return true; toast('PDF나 한글 문서(HWPX)만 열 수 있어요'); return false; } toast('PDF 파일만 열 수 있어요'); return false; }
+      if (!isPdf(f)) { if (other) { if (await other(f)) return true; toast('PDF, 한글(HWPX), Word(DOCX) 문서만 열 수 있어요'); return false; } toast('PDF 파일만 열 수 있어요'); return false; }
       let bytes, pages;
       try { bytes = await readBytes(f); pages = await PdfOps.pageCount(bytes); } catch (e) { toast(e.message); return false; }
       if (st.pdf) { try { st.pdf.destroy(); } catch {} }
@@ -337,11 +337,7 @@
   const RD = { boxes: new Map(), sizes: [], drawn: new Set(), io: null, noText: [] };
   const RP = pdfSlot('rd', async st => { $('rxMain').hidden = true; RD.boxes.clear(); RD.drawn.clear(); RD.noText = []; $('rdCheck').checked = false; rdReady(); await rdLayout(); say('rdMsg', ''); },
     async f => { if (!window.HwpxRedact?.isMine(f)) return false; await window.HwpxRedact.open(f); return true; });
-  const PAT = {
-    phone: { name: '전화번호', re: /(?<!\d[-.]?|\+)(?:\+82[-.\s]?(?:\(0\)\s?)?(?:1[016789]|2|[3-6][1-5]|70)[-.\s)]{0,2}\d{3,4}[-.\s]?\d{4}|\((?:02|0[3-6][1-5]|070|050[2-8])\)\s?\d{3,4}[-.\s]?\d{4}|(?:01[016789]|02|0[3-6][1-5]|070|050[2-8])[-.\s)]?\d{3,4}[-.\s]?\d{4}|1[5689]\d{2}[-.\s]\d{4})(?!\d|[-.]\d)/g },
-    email: { name: '이메일', re: /[\w.+-]+@[\w-]+(\.[\w-]+)+/g },
-    rrn: { name: '주민등록번호', re: /(?<!\d)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])[-\s]?[1-8]\d{6}(?!\d)/g }
-  };
+  // 찾기 규칙은 pii.js에 있어요(한글·Word 문서 가리기와 같이 써요).
   function rdReady() {
     const n = [...RD.boxes.values()].reduce((s, l) => s + l.length, 0);
     $('rdCount').textContent = n ? `가린 곳 ${n}개, ${RD.boxes.size}쪽` : '아직 가린 곳이 없어요';
@@ -394,8 +390,7 @@
   $('rdFindGo').addEventListener('click', () => work($('rdFindGo'), 'rdFindMsg', async tick => {
     if (!RP.bytes) throw new Error('먼저 PDF를 넣어 주세요.');
     const words = $('rdWords').value.split(/[,\n]/).map(w => w.trim()).filter(Boolean);
-    const res = [...document.querySelectorAll('#rdPat input:checked')].map(c => PAT[c.value]);
-    words.forEach(w => res.push({ name: w, re: new RegExp(w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s*'), 'gi') }));
+    const res = window.PII.rules([...document.querySelectorAll('#rdPat input:checked')].map(c => c.value), words);
     if (!res.length) throw new Error('찾을 낱말을 적거나 찾을 종류를 골라 주세요.');
     const pdf = await RP.doc(), lib = await pdfjs(); let found = 0; const noText = [], badFont = [];
     for (let i = 0; i < RP.pages; i++) {
@@ -405,10 +400,9 @@
       items.forEach((t, k) => { for (let c = 0; c < t.str.length; c++) map.push([k, c]); full += t.str; if (t.hasEOL) { full += '\n'; map.push(null); } });
       if (!full.trim()) noText.push(i + 1);
       if (await window.TK.fontTrouble(page)) badFont.push(i + 1);
-      for (const p of full.trim() ? res : []) {
-        p.re.lastIndex = 0; let m;
-        while ((m = p.re.exec(full))) {
-          if (!m[0].length) { p.re.lastIndex++; continue; }
+      for (const h of full.trim() ? window.PII.scan(full, res) : []) {
+        {
+          const p = h.rule, m = { index: h.s, 0: h.text };
           const seg = new Map();
           for (let c = m.index; c < m.index + m[0].length; c++) { const at = map[c]; if (!at) continue; const s = seg.get(at[0]) || [at[1], at[1]]; s[1] = at[1]; seg.set(at[0], s); }
           for (const [k, [a, b]] of seg) { const box = itemBox(lib, vp, items[k], a, b + 1, tc.styles?.[items[k].fontName]?.fontFamily); if (box) { addBox(i, { ...box, auto: true, why: p.name }); found++; } }
@@ -418,7 +412,7 @@
       for (const an of await page.getAnnotations()) {
         const txt = [an.fieldValue, an.contentsObj?.str, an.textContent?.join?.(' '), an.alternativeText].filter(v => typeof v === 'string').join(' ');
         if (!txt.trim() || !an.rect) continue;
-        if (!res.some(p => { p.re.lastIndex = 0; return p.re.test(txt); })) continue;
+        if (!window.PII.scan(txt, res).length) continue;
         const [x1, y1, x2, y2] = vp.convertToViewportRectangle(an.rect), x = Math.min(x1, x2), y = Math.min(y1, y2);
         addBox(i, { x: Math.max(0, x - 1) / vp.width, y: Math.max(0, y - 1) / vp.height, w: (Math.abs(x2 - x1) + 2) / vp.width, h: (Math.abs(y2 - y1) + 2) / vp.height, auto: true, why: an.fieldType ? '입력 칸' : '메모' }); found++;
       }

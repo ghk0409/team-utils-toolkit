@@ -862,7 +862,8 @@ function buildScenes() {
 }
 
 /* ---------- 들고 있는 것 ---------- */
-const fits = a => DESK.filter(o => !o.bad && a.takes.includes(o.kind));
+// only: 같은 종류 안에서도 받는 파일만(가리기는 Word만 받고 PowerPoint·Excel은 받지 않아요).
+const fits = a => DESK.filter(o => !o.bad && a.takes.includes(o.kind) && (!a.only || o.kind === 'yt' || a.only.test(o.name || '')));
 const canDo = a => fits(a).length >= (a.min || 1);
 // 방금 든 것에 맞는 장면을 먼저 골라요. 유튜브 주소를 들었으면 PDF가 있어도 소리·영상 장면으로 가요.
 function sceneFor(kinds = []) {
@@ -877,7 +878,7 @@ function needText(a) {
   if (a.takes.includes('yt')) return any ? '지금 든 것은 유튜브 주소가 아니에요. 맨 위에 주소를 붙여 넣으면 그 영상으로 바로 받아요.' : '맨 위에 유튜브 주소를 붙여 넣으면 그 영상으로 바로 받아요.';
   if (a.min) return f.length ? `${a.min}개 이상 들면 바로 합칠 수 있어요. 지금은 ${f.length}개예요.` : '맨 위에서 PDF나 사진을 두 개 이상 들면 그 파일들로 바로 합쳐요.';
   if (a.takes.includes('link')) return '열고 링크나 글자를 넣으면 바로 만들어져요.';
-  if (a.takes.includes('hwpx') && a.takes.includes('pdf')) return any ? '지금 든 것 중에 PDF나 한글 문서가 없어요. PDF나 HWPX를 들면 그 파일로 바로 열려요.' : '맨 위에서 PDF나 한글 문서(HWPX)를 들면 그 파일이 들어간 채로 열려요.';
+  if (a.takes.includes('hwpx') && a.takes.includes('pdf')) return any ? '지금 든 것 중에 PDF, 한글, Word 문서가 없어요. PDF, HWPX, DOCX를 들면 그 파일로 바로 열려요.' : '맨 위에서 PDF, 한글(HWPX), Word(DOCX) 문서를 들면 그 파일이 들어간 채로 열려요.';
   if (a.takes.includes('hwpx')) return any ? '지금 든 것 중에 한글 문서가 없어요. HWPX 파일을 들면 그 파일로 바로 열려요.' : '맨 위에서 한글 문서(HWPX)를 들면 그 파일이 들어간 채로 열려요.';
   if (a.takes.includes('office')) return any ? '지금 든 것 중에 Word, PowerPoint, Excel 문서가 없어요. 문서를 들면 그 파일로 바로 열려요.' : '맨 위에서 Word, PowerPoint, Excel 문서를 들면 그 파일이 들어간 채로 열려요.';
   if (a.takes.includes('media')) return any ? '지금 든 것 중에 영상이나 녹음이 없어요. MP4나 MP3를 들면 그 파일로 바로 열려요.' : '맨 위에서 영상이나 녹음 파일을 들면 그 파일이 들어간 채로 열려요.';

@@ -223,12 +223,110 @@
     // 문단마다 번호를 다시 매겨요(파일이 여러 개라서).
     paras.forEach((p, i) => { p.id = i; });
     const sectionChars = paras.filter(p => !p.meta).reduce((n, p) => n + p.text.length, 0);
-    return { z, texts, paras, sectionChars, bin: z.entries.filter(e => /^BinData\//.test(e.name)).map(e => e.name) };
+    return { kind: 'hwpx', z, texts, paras, sectionChars, bin: z.entries.filter(e => /^BinData\//.test(e.name)).map(e => e.name) };
+  }
+
+  /* ---------------- Word 문서(docx) 읽기 ----------------
+     docx도 XML 파일을 묶은 zip이에요. 글은 word/document.xml 등의 <w:p>(문단) > <w:r> > <w:t>에 있고,
+     지운 글(변경 기록)은 <w:delText>에 있어요. 머리말·꼬리말·각주·미주·메모는 파일이 따로 있어요.
+     문서 정보(작성자 등)는 docProps/core.xml, app.xml에 있어요. 고치는 방법은 한글 문서와 같아요. */
+  const DOCX_INLINE = { 'w:tab': '\t', 'w:br': '\n', 'w:cr': '\n', 'w:noBreakHyphen': '-', 'w:ptab': '\t' };
+  const DOCX_FILE_PLACE = [[/^word\/header\d*\.xml$/, '머리말'], [/^word\/footer\d*\.xml$/, '꼬리말'], [/^word\/footnotes\.xml$/, '각주'], [/^word\/endnotes\.xml$/, '미주'], [/^word\/comments\.xml$/, '메모']];
+  const DOCX_META = new Set(['dc:title', 'dc:subject', 'dc:creator', 'cp:keywords', 'dc:description', 'cp:lastModifiedBy', 'cp:category', 'Company', 'Manager']);
+  const DOCX_TEXT = /^word\/(document|header\d*|footer\d*|footnotes|endnotes|comments)\.xml$/;
+  function docxPlace(entry, stack) {
+    if (stack.includes('w:txbxContent')) return '글상자';
+    if (stack.includes('w:tbl')) return '표';
+    for (const [re, v] of DOCX_FILE_PLACE) if (re.test(entry)) return v;
+    return '본문';
+  }
+  function parseDocx(src, entry) {
+    const paras = [], pst = [], stack = [], meta = /^docProps\/(core|app)\.xml$/.test(entry);
+    let inT = 0, del = 0, i = 0, nodeSeq = 0, metaPara = null;
+    while (i < src.length) {
+      const lt = src.indexOf('<', i), textEnd = lt < 0 ? src.length : lt;
+      if (textEnd > i) {
+        const cur = pst[pst.length - 1], target = inT && cur ? cur : metaPara;
+        if (target) {
+          const node = ++nodeSeq; let k = i;
+          while (k < textEnd) {
+            const rs = k; let ch;
+            if (src[k] === '&') { const sc = src.indexOf(';', k); ch = decEnt(src.slice(k, sc + 1)); k = sc + 1; }
+            else { ch = String.fromCodePoint(src.codePointAt(k)); k += ch.length; }
+            target.units.push({ ch, rs, re: k, node, del: del || inT === 2 ? 1 : 0 });
+          }
+        }
+      }
+      if (lt < 0) break;
+      if (src.startsWith('<!--', lt)) { i = src.indexOf('-->', lt) + 3; continue; }
+      if (src.startsWith('<?', lt)) { i = src.indexOf('?>', lt) + 2; continue; }
+      if (src.startsWith('<![CDATA[', lt)) { i = src.indexOf(']]>', lt) + 3; continue; }
+      const gt = src.indexOf('>', lt), tag = src.slice(lt, gt + 1); i = gt + 1;
+      const close = tag[1] === '/', self = tag[tag.length - 2] === '/', name = tag.slice(close ? 2 : 1).match(/^[^\s/>]+/)[0];
+      const cur = pst[pst.length - 1];
+      if (close) {
+        if (name === 'w:t' || name === 'w:delText') inT = 0;
+        else if (name === 'w:p') pst.pop();
+        else if (name === 'w:del') del = 0;
+        if (meta && metaPara && DOCX_META.has(name)) metaPara = null;
+        stack.pop(); continue;
+      }
+      if (name === 'w:p') {
+        const p = { id: paras.length, entry, place: docxPlace(entry, stack), start: lt, units: [], lseg: null, depth: pst.length || (stack.includes('w:tbl') ? 1 : 0) };
+        paras.push(p); if (!self) { pst.push(p); stack.push(name); }
+        continue;
+      }
+      if (name === 'w:t' || name === 'w:delText') { if (!self) { inT = name === 'w:t' ? 1 : 2; stack.push(name); } continue; }
+      if (name === 'w:del' && !self) del = 1;
+      if (cur && stack[stack.length - 1] === 'w:r') {
+        if (DOCX_INLINE[name] != null) cur.units.push({ ch: DOCX_INLINE[name], rs: null, re: null, node: 0, del });
+        else if (!/^w:(rPr|lastRenderedPageBreak|softHyphen)$/.test(name) && cur.units.length && cur.units[cur.units.length - 1].ch !== BAR) cur.units.push({ ch: BAR, rs: null, re: null, node: 0, del });
+      }
+      if (meta && DOCX_META.has(name) && !self) {
+        metaPara = { id: paras.length, entry, place: '문서 정보', field: name.replace(/^\w+:/, ''), start: lt, units: [], lseg: null, depth: 0, meta: true }; paras.push(metaPara);
+      }
+      if (!self) stack.push(name);
+    }
+    for (const p of paras) p.text = p.units.map(u => u.ch).join('');
+    return paras;
+  }
+  async function loadDocx(bytes) {
+    let z;
+    try { z = readZip(bytes); } catch (e) { if (e.code === 'hwp') throw new HwpxError('cfb', 'cfb'); throw e; }
+    const names = z.entries.map(e => e.name);
+    if (!names.includes('[Content_Types].xml') || !names.includes('word/document.xml')) throw new HwpxError('notdocx', 'no word/document.xml');
+    if (z.entries.some(e => e.flags & 1)) throw new HwpxError('locked', 'encrypted entry');
+    if (names.some(n => /^_xmlsignatures\//i.test(n))) throw new HwpxError('signed', 'signature');
+    const texts = new Map(), paras = [];
+    for (const e of z.entries) {
+      if (!/\.(xml|rels)$/i.test(e.name)) continue;
+      const s = td.decode(await entryBytes(z, e));
+      texts.set(e.name, s);
+      if (DOCX_TEXT.test(e.name) || /^docProps\/(core|app)\.xml$/.test(e.name)) paras.push(...parseDocx(s, e.name));
+    }
+    // 본문을 먼저, 문서 정보는 맨 뒤에 둬요.
+    const ord = p => p.meta ? 9 : p.entry === 'word/document.xml' ? 0 : /header/.test(p.entry) ? 1 : /footer/.test(p.entry) ? 2 : 3;
+    paras.sort((a, b) => ord(a) - ord(b) || 0);
+    paras.forEach((p, i) => { p.id = i; });
+    const sectionChars = paras.filter(p => !p.meta).reduce((n, p) => n + p.text.length, 0);
+    return { kind: 'docx', z, texts, paras, sectionChars, bin: z.entries.filter(e => /^word\/(media|embeddings)\//.test(e.name)).map(e => e.name) };
+  }
+  // zip 안을 보고 한글 문서인지 Word 문서인지 골라 열어요.
+  async function loadAny(bytes) {
+    let z;
+    try { z = readZip(bytes); } catch (e) { throw e; }
+    if (z.entries.some(e => e.name === 'word/document.xml')) return loadDocx(bytes);
+    return load(bytes);
   }
 
   /* ---------------- 바꾸기 ---------------- */
   function pngSize(b) { return b.length > 24 && b[1] === 0x50 && b[2] === 0x4e ? { w: u32be(b, 16), h: u32be(b, 20) } : null; }
   const u32be = (b, o) => (b[o] << 24 | b[o + 1] << 16 | b[o + 2] << 8 | b[o + 3]) >>> 0;
+  async function blankImg(w, h, type) {
+    if (typeof OffscreenCanvas === 'undefined') return null;
+    const c = new OffscreenCanvas(w, h), g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, w, h);
+    return new Uint8Array(await (await c.convertToBlob({ type, quality: 0.8 })).arrayBuffer());
+  }
   async function blankPng(w, h) {
     w = Math.max(1, Math.min(w || 1, 2000)); h = Math.max(1, Math.min(h || 1, 2000));
     if (typeof OffscreenCanvas !== 'undefined') {
@@ -278,16 +376,20 @@
     }
     const bodyChanged = [...touched].some(p => !p.meta);
     // 고친 글로 미리보기를 다시 만들어요.
-    if (bodyChanged) {
-      const tmp = await load(await writeZip(doc.z, changed));
+    if (bodyChanged && doc.kind !== 'docx') {
       const pv = doc.z.entries.find(e => e.name === 'Preview/PrvText.txt');
-      if (pv) changed.set(pv.name, te.encode(previewText(tmp, doc.texts.get(pv.name)?.length)));
+      if (pv) changed.set(pv.name, te.encode(previewText(await load(await writeZip(doc.z, changed)), doc.texts.get(pv.name)?.length)));
       const pi = doc.z.entries.find(e => e.name === 'Preview/PrvImage.png');
       if (pi) { const sz = pngSize(await entryBytes(doc.z, pi)); const png = await blankPng(sz?.w, sz?.h); if (png) changed.set(pi.name, png); }
     }
+    // Word 문서의 미리보기 그림(docProps/thumbnail)도 옛 글이 보일 수 있어서 빈 그림으로 바꿔요.
+    if (bodyChanged && doc.kind === 'docx') {
+      const th = doc.z.entries.find(e => /^docProps\/thumbnail\.(jpe?g|png)$/i.test(e.name));
+      if (th) { const png = /png$/i.test(th.name), b = await blankImg(256, 362, png ? 'image/png' : 'image/jpeg'); if (b) changed.set(th.name, b); }
+    }
     if (extra) for (const [name, b] of await extra(changed)) changed.set(name, b);
     const out = await writeZip(doc.z, changed);
-    return { bytes: out, changed: [...changed.keys()], count: picks.filter(m => m.editable || m.redact).length, previewImage: changed.has('Preview/PrvImage.png') };
+    return { bytes: out, changed: [...changed.keys()], count: picks.filter(m => m.editable || m.redact).length, previewImage: changed.has('Preview/PrvImage.png') || [...changed.keys()].some(n => /^docProps\/thumbnail/.test(n)) };
   }
 
   /* ---------------- 다시 열어 확인 ---------------- */
@@ -318,43 +420,34 @@
      - 본문 밖(책갈피 이름, 링크 주소, 그림 설명 같은 속성과 글)에서 찾은 것도 같은 글자를 모두 ■로 바꿔요.
      - 저장한 파일을 다시 열어 같은 방법으로 찾아서, 남겨 두기로 하지 않은 곳이 하나라도 남았으면 받지 않아요.
      - 그림(BinData) 속 글자와 문서에 넣은 다른 파일은 찾지도 지우지도 못해요. */
-  // more.js의 PDF 가리기와 같은 찾기 규칙이에요. 고칠 때 둘을 함께 고쳐 주세요.
-  const PII = {
-    phone: { name: '전화번호', re: /(?<!\d[-.]?|\+)(?:\+82[-.\s]?(?:\(0\)\s?)?(?:1[016789]|2|[3-6][1-5]|70)[-.\s)]{0,2}\d{3,4}[-.\s]?\d{4}|\((?:02|0[3-6][1-5]|070|050[2-8])\)\s?\d{3,4}[-.\s]?\d{4}|(?:01[016789]|02|0[3-6][1-5]|070|050[2-8])[-.\s)]?\d{3,4}[-.\s]?\d{4}|1[5689]\d{2}[-.\s]\d{4})(?!\d|[-.]\d)/g },
-    email: { name: '이메일', re: /[\w.+-]+@[\w-]+(\.[\w-]+)+/g },
-    rrn: { name: '주민등록번호', re: /(?<!\d)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])[-\s]?[1-8]\d{6}(?!\d)/g }
-  };
-  const reEsc = w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  function rules(kinds, words) {
-    const r = kinds.filter(k => PII[k]).map(k => ({ name: PII[k].name, re: new RegExp(PII[k].re.source, 'g'), pat: true }));
-    for (const w of words) if (w.trim()) r.push({ name: w.trim(), re: new RegExp(reEsc(w.trim()).replace(/\s+/g, '\\s*'), 'gi'), pat: false });
-    return r;
-  }
+  // 찾기 규칙은 pii.js에 있어요(PDF 가리기와 같이 써요).
+  const rules = (kinds, words) => (globalThis.PII || window.PII).rules(kinds, words);
   const ctx = (t, a, b) => ({ before: t.slice(Math.max(0, a - 24), a).replace(/\uFFFC/g, ' '), after: t.slice(b, b + 24).replace(/\uFFFC/g, ' ') });
   // 문서 글(본문, 표, 머리말, 각주, 메모, 문서 정보…)에서 찾아요.
   function scanBody(doc, rs) {
     const out = [], seen = new Set();
     for (const p of doc.paras) {
       if (!p.text) continue;
-      for (const r of rs) {
-        r.re.lastIndex = 0; let m;
-        while ((m = r.re.exec(p.text))) {
-          if (!m[0].length) { r.re.lastIndex++; continue; }
-          const s = m.index, e = s + m[0].length, k = `${p.id}:${s}:${e}`;
-          if (seen.has(k)) continue; seen.add(k);
-          out.push({ para: p, s, e, us: uix(p, s), ue: uix(p, e), text: m[0], why: r.name, place: p.place, field: p.field, del: p.units.slice(uix(p, s), uix(p, e)).some(u => u.del), ...ctx(p.text, s, e) });
-        }
+      for (const { s, e, text, rule } of (globalThis.PII || window.PII).scan(p.text, rs)) {
+        const k = `${p.id}:${s}:${e}`;
+        if (seen.has(k)) continue; seen.add(k);
+        out.push({ para: p, s, e, us: uix(p, s), ue: uix(p, e), text, why: rule.name, place: p.place, field: p.field, del: p.units.slice(uix(p, s), uix(p, e)).some(u => u.del), ...ctx(p.text, s, e) });
       }
     }
     return out;
   }
   // 본문 밖: 속성 값과, 글 칸(hp:t)·문서 정보 밖의 글. 미리보기 글은 고친 글로 다시 만들어서 빼요.
-  const OUT_PLACE = { 'hp:stringParam': '링크 주소·필드 값', 'hp:bookmark': '책갈피 이름', 'hp:fieldBegin': '책갈피·필드 이름', 'hh:style': '스타일 이름', 'hp:shapeComment': '그림·도형 설명', 'hh:trackChangeAuthor': '변경 기록의 사람 이름' };
+  const OUT_PLACE = { 'hp:stringParam': '링크 주소·필드 값', 'hp:bookmark': '책갈피 이름', 'hp:fieldBegin': '책갈피·필드 이름', 'hh:style': '스타일 이름', 'hp:shapeComment': '그림·도형 설명', 'hh:trackChangeAuthor': '변경 기록의 사람 이름',
+    'Relationship': '링크 주소·연결 파일', 'w:instrText': '필드 코드(링크 등)', 'wp:docPr': '그림·도형 설명', 'w:comment': '메모 정보', 'w:ins': '변경 기록 정보', 'w:del': '변경 기록 정보', 'w15:person': '사람 목록' };
   const META_TAG = /^(opf:title|opf:meta|dc:\w+)$/;
-  function outsideSegs(name, s) {
-    const segs = [];
+  // 글 칸(본문 글자)과 문서 정보 칸: 한글 문서와 Word 문서가 이름이 달라요.
+  const T_TAGS = { hwpx: new Set(['hp:t']), docx: new Set(['w:t', 'w:delText']) };
+  const isMetaTag = (kind, name, nm) => kind === 'docx' ? /^docProps\/(core|app)\.xml$/.test(name) && DOCX_META.has(nm) : META_TAG.test(nm);
+  const XML_LIKE = /\.(xml|hpf|rdf|rels)$/i;
+  function outsideSegs(name, s, kind = 'hwpx') {
+    const segs = [], TT = T_TAGS[kind];
     if (name === 'Preview/PrvText.txt') return segs;
-    if (!/\.(xml|hpf|rdf)$/i.test(name)) { segs.push({ entry: name, place: '문서 속 다른 글', v: s }); return segs; }
+    if (!XML_LIKE.test(name)) { segs.push({ entry: name, place: '문서 속 다른 글', v: s }); return segs; }
     const re = /<!--[\s\S]*?-->|<\?[\s\S]*?\?>|<!\[CDATA\[[\s\S]*?\]\]>|<[^>]*>/g; let m, last = 0, inT = 0, inMeta = 0; const stack = [];
     while (true) {
       m = re.exec(s); const end = m ? m.index : s.length;
@@ -363,23 +456,21 @@
       last = re.lastIndex;
       const tag = m[0]; if (tag[1] === '!' || tag[1] === '?') continue;
       const close = tag[1] === '/', self = tag.endsWith('/>'), nm = (tag.match(/^<\/?([^\s/>]+)/) || [])[1];
-      if (close) { if (nm === 'hp:t') inT = 0; if (META_TAG.test(nm)) inMeta = 0; stack.pop(); continue; }
+      if (close) { if (TT.has(nm)) inT = 0; if (isMetaTag(kind, name, nm)) inMeta = 0; stack.pop(); continue; }
       let a; const ar = /([\w:]+)="([^"]*)"/g;
       while ((a = ar.exec(tag))) { const v = decEnt(a[2]); if (v.trim()) segs.push({ entry: name, place: OUT_PLACE[nm] || `${nm} ${a[1]}`, v, attr: true }); }
-      if (!self) { stack.push(nm); if (nm === 'hp:t') inT = 1; if (META_TAG.test(nm)) inMeta = 1; }
+      if (!self) { stack.push(nm); if (TT.has(nm)) inT = 1; if (isMetaTag(kind, name, nm)) inMeta = 1; }
     }
     return segs;
   }
   function scanOutside(doc, rs) {
     const byText = new Map();
-    for (const [name, s] of doc.texts) for (const g of outsideSegs(name, s)) for (const r of rs) {
-      // 숫자만 있는 속성 값(번호, 크기)은 전화번호나 주민번호로 보지 않아요.
-      if (r.pat && g.attr && /^\d+$/.test(g.v)) continue;
-      r.re.lastIndex = 0; let m;
-      while ((m = r.re.exec(g.v))) {
-        if (!m[0].length) { r.re.lastIndex++; continue; }
-        const h = byText.get(m[0]) || { outside: true, text: m[0], why: r.name, places: [], n: 0, ...ctx(g.v, m.index, m.index + m[0].length) };
-        h.n++; if (!h.places.includes(g.place)) h.places.push(g.place); h.place = h.places.join(', '); byText.set(m[0], h);
+    // 숫자만 있는 속성 값(번호, 크기)은 번호 규칙으로 보지 않고, 낱말 규칙만 봐요.
+    const words = rs.filter(r => !r.pat);
+    for (const [name, s] of doc.texts) for (const g of outsideSegs(name, s, doc.kind)) {
+      for (const { s: a, e: b, text, rule } of (globalThis.PII || window.PII).scan(g.v, g.attr && /^\d+$/.test(g.v) ? words : rs)) {
+        const h = byText.get(text) || { outside: true, text, why: rule.name, places: [], n: 0, ...ctx(g.v, a, b) };
+        h.n++; if (!h.places.includes(g.place)) h.places.push(g.place); h.place = h.places.join(', '); byText.set(text, h);
       }
     }
     return [...byText.values()];
@@ -387,7 +478,8 @@
   // 가린 자리에 넣을 글: 기본은 길이를 숨기려고 늘 ■ 세 개, 고르면 글자 수만큼(띄어쓰기는 그대로).
   const maskOf = (t, mode) => mode === 'len' ? t.replace(/[^\s\uFFFC]/gu, '■').replace(/\uFFFC/g, '') : '■■■';
   // 본문 밖에서 같은 글자를 모두 ■로 바꿔요. 글 칸(hp:t)과 문서 정보는 위에서 고쳤으니 건드리지 않아요.
-  function scrubXml(s, strs, mode, hits) {
+  function scrubXml(s, strs, mode, hits, kind = 'hwpx', name = '') {
+    const TT = T_TAGS[kind];
     const re = /<!--[\s\S]*?-->|<\?[\s\S]*?\?>|<!\[CDATA\[[\s\S]*?\]\]>|<[^>]*>/g; let m, last = 0, inT = 0, inMeta = 0, out = '';
     const swap = (v, attr) => { for (const t of strs) { const f = attr ? escXml(t).replace(/"/g, '&quot;') : escXml(t); if (v.includes(f)) { hits.n += v.split(f).length - 1; v = v.split(f).join(escXml(maskOf(t, mode))); } } return v; };
     while (true) {
@@ -397,13 +489,15 @@
       last = re.lastIndex;
       const tag = m[0]; if (tag[1] === '!' || tag[1] === '?') { out += tag; continue; }
       const close = tag[1] === '/', self = tag.endsWith('/>'), nm = (tag.match(/^<\/?([^\s/>]+)/) || [])[1];
-      if (close) { if (nm === 'hp:t') inT = 0; if (META_TAG.test(nm)) inMeta = 0; out += tag; continue; }
+      if (close) { if (TT.has(nm)) inT = 0; if (isMetaTag(kind, name, nm)) inMeta = 0; out += tag; continue; }
       out += tag.replace(/="([^"]*)"/g, (q, v) => '="' + swap(v, true) + '"');
-      if (!self) { if (nm === 'hp:t') inT = 1; if (META_TAG.test(nm)) inMeta = 1; }
+      if (!self) { if (TT.has(nm)) inT = 1; if (isMetaTag(kind, name, nm)) inMeta = 1; }
     }
     return out;
   }
-  const WHO = /^(creator|lastsaveby|dc:creator)$/;
+  const WHO = /^(creator|lastsaveby|lastModifiedBy|dc:creator)$/;
+  // Word 문서의 메모·변경 기록에 붙은 사람 이름(속성)
+  const DOCX_AUTHOR = /\b(w:author|w15:author|w:initials)="([^"]*)"/g;
   // hits: 가릴 곳(본문 hits와 본문 밖 hits). opts: { mode, who }
   async function redact(doc, hits, opts = {}) {
     const mode = opts.mode || 'fixed', body = hits.filter(h => !h.outside), clear = new Set();
@@ -420,23 +514,25 @@
     for (const m of picks) m.repl = maskOf(m.para.units.slice(m.us, m.ue).map(u => u.ch).join(''), mode);
     for (const p of clear) picks.push({ para: p, us: 0, ue: p.units.length, redact: true, repl: '' });
     const strs = [...new Set(hits.map(h => h.text.trim()).filter(t => [...t].length >= 2))].sort((a, b) => b.length - a.length);
-    const scrubbed = { n: 0 };
+    const scrubbed = { n: 0 }, authors = { n: 0 };
     const r = await apply(doc, picks, '', async changed => {
       const out = [];
-      if (!strs.length) return out;
+      const who = opts.who && doc.kind === 'docx';
+      if (!strs.length && !who) return out;
       for (const [name, s0] of doc.texts) {
         if (name === 'Preview/PrvText.txt') continue;
         const s = changed.has(name) ? td.decode(changed.get(name)) : s0;
-        const s2 = /\.(xml|hpf|rdf)$/i.test(name) ? scrubXml(s, strs, mode, scrubbed) : strs.reduce((v, t) => { const k = v.split(t).length - 1; scrubbed.n += k; return k ? v.split(t).join(maskOf(t, mode)) : v; }, s);
+        let s2 = !strs.length ? s : XML_LIKE.test(name) ? scrubXml(s, strs, mode, scrubbed, doc.kind, name) : strs.reduce((v, t) => { const k = v.split(t).length - 1; scrubbed.n += k; return k ? v.split(t).join(maskOf(t, mode)) : v; }, s);
+        if (who && XML_LIKE.test(name)) s2 = s2.replace(DOCX_AUTHOR, (q, a, v) => { if (!v || v === '익명') return q; authors.n++; return `${a}="${a === 'w:initials' ? '' : '익명'}"`; });
         if (s2 !== s) out.push([name, te.encode(s2)]);
       }
       return out;
     });
-    return { ...r, places: picks.length - clear.size, cleared: clear.size, scrubbed: scrubbed.n };
+    return { ...r, places: picks.length - clear.size, cleared: clear.size + authors.n, scrubbed: scrubbed.n };
   }
   // 저장한 파일을 다시 열어 같은 규칙으로 찾아요. kept: 남겨 두기로 한 곳(고르지 않은 곳).
   async function checkRedacted(bytes, rs, chosen, kept) {
-    const doc = await load(bytes), left = [], warn = [];
+    const doc = await loadAny(bytes), left = [], warn = [];
     const keyOf = h => `${h.para.id}|${h.text}`, want = new Map();
     for (const h of kept.filter(h => !h.outside)) want.set(keyOf(h), (want.get(keyOf(h)) || 0) + 1);
     for (const h of scanBody(doc, rs)) { const k = keyOf(h), n = want.get(k) || 0; if (n) want.set(k, n - 1); else left.push(h); }
@@ -448,11 +544,11 @@
       const n = doc.paras.reduce((c, p) => c + (p.text.split(t).length - 1), 0) - keptN(t);
       if (n > 0) warn.push({ text: t, n });
     }
-    const bin = doc.bin.filter(n => !/\.(ole|bin)$/i.test(n)).length, ole = doc.bin.length - bin;
+    const bin = doc.bin.filter(n => !/\.(ole|bin)$/i.test(n) && !/embeddings\//.test(n)).length, ole = doc.bin.length - bin;
     return { ok: !left.length, left, warn, bin, ole, doc };
   }
 
-  const _t = { readZip, writeZip, load, find, apply, verify, parseParas, previewText, crc32, HwpxError, entryBytes, rules, scanBody, scanOutside, redact, checkRedacted, maskOf };
+  const _t = { readZip, writeZip, load, loadDocx, loadAny, parseDocx, find, apply, verify, parseParas, previewText, crc32, HwpxError, entryBytes, rules, scanBody, scanOutside, redact, checkRedacted, maskOf };
   const $ = id => (typeof document !== 'undefined' ? document.getElementById(id) : null);
   if (!$('v-hwpx')) { window.Hwpx = { _t }; return; }
 
@@ -461,6 +557,16 @@
   const H = { file: null, doc: null, hits: [], bytes: null, name: '', round: 0, result: null };
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
   const show = (id, on) => { const el = $(id); if (el) el.hidden = !on; };
+  const WERR = {
+    doc: '예전 Word 파일(.doc)은 바로 고칠 수 없어요. Word에서 [파일] → [다른 이름으로 저장]으로 "Word 문서(.docx)"를 골라 저장한 뒤 넣어 주세요.',
+    cfb: '암호가 걸린 Word 문서는 열 수 없어요. Word에서 암호를 푼 뒤 저장해 넣어 주세요.',
+    locked: '암호가 걸린 Word 문서는 열 수 없어요. Word에서 암호를 푼 뒤 저장해 넣어 주세요.',
+    signed: '전자 서명된 Word 문서예요. 글을 바꾸면 서명이 깨져서 고치지 않아요. 서명 전 파일로 해 주세요.',
+    zip64: '파일이 너무 커서 열 수 없어요.',
+    notzip: 'Word 문서(.docx)가 아니거나 파일이 깨졌어요. Word에서 다시 저장해 넣어 주세요.',
+    notdocx: 'Word 문서(.docx)가 아니거나 파일이 깨졌어요. Word에서 다시 저장해 넣어 주세요.',
+    method: '이 파일은 지원하지 않는 방식으로 묶여 있어요. Word에서 다시 저장해 넣어 주세요.'
+  };
   const ERR = {
     hwp: '예전 한글 파일(.hwp)은 아직 바로 고칠 수 없어요. 한글에서 [파일] → [다른 이름으로 저장]으로 "HWPX"를 골라 저장한 뒤 넣어 주세요.',
     locked: '암호가 걸렸거나 배포용으로 잠긴 문서라 열 수 없어요. 문서를 만든 사람에게 잠기지 않은 파일을 받아 주세요.',
@@ -576,10 +682,10 @@
      가리기 화면(v-redact)은 PDF와 한글 문서를 함께 받아요. 한글 문서를 넣으면 PDF 쪽 대신 이 쪽이 보여요. */
   if (!$('rxMain')) return;
   const X = { name: '', size: 0, doc: null, hits: [], out: [], rs: [], done: null };
-  const PLACE_TAG = p => p.meta ? `문서 정보${p.field ? ' · ' + ({ creator: '작성자', lastsaveby: '마지막 저장', subject: '주제', description: '설명', keyword: '키워드' }[p.field] || p.field) : ' · 제목'}` : p.place === '본문' ? (p.depth ? '표·글상자 안' : '') : p.place;
+  const PLACE_TAG = p => p.meta ? `문서 정보${p.field ? ' · ' + ({ creator: '작성자', lastsaveby: '마지막 저장', lastModifiedBy: '마지막 저장', title: '제목', subject: '주제', description: '설명', keyword: '키워드', keywords: '키워드', category: '분류', Company: '회사', Manager: '관리자' }[p.field] || p.field) : ' · 제목'}` : p.place === '본문' ? (p.depth ? '표·글상자 안' : '') : p.place;
   const chosen = () => [...X.hits.filter(h => h.on), ...X.out.filter(h => h.on)];
   function rxReady() {
-    const n = chosen().length, who = $('rxWho').checked && X.doc?.paras.some(p => p.meta && /^(creator|lastsaveby)$/.test(p.field || '') && p.text.trim());
+    const n = chosen().length, who = $('rxWho').checked && X.doc?.paras.some(p => p.meta && /^(creator|lastsaveby|lastModifiedBy)$/.test(p.field || '') && p.text.trim());
     $('rxCount').textContent = X.hits.length + X.out.length ? `가릴 곳 ${n}개${X.hits.length + X.out.length > n ? `, 뺀 곳 ${X.hits.length + X.out.length - n}개` : ''}` : '아직 가릴 곳이 없어요. 찾거나 직접 골라 주세요.';
     show('rxAllRow', X.hits.length + X.out.length > 1);
     const can = !!X.doc && (n > 0 || who);
@@ -626,17 +732,20 @@
     Object.assign(X, { name: f.name, size: f.size, doc: null, hits: [], out: [], done: null });
     $('rxDoc').innerHTML = ''; $('rxList').innerHTML = ''; $('rxCheck').checked = false; show('rxReport', false);
     say('rxMsg', ''); say('rxFindMsg', '여는 중이에요…'); rxReady();
+    X.word = /\.docx?$/i.test(f.name);
+    const E = X.word ? WERR : ERR, app = X.word ? 'Word' : '한글';
     if (/\.hwp$/i.test(f.name)) { say('rxFindMsg', ERR.hwp, 'err'); return; }
+    if (/\.doc$/i.test(f.name)) { say('rxFindMsg', WERR.doc, 'err'); return; }
     try {
-      X.doc = await load(new Uint8Array(await f.arrayBuffer()));
-      $('rdMeta').textContent = `한글 문서 · ${kb(f.size)} · 글 ${X.doc.sectionChars.toLocaleString()}자`;
+      X.doc = await (X.word ? loadDocx : load)(new Uint8Array(await f.arrayBuffer()));
+      $('rdMeta').textContent = `${X.word ? 'Word' : '한글'} 문서 · ${kb(f.size)} · 글 ${X.doc.sectionChars.toLocaleString()}자`;
       drawDoc();
       const pics = X.doc.bin.length;
-      $('rxNotCover').textContent = `그림 속 글자와 문서에 넣은 다른 파일은 찾지도 지우지도 못해요.${pics ? ` 이 문서에는 그림이나 개체가 ${pics}개 있어요. 그 안에 개인정보가 보이면 한글에서 직접 지워 주세요.` : ''}`;
+      $('rxNotCover').textContent = `그림 속 글자와 문서에 넣은 다른 파일은 찾지도 지우지도 못해요.${pics ? ` 이 문서에는 그림이나 개체가 ${pics}개 있어요. 그 안에 개인정보가 보이면 ${app}에서 직접 지워 주세요.` : ''}`;
       await rxFind();
     } catch (e) {
       (e.code ? console.warn : console.error)(e); X.doc = null; rxReady();
-      say('rxFindMsg', ERR[e.code] || '파일을 열지 못했어요. 한글에서 HWPX로 다시 저장해 넣어 주세요.', 'err');
+      say('rxFindMsg', E[e.code] || (X.word ? WERR.notdocx : '파일을 열지 못했어요. 한글에서 HWPX로 다시 저장해 넣어 주세요.'), 'err');
     }
   }
   async function rxFind() {
@@ -722,22 +831,22 @@
       const c = await checkRedacted(r.bytes, X.rs, pick, kept);
       const rows = [];
       if (!c.ok) {
-        rows.push(`<li class="warn">저장한 파일을 다시 열어 보니 가리기로 한 글이 <b>${c.left.length}곳</b> 남아 있어서 받지 않았어요: ${c.left.slice(0, 3).map(h => `"${esc(h.text)}"(${esc(h.place)})`).join(', ')}. 원본은 그대로예요. 문서를 한글에서 다시 저장해 넣거나, 관리자에게 알려 주세요.</li>`);
+        rows.push(`<li class="warn">저장한 파일을 다시 열어 보니 가리기로 한 글이 <b>${c.left.length}곳</b> 남아 있어서 받지 않았어요: ${c.left.slice(0, 3).map(h => `"${esc(h.text)}"(${esc(h.place)})`).join(', ')}. 원본은 그대로예요. 문서를 ${X.word ? 'Word' : '한글'}에서 다시 저장해 넣거나, 관리자에게 알려 주세요.</li>`);
         $('rxReport').innerHTML = rows.join(''); show('rxReport', true); say('rxMsg', '받지 않았어요. 아래 내용을 확인해 주세요.', 'err'); return;
       }
-      const name = `${baseName(X.name)}_가림.hwpx`;
-      await saveFile(name, new Blob([r.bytes], { type: 'application/hwp+zip' }));
+      const name = `${baseName(X.name)}_가림.${X.word ? 'docx' : 'hwpx'}`;
+      await saveFile(name, new Blob([r.bytes], { type: X.word ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' : 'application/hwp+zip' }));
       rows.push(`<li class="ok">문서 글 <b>${r.places}곳</b>을 ■로 바꿨어요${r.cleared ? `. 작성자 이름 ${r.cleared}곳도 지웠어요` : ''}.</li>`);
       if (r.scrubbed) rows.push(`<li class="ok">링크 주소, 책갈피 이름처럼 보이지 않는 곳의 같은 글자 <b>${r.scrubbed}곳</b>도 ■로 바꿨어요.</li>`);
       rows.push(`<li class="ok">저장한 파일을 다시 열어 찾아보니 가리기로 한 글이 남지 않았어요${kept.length ? `. 뺀 곳 ${kept.length}곳은 그대로예요` : ''}.</li>`);
       for (const w of c.warn) rows.push(`<li class="warn">직접 고른 "${esc(w.text)}"이(가) 다른 곳에 <b>${w.n}곳</b> 더 있어요. 가려야 하면 낱말 칸에 적고 다시 찾아 주세요.</li>`);
-      if (r.previewImage) rows.push('<li>파일 탐색기의 미리보기 그림은 빈 그림으로 바꿨어요. 한글에서 한 번 저장하면 다시 생겨요.</li>');
-      rows.push(`<li>${c.bin + c.ole ? `그림이나 개체 ${c.bin + c.ole}개 속 글자는 확인하지 못했어요.` : '그림 속 글자는 확인하지 못해요.'} 한글에서 열어 가린 곳의 줄 나눔이 괜찮은지도 봐 주세요.</li>`);
+      if (r.previewImage) rows.push(`<li>파일 탐색기의 미리보기 그림은 빈 그림으로 바꿨어요. ${X.word ? 'Word' : '한글'}에서 한 번 저장하면 다시 생겨요.</li>`);
+      rows.push(`<li>${c.bin + c.ole ? `그림이나 개체 ${c.bin + c.ole}개 속 글자는 확인하지 못했어요.` : '그림 속 글자는 확인하지 못해요.'} ${X.word ? 'Word' : '한글'}에서 열어 가린 곳의 줄 나눔이 괜찮은지도 봐 주세요.</li>`);
       $('rxReport').innerHTML = rows.join(''); show('rxReport', true);
       say('rxMsg', `${name}을(를) 받았어요.`, 'ok');
     } catch (e) {
       console.error(e); say('rxMsg', '가리지 못했어요. 파일이 이 도구가 모르는 모양일 수 있어요. 원본은 그대로예요.', 'err');
     } finally { rxReady(); }
   });
-  window.HwpxRedact = { open: rxOpen, isMine: f => /\.hwpx?$/i.test(f?.name || ''), show() { rxReady(); } };
+  window.HwpxRedact = { open: rxOpen, isMine: f => /\.(hwpx?|docx?)$/i.test(f?.name || ''), show() { rxReady(); } };
 })();
