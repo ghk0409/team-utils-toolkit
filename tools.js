@@ -51,12 +51,13 @@ window.TOOLKIT = {
       note: '이 도구만 파일이 팀 서버로 올라가요. 인터넷과 끊긴 변환기에서 바꾸고 바로 지워요.',
       acts: [{ href: '#convert', label: '이 문서를 PDF로', idle: '문서를 PDF로 열기', takes: ['office'] }], views: ['convert'] },
     { id: 'tidy', name: '다듬기', color: '#0f9bb8', ink: '#ffffff', lines: ['무거운 PDF는', '가볍게'], stage: 'tidy',
-      lead: '무거운 PDF는 가볍게 줄이고, 스캔본은 글자를 읽어 검색되게 해요.', tags: ['PDF', '브라우저 안'],
-      acts: [{ href: '#compress', label: '이 파일 용량 줄이기', idle: 'PDF 용량 줄이기 열기', takes: ['pdf'] }, { href: '#ocr', label: '이 파일 글자 읽기', idle: '글자 인식 열기', takes: ['pdf', 'img'] }],
+      lead: '무거운 PDF는 가볍게 줄이고, 스캔본은 글자를 읽어 검색되게 하고, 보내기 전에 암호를 걸어요.', tags: ['PDF', '브라우저 안'],
+      acts: [{ href: '#compress', label: '이 파일 용량 줄이기', idle: 'PDF 용량 줄이기 열기', takes: ['pdf'] }, { href: '#ocr', label: '이 파일 글자 읽기', idle: '글자 인식 열기', takes: ['pdf', 'img'] }, { href: '#lock', label: '이 파일에 암호 걸기', idle: 'PDF 암호 걸기 열기', takes: ['pdf'] }],
       steps: [
         { name: '용량 줄이기', lines: ['무거운 PDF는', '가볍게'], lead: '사진이 많은 PDF를 메일로 보낼 만한 크기로 줄여요. 글자, 책갈피, 입력 칸은 그대로예요.', tags: ['조금·보통·많이', '글자 그대로', '브라우저 안'], act: 0 },
-        { name: '글자 인식', lines: ['스캔본도', '검색되게'], lead: '스캔한 PDF나 사진에서 한국어와 영어를 읽어요. 겉모습은 그대로 두고 검색과 복사만 되게 해요.', tags: ['한국어·영어', 'TXT로도', '브라우저 안'], act: 1 }
-      ], views: ['compress', 'ocr'] },
+        { name: '글자 인식', lines: ['스캔본도', '검색되게'], lead: '스캔한 PDF나 사진에서 한국어와 영어를 읽어요. 겉모습은 그대로 두고 검색과 복사만 되게 해요.', tags: ['한국어·영어', 'TXT로도', '브라우저 안'], act: 1 },
+        { name: '암호 걸기', lines: ['보내기 전에는', '암호를 걸고'], lead: '개인정보가 든 PDF에 열기 암호를 걸어요. 암호는 이 브라우저 밖으로 나가지 않고 어디에도 남지 않아요.', tags: ['AES-256', '여러 파일 한 번에', '브라우저 안'], act: 2 }
+      ], views: ['compress', 'ocr', 'lock'] },
     { id: 'review', name: '살펴보기', color: '#2f9e44', ink: '#ffffff', lines: ['두 판에서', '바뀐 곳만'], stage: 'review',
       lead: '두 판에서 바뀐 곳을 찾고, PDF 속 표를 엑셀로 꺼내요.', tags: ['PDF, Word, 한글', '브라우저 안'],
       acts: [{ href: '#compare', label: '이 두 파일 비교하기', idle: '문서 비교 열기', takes: ['pdf', 'office', 'hwpx'], only: /\.(pdf|docx|hwpx)$/i, min: 2 }, { href: '#table', label: '이 PDF의 표를 엑셀로', idle: '표를 엑셀로 열기', takes: ['pdf'] }],
@@ -122,6 +123,8 @@ window.TOOLKIT = {
       desc: '스캔 PDF나 사진에서 글자를 읽어 검색·복사가 되게 해요. 한국어와 영어를 읽어요.', keys: 'ocr 스캔 글자 인식 검색 텍스트 추출 복사 사진 글자' },
     { id: 'compress', cat: 'doc', icon: 'doc', name: 'PDF 용량 줄이기', takes: 'pdf', where: 'browser', status: 'ready',
       desc: '사진이 많은 PDF를 메일로 보낼 만한 크기로 줄여요. 글자, 책갈피, 입력 칸은 그대로예요.', keys: 'pdf compress 압축 용량 줄이기 크기 가볍게 메일' },
+    { id: 'lock', cat: 'doc', icon: 'lock', name: 'PDF 암호 걸기', takes: 'pdf', where: 'browser', status: 'ready',
+      desc: 'PDF에 열기 암호를 걸어요. 여러 파일에 같은 암호를 한 번에 걸 수 있고, 암호는 어디에도 남지 않아요.', keys: 'pdf password encrypt lock protect 암호 비밀번호 비번 잠금 보호 암호화 aes' },
     { id: 'convert', cat: 'doc', icon: 'doc', name: '문서를 PDF로', takes: 'office', where: 'server', status: 'ready',
       desc: 'Word, PowerPoint, Excel 문서를 PDF로 바꿔요. 이 도구만 파일이 팀 서버로 올라가고, 바꾸면 바로 지워요.', keys: 'word ppt powerpoint excel docx doc pptx xlsx xls odt rtf 워드 엑셀 파워포인트 피피티 문서 변환 pdf로' },
     { id: 'clip', cat: 'media', icon: 'video', name: '영상 자르기, GIF 만들기', takes: 'media', where: 'browser', status: 'ready',

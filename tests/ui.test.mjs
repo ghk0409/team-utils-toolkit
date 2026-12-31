@@ -219,6 +219,59 @@ try {
     } else ok(sent || /설정되지 않았어요/.test(await pg.$eval('#fbMsg', e => e.textContent)), '의견: 보내기를 눌렀어요(이 서버는 의견 폴더가 없어요)');
   }
 
+  // PDF 암호 걸기: AES-256으로 걸리고, 암호는 화면 밖으로 나가지 않아요
+  {
+    const mupdf = await import(path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'vendor/mupdf-1.28.6/mupdf.js'));
+    const opens = (b, pw) => { const d = mupdf.Document.openDocument(b, 'application/pdf'); const need = d.needsPassword(); const r = pw == null ? 0 : d.authenticatePassword(pw); const n = need && !r ? 0 : d.countPages(); d.destroy?.(); return { need, r, n }; };
+    const PW = 'Team#유틸2027';
+    let leaked = false;
+    pg = await open('#lock');
+    pg.on('request', r => { const b = (r.postData() || '') + r.url(); if (b.includes(PW) || b.includes(encodeURIComponent(PW))) leaked = true; });
+    await (await pg.$('#lkFile')).uploadFile(path.join(OUT, 'three.pdf')); await sleep(1200);
+    ok(await pg.$eval('#lkMain', e => !e.hidden && e.getBoundingClientRect().height > 0) && await pg.$eval('#lkGo', b => b.disabled), '암호 걸기: 파일을 넣으면 암호 칸이 보이고, 암호 전에는 버튼이 꺼져 있어요');
+    const note = async () => pg.$eval('#lkPwNote', e => e.className + '|' + e.textContent);
+    await pg.type('#lkPw', 'ab1'); ok(/err\|.*4자/.test(await note()), '암호 걸기: 너무 짧은 암호는 이유를 보여 줘요');
+    await pg.$eval('#lkPw', e => { e.value = ''; }); await pg.type('#lkPw', 'ab,cd12'); ok(/err\|.*쉼표/.test(await note()), '암호 걸기: 쉼표가 든 암호는 막아요');
+    await pg.$eval('#lkPw', e => { e.value = ''; }); await pg.type('#lkPw', PW); await pg.type('#lkPw2', PW + 'x');
+    ok(/두 암호가 달라요/.test(await pg.$eval('#lkPw2Note', e => e.textContent)) && /한\/영/.test(await note()) && await pg.$eval('#lkGo', b => b.disabled), '암호 걸기: 두 암호가 다르면 막고, 한글 암호에는 안내를 보여 줘요');
+    await pg.$eval('#lkPw2', e => { e.value = ''; }); await pg.type('#lkPw2', PW);
+    ok(await pg.$eval('#lkGo', b => b.disabled), '암호 걸기: 잊으면 열 수 없다는 안내를 확인하기 전에는 받지 않아요');
+    await pg.click('#lkOk'); ok(await pg.$eval('#lkGo', b => !b.disabled), '암호 걸기: 확인하면 버튼이 켜져요');
+    await pg.click('#lkGo'); await waitText(pg, '#lkMsg', /ok\||err\|/, 60000);
+    const msg = await pg.$eval('#lkMsg', e => e.className + '|' + e.textContent);
+    let f = await lastFile(pg, /_암호\.pdf$/);
+    const a = f && opens(f.bytes), b = f && opens(f.bytes, PW), c = f && opens(f.bytes, PW.slice(0, -1));
+    ok(/ok\|/.test(msg) && f?.name === 'three_암호.pdf' && a.need && !a.n && b.r && b.n === 3 && !c.r && /\/V 5/.test(Buffer.from(f.bytes).toString('latin1')), `암호 걸기: 받은 파일은 암호 없이는 안 열리고 넣은 암호로만 열려요(AES-256) ${msg}`);
+    ok(await pg.$eval('#lkPw', e => e.value === '') && await pg.$eval('#lkPw2', e => e.value === '') && await pg.evaluate(p => !JSON.stringify({ ...localStorage, ...sessionStorage }).includes(p), PW), '암호 걸기: 받은 뒤에는 암호 칸을 비우고 어디에도 저장하지 않아요');
+    // 여러 파일: 같은 암호로 모두 걸어 ZIP으로
+    await (await pg.$('#lkSwap')).uploadFile(path.join(OUT, 'three.pdf'), path.join(OUT, 'pii.pdf')); await sleep(1500);
+    await pg.type('#lkPw', 'batch-pass-9'); await pg.type('#lkPw2', 'batch-pass-9');
+    if (!(await pg.$eval('#lkOk', e => e.checked))) await pg.click('#lkOk');
+    await pg.click('#lkGo'); await waitText(pg, '#lkMsg', /ok\||err\|/, 60000);
+    const z = await lastFile(pg, /암호PDF_2개\.zip$/);
+    let zipOk = false;
+    if (z) {
+      const zlib = await import('zlib'); const B = Buffer.from(z.bytes); const ents = [];
+      for (let i = 0; i + 30 < B.length; ) {
+        if (B.readUInt32LE(i) !== 0x04034b50) break;
+        const meth = B.readUInt16LE(i + 8), cs = B.readUInt32LE(i + 18), nl = B.readUInt16LE(i + 26), xl = B.readUInt16LE(i + 28), st = i + 30 + nl + xl, raw = B.subarray(st, st + cs);
+        ents.push(meth === 8 ? zlib.inflateRawSync(raw) : raw); i = st + cs;
+      }
+      zipOk = ents.length === 2 && ents.every(e => { const x = opens(e), y = opens(e, 'batch-pass-9'); return x.need && !x.n && y.r && y.n > 0; });
+    }
+    ok(zipOk, '암호 걸기: 여러 파일은 같은 암호로 모두 걸어 ZIP으로 받아요');
+    // 이미 암호가 걸린 PDF: 원래 암호로 연 뒤 새 암호로 바꿔 걸어요
+    pg = await open('#lock');
+    await (await pg.$('#lkFile')).uploadFile(path.join(OUT, 'enc_old.pdf')); await sleep(1500);
+    await pg.waitForSelector('#pwDlg[open]', { timeout: 15000 }).catch(() => {});
+    await pg.type('#pwPassword', 'old-pass-1'); await pg.keyboard.press('Enter'); await sleep(2000);
+    await pg.type('#lkPw', 'new-pass-2'); await pg.type('#lkPw2', 'new-pass-2'); await pg.click('#lkOk');
+    await pg.click('#lkGo'); await waitText(pg, '#lkMsg', /ok\||err\|/, 60000);
+    f = await lastFile(pg, /enc_old_암호\.pdf$/);
+    ok(f && opens(f.bytes, 'new-pass-2').r && !opens(f.bytes, 'old-pass-1').r, '암호 걸기: 암호가 이미 걸린 PDF는 원래 암호로 연 뒤 새 암호로 바꿔 걸어요');
+    ok(!leaked && !pg.log.outside.length, '암호 걸기: 암호는 서버나 다른 곳으로 보내지 않아요');
+  }
+
   // 문서 비교: 한글(hwpx)끼리, 한글과 Word
   {
     const cmp = async (a, c) => {

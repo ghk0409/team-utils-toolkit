@@ -158,4 +158,10 @@ ${P('제5조 선정 결과는 개별 통보합니다.')}
 fs.writeFileSync(path.join(OUT, 'old.doc'), Buffer.concat([Buffer.from('d0cf11e0a1b11ae1', 'hex'), Buffer.alloc(600)]));
 // 받지 않아야 하는 것: 예전 .hwp, 잠긴 문서, 서명 문서
 fs.writeFileSync(path.join(OUT, 'old.hwp'), Buffer.concat([Buffer.from('d0cf11e0a1b11ae1', 'hex'), Buffer.alloc(600)]));
+// 암호가 이미 걸린 PDF(열기 암호 old-pass-1): 암호 걸기에서 새 암호로 바꿔 거는지 봐요
+{
+  const mupdf = await import(path.join(ROOT, 'vendor/mupdf-1.28.6/mupdf.js'));
+  const d = mupdf.Document.openDocument(fs.readFileSync(path.join(OUT, 'pii.pdf')), 'application/pdf').asPDF();
+  fs.writeFileSync(path.join(OUT, 'enc_old.pdf'), d.saveToBuffer('encrypt=aes-256,user-password=old-pass-1,owner-password=old-pass-1,permissions=-1').asUint8Array().slice());
+}
 console.log('fixtures:', fs.readdirSync(OUT).join(', '));

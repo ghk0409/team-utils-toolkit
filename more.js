@@ -5,7 +5,7 @@
   'use strict';
   const { $, esc, kb, toast, say, saveFile, readBytes, isPdf, dropZone, baseName, fillIcons, placeAll, loadAny, pdfjs, renderPage } = window.TK;
   const PdfOps = window.PdfOps;
-  const MORE_HREF = { '#pdf2img': 'pdf2img', '#imgconv': 'imgconv', '#stamp': 'stamp', '#qr': 'qr', '#redact': 'redact', '#compress': 'compress', '#clip': 'clip', '#ocr': 'ocr', '#convert': 'convert', '#compare': 'compare', '#table': 'table', '#hwpx': 'hwpx' };
+  const MORE_HREF = { '#pdf2img': 'pdf2img', '#imgconv': 'imgconv', '#stamp': 'stamp', '#qr': 'qr', '#redact': 'redact', '#compress': 'compress', '#clip': 'clip', '#ocr': 'ocr', '#convert': 'convert', '#compare': 'compare', '#table': 'table', '#hwpx': 'hwpx', '#lock': 'lock' };
   const MAX_PX = 16e6;                 // 브라우저가 그릴 수 있는 그림 한 장의 넉넉한 한계(가로×세로)
   const pressed = (box, v) => box.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === v)));
   const pick = (id, cb) => { const box = $(id); box.addEventListener('click', e => { const b = e.target.closest('button[data-v]'); if (!b) return; pressed(box, b.dataset.v); cb(b.dataset.v); placeAll?.(); }); return () => box.querySelector('[aria-pressed=true]')?.dataset.v; };
@@ -737,6 +737,81 @@
   }));
   cpHint();
 
+  /* ====================== PDF 암호 걸기 ======================
+     열기 암호를 AES-256으로 걸어요(pdfmu.js의 lock). 암호는 이 화면의 입력 칸과 PDF 엔진(Worker)에서만 쓰고,
+     저장하거나 서버로 보내지 않아요. 받은 뒤와 다른 화면으로 가면 입력 칸을 비워요.
+     다 만든 파일은 PDF 엔진과 PDF 보기 도구(pdf.js) 둘로 다시 열어 봐요: 암호 없이는 안 열리고, 넣은 암호로는 열려야 해요. */
+  const LK = pdfSlot('lk', async () => { say('lkMsg', ''); lkCheck(); }, null, {
+    lead: (q, done) => done ? `${done}개에 암호를 걸었어요.` : '모든 파일에 같은 암호를 걸어 ZIP으로 받아요.',
+    zip: n => `암호PDF_${n}개.zip`,
+    label: st => { const n = st.q?.files.filter(x => x.state !== 'bad').length; $('lkGo').textContent = n > 1 ? `${n}개 파일에 암호 걸어 받기` : '암호 걸어 받기'; }
+  });
+  const lkPw = () => $('lkPw').value.normalize('NFKC'), lkPw2 = () => $('lkPw2').value.normalize('NFKC');
+  // 쓸 수 없는 암호면 이유를, 쓸 수 있으면 ''를 돌려줘요.
+  function lkProblem(pw) {
+    if (!pw) return '암호를 넣어 주세요.';
+    if ([...pw].length < 4) return '암호는 4자 이상으로 정해 주세요.';
+    if (pw !== pw.trim()) return '암호 앞뒤의 빈칸은 빼 주세요. 열 때 헷갈리기 쉬워요.';
+    if (pw.includes(',')) return '쉼표(,)는 암호에 넣을 수 없어요. 다른 기호를 써 주세요.';
+    if (/[\u0000-\u001f\u007f]/.test(pw)) return '보이지 않는 글자가 섞여 있어요. 다시 적어 주세요.';
+    if (/[\u{10000}-\u{10FFFF}]/u.test(pw)) return '이모지 같은 특수 문자는 PDF 보기 프로그램마다 다르게 읽어서 쓸 수 없어요.';
+    if (new TextEncoder().encode(pw).length > 127) return '암호가 너무 길어요. 영문은 127자, 한글은 42자까지 쓸 수 있어요.';
+    return '';
+  }
+  function lkCheck() {
+    const pw = lkPw(), pw2 = lkPw2(), bad = pw ? lkProblem(pw) : '';
+    const same = pw && pw2 && pw === pw2;
+    $('lkPwNote').textContent = bad || (pw && /[^\x20-\x7e]/.test(pw) ? '한글도 쓸 수 있지만, 휴대폰이나 다른 컴퓨터에서 열 때 한/영을 바꿔 적어야 해요. 영문, 숫자, 기호가 가장 확실해요.' : '');
+    $('lkPwNote').classList.toggle('err', !!bad);
+    $('lkPw2Note').textContent = pw2 && !same ? '두 암호가 달라요.' : same ? '두 암호가 같아요.' : '';
+    $('lkPw2Note').classList.toggle('err', !!(pw2 && !same)); $('lkPw2Note').classList.toggle('ok', !!same);
+    $('lkGo').disabled = !(LK.bytes && pw && !bad && same && $('lkOk').checked);
+  }
+  ['lkPw', 'lkPw2'].forEach(id => $(id).addEventListener('input', lkCheck));
+  $('lkOk').addEventListener('change', lkCheck);
+  $('lkShow').addEventListener('change', e => { $('lkPw').type = $('lkPw2').type = e.target.checked ? 'text' : 'password'; });
+  function lkClear() { $('lkPw').value = $('lkPw2').value = ''; $('lkShow').checked = false; $('lkPw').type = $('lkPw2').type = 'password'; lkCheck(); }
+  window.addEventListener('hashchange', () => { if (!/^#lock\b/.test(location.hash)) lkClear(); });
+  window.addEventListener('pagehide', lkClear);
+  // 만든 파일을 PDF 보기 도구(pdf.js)로도 열어 봐요. 암호 없이는 막히고, 암호로는 열려야 해요.
+  async function lkVerify(bytes, pw, pages) {
+    const lib = await pdfjs();
+    try { const d = await lib.getDocument({ data: bytes.slice() }).promise; d.destroy(); return false; }
+    catch (e) { if (e?.name !== 'PasswordException') return false; }
+    try { const d = await lib.getDocument({ data: bytes.slice(), password: pw }).promise; const ok = !pages || d.numPages === pages; d.destroy(); return ok; }
+    catch { return false; }
+  }
+  const lkName = name => `${baseName(name)}_암호.pdf`;
+  async function lkOne(bytes, pw, tick, msg) {
+    let r;
+    try { r = await muRun('lock', bytes, { password: pw }, { tick, msg }); }
+    catch (e) {
+      if (e.stop) throw e;
+      if (/LOCK:bad/.test(e.message)) throw new Error('이 암호는 쓸 수 없어요. 다른 암호로 해 주세요.');
+      if (/LOCK:check/.test(e.message)) throw new Error('암호를 건 파일을 다시 열어 보니 제대로 잠기지 않았어요. 받지 않았어요.');
+      throw new Error('이 창에서는 PDF 엔진을 띄울 수 없어서 암호를 걸 수 없어요. 툴킷 주소에서 다시 열어 주세요.');
+    }
+    if (!(await lkVerify(r.bytes, pw, await PdfOps.pageCount(bytes).catch(() => 0)))) throw new Error('암호를 건 파일을 다시 열어 보니 제대로 잠기지 않았어요. 받지 않았어요.');
+    return r.bytes;
+  }
+  $('lkGo').addEventListener('click', () => work($('lkGo'), 'lkMsg', async tick => {
+    if (!LK.bytes) throw new Error('먼저 PDF를 넣어 주세요.');
+    const pw = lkPw(), bad = lkProblem(pw);
+    if (bad) throw new Error(bad);
+    if (pw !== lkPw2()) throw new Error('두 암호가 달라요. 같은 암호를 두 번 적어 주세요.');
+    if (!$('lkOk').checked) throw new Error('암호를 잊으면 열 수 없다는 안내를 확인해 주세요.');
+    if (LK.q && LK.q.files.length > 1) {
+      const r = await batchRun(LK, 'lkMsg', tick, async (bytes, name, tick) => ({ bytes: await lkOne(bytes, pw, tick), name: lkName(name), note: '암호를 걸었어요' }));
+      await batchDone(LK, 'lkMsg', r, '모두 같은 암호예요. 암호는 파일과 다른 길(메신저, 전화)로 알려 주세요.');
+      lkClear(); return;
+    }
+    const name = LK.name, out = await lkOne(LK.bytes, pw, tick, t => say('lkMsg', t));
+    await saveFile(lkName(name), out);
+    say('lkMsg', `${lkName(name)}로 받았어요. 다시 열어 보니 암호 없이는 열리지 않고, 넣은 암호로는 열려요. 암호는 파일과 다른 길(메신저, 전화)로 알려 주세요.`, 'ok');
+    lkClear();
+  }));
+  lkCheck();
+
   /* ---------- app.js와 잇기 ---------- */
   window.More = {
     flatten, work, muRun, rdKeep, rdItem, lockFiles,
@@ -747,6 +822,7 @@
       else if (id === 'stamp') await ST.many(files.length > 1 ? files : [f]);
       else if (id === 'redact') await RP.many(files.length > 1 ? files : [f]);
       else if (id === 'compress') await CP.many(files.length > 1 ? files : [f]);
+      else if (id === 'lock') await LK.many(files.length > 1 ? files : [f]);
       else if (id === 'clip') await window.Clip?.open(f);
       else if (id === 'ocr') await window.Ocr?.open(f);
       else if (id === 'convert') await window.Conv?.open(files);
@@ -766,6 +842,7 @@
       if (view === 'convert') window.Conv?.show();
       if (view === 'compare') window.Cmp?.show();
       if (view === 'table') window.Tbl?.show();
+      if (view === 'lock') lkCheck();
       requestAnimationFrame(() => placeAll?.());
     }
   };

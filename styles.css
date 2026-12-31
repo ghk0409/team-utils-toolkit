@@ -1114,3 +1114,10 @@ dialog.zoomdlg::backdrop{background:rgba(20,18,14,.55)}
 .fbdlg .fbcount{margin:6px 0 0;text-align:right}
 .fbdlg .msg:not(.err):not(.ok){color:var(--steel)}
 .foot .linkbtn{font:inherit;color:inherit;text-decoration:underline;background:none;border:0;padding:0;cursor:pointer}
+
+/* PDF 암호 걸기 */
+.lknote { min-height: 1.4em; margin-top: 6px; }
+.lknote.err { color: var(--critical); }
+.lknote.ok { color: var(--success); }
+.lkwarn { margin-top: 16px; padding: 14px 16px; border-radius: 14px; background: color-mix(in srgb, #ff9500 12%, transparent); }
+.lkwarn p { margin: 0 0 10px; line-height: 1.55; }
