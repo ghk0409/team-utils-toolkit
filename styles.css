@@ -1105,3 +1105,5 @@ dialog.zoomdlg::backdrop{background:rgba(20,18,14,.55)}
 .bq-done .bqnm span{color:var(--success)}
 .bq-err .bqn,.bq-bad .bqn{background:var(--critical);color:var(--on-dark)}
 .bq-err .bqnm span,.bq-bad .bqnm span{color:var(--critical)}
+.docbar label.btn.off{opacity:.45;pointer-events:none}
+.bq button:disabled{opacity:.45;cursor:not-allowed}

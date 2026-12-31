@@ -734,8 +734,9 @@
     say('rxMsg', ''); say('rxFindMsg', '여는 중이에요…'); rxReady();
     X.word = /\.docx?$/i.test(f.name);
     const E = X.word ? WERR : ERR, app = X.word ? 'Word' : '한글';
-    if (/\.hwp$/i.test(f.name)) { say('rxFindMsg', ERR.hwp, 'err'); return; }
-    if (/\.doc$/i.test(f.name)) { say('rxFindMsg', WERR.doc, 'err'); return; }
+    // 열었으면 true, 열지 못했으면 { why }를 돌려줘요(여러 파일 목록에 이유로 적어요).
+    if (/\.hwp$/i.test(f.name)) { say('rxFindMsg', ERR.hwp, 'err'); return { why: '예전 .hwp라 열 수 없어요. 한글에서 HWPX로 저장해 넣어 주세요' }; }
+    if (/\.doc$/i.test(f.name)) { say('rxFindMsg', WERR.doc, 'err'); return { why: '예전 .doc라 열 수 없어요. Word에서 .docx로 저장해 넣어 주세요' }; }
     try {
       X.doc = await (X.word ? loadDocx : load)(new Uint8Array(await f.arrayBuffer()));
       $('rdMeta').textContent = `${X.word ? 'Word' : '한글'} 문서 · ${kb(f.size)} · 글 ${X.doc.sectionChars.toLocaleString()}자`;
@@ -743,9 +744,11 @@
       const pics = X.doc.bin.length;
       $('rxNotCover').textContent = `그림 속 글자와 문서에 넣은 다른 파일은 찾지도 지우지도 못해요.${pics ? ` 이 문서에는 그림이나 개체가 ${pics}개 있어요. 그 안에 개인정보가 보이면 ${app}에서 직접 지워 주세요.` : ''}`;
       await rxFind();
+      return true;
     } catch (e) {
       (e.code ? console.warn : console.error)(e); X.doc = null; rxReady();
-      say('rxFindMsg', E[e.code] || (X.word ? WERR.notdocx : '파일을 열지 못했어요. 한글에서 HWPX로 다시 저장해 넣어 주세요.'), 'err');
+      const m = E[e.code] || (X.word ? WERR.notdocx : '파일을 열지 못했어요. 한글에서 HWPX로 다시 저장해 넣어 주세요.');
+      say('rxFindMsg', m, 'err'); return { why: m };
     }
   }
   async function rxFind() {
@@ -824,30 +827,33 @@
   for (const id of ['rxCheck', 'rxWho', 'rxMask']) $(id).addEventListener('change', () => { show('rxReport', false); rxReady(); });
   $('rxGo').addEventListener('click', async () => {
     const btn = $('rxGo'), pick = chosen(), kept = [...X.hits, ...X.out].filter(h => !h.on);
+    // 시작할 때의 문서와 줄 항목을 잡아 두고, 도는 동안 다른 파일로 바꾸지 못하게 막아요.
+    const S = { doc: X.doc, name: X.name, word: X.word, rs: X.rs, item: window.More?.rdItem?.() || null };
+    const M = window.More; M?.lockFiles?.(true);
     btn.disabled = true; say('rxMsg', '가리는 중이에요…'); show('rxReport', false);
     try {
-      const r = await redact(X.doc, pick, { mode: $('rxMask').value, who: $('rxWho').checked });
+      const r = await redact(S.doc, pick, { mode: $('rxMask').value, who: $('rxWho').checked });
       say('rxMsg', '다시 열어 남은 곳을 확인하는 중이에요…');
-      const c = await checkRedacted(r.bytes, X.rs, pick, kept);
+      const c = await checkRedacted(r.bytes, S.rs, pick, kept);
       const rows = [];
       if (!c.ok) {
-        rows.push(`<li class="warn">저장한 파일을 다시 열어 보니 가리기로 한 글이 <b>${c.left.length}곳</b> 남아 있어서 받지 않았어요: ${c.left.slice(0, 3).map(h => `"${esc(h.text)}"(${esc(h.place)})`).join(', ')}. 원본은 그대로예요. 문서를 ${X.word ? 'Word' : '한글'}에서 다시 저장해 넣거나, 관리자에게 알려 주세요.</li>`);
+        rows.push(`<li class="warn">저장한 파일을 다시 열어 보니 가리기로 한 글이 <b>${c.left.length}곳</b> 남아 있어서 받지 않았어요: ${c.left.slice(0, 3).map(h => `"${esc(h.text)}"(${esc(h.place)})`).join(', ')}. 원본은 그대로예요. 문서를 ${S.word ? 'Word' : '한글'}에서 다시 저장해 넣거나, 관리자에게 알려 주세요.</li>`);
         $('rxReport').innerHTML = rows.join(''); show('rxReport', true); say('rxMsg', '받지 않았어요. 아래 내용을 확인해 주세요.', 'err'); return;
       }
-      const name = `${baseName(X.name)}_가림.${X.word ? 'docx' : 'hwpx'}`;
-      const kept1 = await window.More?.rdKeep?.(name, r.bytes, `${r.places}곳을 가렸어요`, 'rxMsg');
-      if (!kept1) await saveFile(name, new Blob([r.bytes], { type: X.word ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' : 'application/hwp+zip' }));
+      const name = `${baseName(S.name)}_가림.${S.word ? 'docx' : 'hwpx'}`;
+      const kept1 = await M?.rdKeep?.(S.item, name, r.bytes, `${r.places}곳을 가렸어요`, 'rxMsg');
+      if (!kept1) await saveFile(name, new Blob([r.bytes], { type: S.word ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' : 'application/hwp+zip' }));
       rows.push(`<li class="ok">문서 글 <b>${r.places}곳</b>을 ■로 바꿨어요${r.cleared ? `. 작성자 이름 ${r.cleared}곳도 지웠어요` : ''}.</li>`);
       if (r.scrubbed) rows.push(`<li class="ok">링크 주소, 책갈피 이름처럼 보이지 않는 곳의 같은 글자 <b>${r.scrubbed}곳</b>도 ■로 바꿨어요.</li>`);
       rows.push(`<li class="ok">저장한 파일을 다시 열어 찾아보니 가리기로 한 글이 남지 않았어요${kept.length ? `. 뺀 곳 ${kept.length}곳은 그대로예요` : ''}.</li>`);
       for (const w of c.warn) rows.push(`<li class="warn">직접 고른 "${esc(w.text)}"이(가) 다른 곳에 <b>${w.n}곳</b> 더 있어요. 가려야 하면 낱말 칸에 적고 다시 찾아 주세요.</li>`);
-      if (r.previewImage) rows.push(`<li>파일 탐색기의 미리보기 그림은 빈 그림으로 바꿨어요. ${X.word ? 'Word' : '한글'}에서 한 번 저장하면 다시 생겨요.</li>`);
-      rows.push(`<li>${c.bin + c.ole ? `그림이나 개체 ${c.bin + c.ole}개 속 글자는 확인하지 못했어요.` : '그림 속 글자는 확인하지 못해요.'} ${X.word ? 'Word' : '한글'}에서 열어 가린 곳의 줄 나눔이 괜찮은지도 봐 주세요.</li>`);
+      if (r.previewImage) rows.push(`<li>파일 탐색기의 미리보기 그림은 빈 그림으로 바꿨어요. ${S.word ? 'Word' : '한글'}에서 한 번 저장하면 다시 생겨요.</li>`);
+      rows.push(`<li>${c.bin + c.ole ? `그림이나 개체 ${c.bin + c.ole}개 속 글자는 확인하지 못했어요.` : '그림 속 글자는 확인하지 못해요.'} ${S.word ? 'Word' : '한글'}에서 열어 가린 곳의 줄 나눔이 괜찮은지도 봐 주세요.</li>`);
       $('rxReport').innerHTML = rows.join(''); show('rxReport', true);
       if (!kept1) say('rxMsg', `${name}을(를) 받았어요.`, 'ok');
     } catch (e) {
       console.error(e); say('rxMsg', '가리지 못했어요. 파일이 이 도구가 모르는 모양일 수 있어요. 원본은 그대로예요.', 'err');
-    } finally { rxReady(); }
+    } finally { M?.lockFiles?.(false); rxReady(); }
   });
   window.HwpxRedact = { open: rxOpen, isMine: f => /\.(hwpx?|docx?)$/i.test(f?.name || ''), show() { rxReady(); } };
 })();

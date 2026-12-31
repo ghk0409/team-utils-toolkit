@@ -141,6 +141,31 @@ try {
   ok(z && z.name === '가림_3개.zip' && zs.map(f => f.name).join() === 'pii_가림.pdf,pii_가림.hwpx,pii_가림.docx', `가리기 여러 파일: 세 파일을 ZIP 하나로 받아요 ${zs.map(f => f.name)}`);
   ok(zs.length === 3 && !new TextDecoder('latin1').decode(zs[0].bytes).includes('4111'), '가리기 여러 파일: ZIP 안의 PDF에도 가린 번호가 없어요');
 
+  // 가리는 중에는 다른 파일을 열 수 없어요(결과가 다른 파일에 섞이지 않게)
+  pg = await open('#redact');
+  await (await pg.$('#rdFile')).uploadFile(path.join(OUT, 'pii.pdf'), path.join(OUT, 'pii.hwpx'));
+  await pg.waitForFunction(() => document.querySelectorAll('.rdbox.auto').length > 0, { timeout: 30000 }); await sleep(500);
+  await pg.click('#rdCheck');
+  await pg.evaluate(() => { document.getElementById('rdGo').click(); document.querySelector('#rdBatch [data-bq=open]')?.click(); document.getElementById('rdSwap').disabled || null; });
+  await waitText(pg, '#rdMsg', /모아 뒀어요|가렸어요|받지/, 60000); await sleep(1500);
+  const st1 = await pg.evaluate(() => ({ li: [...document.querySelectorAll('#rdBatch li')].map(l => l.className), name: document.getElementById('rdName').textContent }));
+  ok(st1.li[0] === 'bq-done' && st1.li[1] !== 'bq-done' && st1.name === 'pii.pdf', `가리기 여러 파일: 가리는 중에 다른 파일을 눌러도 결과가 섞이지 않아요 ${JSON.stringify(st1)}`);
+
+  // 열 수 없는 한글·Word 파일은 목록에서 빼고 다음 파일을 열어요
+  pg = await open('#redact');
+  await (await pg.$('#rdFile')).uploadFile(path.join(OUT, 'old.hwp'), path.join(OUT, 'old.doc'), path.join(OUT, 'pii.pdf'));
+  await sleep(4000);
+  const st2 = await pg.evaluate(() => ({ li: [...document.querySelectorAll('#rdBatch li')].map(l => l.className + ':' + l.querySelector('.bqnm span').textContent), name: document.getElementById('rdName').textContent }));
+  ok(/^bq-bad:.*hwpx/i.test(st2.li[0]) && /^bq-bad:.*docx/i.test(st2.li[1]) && st2.name === 'pii.pdf', `가리기 여러 파일: 예전 .hwp, .doc는 이유와 함께 빼고 다음 파일을 열어요 ${JSON.stringify(st2)}`);
+
+  // 쪽 번호: 설정을 바꾸면 앞서 만든 결과를 지워요
+  pg = await open('#stamp-num');
+  await (await pg.$('#smFile')).uploadFile(path.join(OUT, 'three.pdf'), path.join(OUT, 'pii.pdf'));
+  await pg.waitForFunction(() => document.querySelectorAll('#smBatch li').length === 2, { timeout: 15000 }); await sleep(400);
+  await pg.click('#smGo'); await waitText(pg, '#smMsg', /ZIP으로 받았어요/);
+  await pg.select('#smFmt', 'of'); await sleep(400);
+  ok(!(await pg.$('#smBatch [data-bq=zip]')) && await pg.$$eval('#smBatch li.bq-done', l => l.length) === 0, '여러 파일: 설정을 바꾸면 예전 설정으로 만든 결과는 지워요');
+
   // 휴대폰 폭: 옆으로 밀리지 않아요.
   for (const h of ['', '#redact', '#stamp-mark', '#qr']) {
     const ph = await open(h, { w: 390, h: 844, touch: true });
