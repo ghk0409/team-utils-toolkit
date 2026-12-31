@@ -313,7 +313,9 @@ export function lock(mupdf, bytes, arg) {
     const chk = mupdf.Document.openDocument(out, 'application/pdf');
     try {
       if (!chk.needsPassword()) throw new Error('LOCK:check');
-      if (chk.authenticatePassword(pw + '#') || chk.authenticatePassword('')) throw new Error('LOCK:check');
+      // 틀린 암호로는 안 열려야 해요. 끝에 덧붙이면 127바이트에서 잘려 같아질 수 있어서 첫 글자를 바꿔 봐요.
+      const wrong = (pw[0] === 'x' ? 'y' : 'x') + [...pw].slice(1).join('');
+      if (chk.authenticatePassword(wrong) || chk.authenticatePassword('')) throw new Error('LOCK:check');
       if (!chk.authenticatePassword(pw) || chk.countPages() !== n) throw new Error('LOCK:check');
     } finally { chk.destroy?.(); }
   } finally { doc.destroy?.(); }
