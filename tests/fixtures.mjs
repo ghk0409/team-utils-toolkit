@@ -22,7 +22,7 @@ fs.mkdirSync(OUT, { recursive: true });
 {
   const d = await PDFDocument.create(), f = await d.embedFont(StandardFonts.Helvetica), p = d.addPage([595, 842]);
   ['Call 1588-1234 now', 'Office (031)123-4567', 'Mobile +82 10 9876 5432', 'Mail test.person@example.com', 'Cell 01012345678',
-   'Date 2026.12.29 amount 15881234', 'Doc 2026-1234 acct 110-123-456789'].forEach((t, i) => p.drawText(t, { x: 60, y: 780 - i * 30, size: 14, font: f }));
+   'Date 2026.12.29 amount 15881234', 'Doc 2026-1234-0001 ref 2026-12-29', 'Card 4111 1111 1111 1111', 'Biz no 124-81-00998', 'Bank account 123456-01-123456'].forEach((t, i) => p.drawText(t, { x: 60, y: 780 - i * 30, size: 14, font: f }));
   fs.writeFileSync(path.join(OUT, 'pii.pdf'), await d.save());
 }
 
@@ -71,6 +71,35 @@ const hwpx = zip([
   ['Preview/PrvText.txt', '담당자 홍길동(010-1234-5678, hong@example.com)이\r\n']
 ]);
 fs.writeFileSync(path.join(OUT, 'pii.hwpx'), hwpx);
+// 아주 작은 Word 문서(docx). 툴킷이 읽는 부분만 있어요.
+{
+  const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"';
+  const P = t => `<w:p><w:r><w:t xml:space="preserve">${t}</w:t></w:r></w:p>`;
+  const docXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document ${W}><w:body>
+${P('지원자 홍길동, 연락처 010-1234-5678, 메일 hong@example.com')}
+${P('주민등록번호 900101-1234567, 사업자등록번호 124-81-00998')}
+${P('환급 계좌: 국민은행 123456-01-123456, 결제 카드 4111-1111-1111-1111')}
+<w:p><w:r><w:t>나뉜 이름 홍</w:t></w:r><w:r><w:rPr><w:b/></w:rPr><w:t>길동</w:t></w:r></w:p>
+${P('남겨 둘 대표번호 1588-1234')}
+${P('날짜 2026-12-29, 문서 번호 2026-1234-0001, 금액 1,500,000원')}
+<w:tbl><w:tr><w:tc>${P('김영희 010-5555-6666')}</w:tc><w:tc>${P('kim@test.co.kr')}</w:tc></w:tr></w:tbl>
+<w:p><w:r><w:t xml:space="preserve">고친 기록 </w:t></w:r><w:del w:id="1" w:author="박수정" w:date="2026-12-30T00:00:00Z"><w:r><w:delText>옛 번호 010-7777-1212</w:delText></w:r></w:del></w:p>
+<w:p><w:hyperlink r:id="rIdMail"><w:r><w:t>메일 보내기</w:t></w:r></w:hyperlink><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> HYPERLINK "mailto:hong@example.com" </w:instrText></w:r></w:p>
+<w:p><w:r><w:drawing><wp:inline xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"><wp:docPr id="1" name="글상자" descr="홍길동 사진"/></wp:inline></w:drawing></w:r><w:r><w:pict><v:shape xmlns:v="urn:schemas-microsoft-com:vml"><v:textbox><w:txbxContent>${P('글상자 이메일 box@example.org')}</w:txbxContent></v:textbox></v:shape></w:pict></w:r></w:p>
+<w:sectPr><w:headerReference w:type="default" r:id="rIdH"/></w:sectPr></w:body></w:document>`;
+  const docx = zip([
+    ['[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>'],
+    ['_rels/.rels', '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>'],
+    ['word/document.xml', docXml],
+    ['word/_rels/document.xml.rels', '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rIdMail" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="mailto:hong@example.com" TargetMode="External"/></Relationships>'],
+    ['word/header1.xml', `<?xml version="1.0" encoding="UTF-8"?><w:hdr ${W}>${P('머리말 담당 02-345-6789')}</w:hdr>`],
+    ['word/footnotes.xml', `<?xml version="1.0" encoding="UTF-8"?><w:footnotes ${W}><w:footnote w:id="1">${P('각주 추천인 이민수 010-3333-4444')}</w:footnote></w:footnotes>`],
+    ['word/comments.xml', `<?xml version="1.0" encoding="UTF-8"?><w:comments ${W}><w:comment w:id="0" w:author="이검토" w:initials="LG">${P('확인 필요 010-9999-8888')}</w:comment></w:comments>`],
+    ['docProps/core.xml', '<?xml version="1.0" encoding="UTF-8"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>홍길동 지원서</dc:title><dc:creator>홍길동</dc:creator><cp:lastModifiedBy>김담당</cp:lastModifiedBy></cp:coreProperties>']
+  ]);
+  fs.writeFileSync(path.join(OUT, 'pii.docx'), docx);
+}
+fs.writeFileSync(path.join(OUT, 'old.doc'), Buffer.concat([Buffer.from('d0cf11e0a1b11ae1', 'hex'), Buffer.alloc(600)]));
 // 받지 않아야 하는 것: 예전 .hwp, 잠긴 문서, 서명 문서
 fs.writeFileSync(path.join(OUT, 'old.hwp'), Buffer.concat([Buffer.from('d0cf11e0a1b11ae1', 'hex'), Buffer.alloc(600)]));
 console.log('fixtures:', fs.readdirSync(OUT).join(', '));

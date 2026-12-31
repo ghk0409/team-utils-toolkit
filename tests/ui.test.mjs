@@ -51,13 +51,13 @@ try {
   pg = await open('#redact');
   await (await pg.$('#rdFile')).uploadFile(path.join(OUT, 'pii.pdf')); await sleep(2000);
   await pg.click('#rdFindGo'); await sleep(2500);
-  ok(await pg.$$eval('.rdbox.auto', l => l.length) === 5, 'PDF 가리기: 번호 4개와 이메일 1개를 칠해요(날짜·금액·계좌는 빼요)');
+  ok(await pg.$$eval('.rdbox.auto', l => l.length) === 8, 'PDF 가리기: 전화번호 4개, 이메일, 카드, 사업자등록번호, 계좌번호를 칠해요(날짜·금액·문서 번호는 빼요)');
   ok(await pg.$eval('#rdGo', e => e.disabled), 'PDF 가리기: 확인 표시 전에는 못 받아요');
   await pg.click('#rdCheck'); await pg.evaluate(() => document.getElementById('rdGo').click());
   ok(/가렸어요/.test(await waitText(pg, '#rdMsg', /가렸어요|err/, 90000)), 'PDF 가리기: 받았어요');
   const rd = await lastFile(pg, /\.pdf$/);
   const txt = await pg.evaluate(async bytes => { const L = await TK.pdfjs(), pdf = await L.getDocument({ data: new Uint8Array(bytes) }).promise, t = await (await pdf.getPage(1)).getTextContent(); return t.items.map(i => i.str).join(' '); }, [...rd.bytes]);
-  ok(!['1588-1234', '(031)', '9876', 'example.com', '01012345678'].some(t => txt.includes(t)) && /2026\.12\.29/.test(txt), 'PDF 가리기: 받은 파일에서 칠한 글자는 없고 나머지는 남아요 ' + JSON.stringify(txt.slice(0, 160)));
+  ok(!['1588-1234', '(031)', '9876', 'example.com', '01012345678', '4111', '124-81', '123456-01'].some(t => txt.includes(t)) && /2026-1234-0001/.test(txt) && /2026\.12\.29/.test(txt), 'PDF 가리기: 받은 파일에서 칠한 글자는 없고 나머지는 남아요 ' + JSON.stringify(txt.slice(0, 160)));
 
   // 한글 문서 가리기
   pg = await open('#redact');
@@ -78,6 +78,21 @@ try {
   ok(hx && hx.name === 'pii_가림.hwpx', '한글 문서: pii_가림.hwpx로 받아요');
   await (await pg.$('#rdSwap')).uploadFile(path.join(OUT, 'old.hwp')); await sleep(800);
   ok(/HWPX/.test(await pg.$eval('#rxFindMsg', e => e.textContent)), '한글 문서: 예전 .hwp는 HWPX로 저장하라고 알려 줘요');
+
+  // Word 문서 가리기: 같은 화면, 받은 파일은 .docx
+  pg = await open('#redact');
+  await (await pg.$('#rdFile')).uploadFile(path.join(OUT, 'pii.docx'));
+  await pg.waitForFunction(() => document.querySelectorAll('#rxDoc .rxp').length > 5, { timeout: 20000 }); await sleep(300);
+  ok(/Word 문서/.test(await pg.$eval('#rdMeta', e => e.textContent)) && await pg.$eval('#rxMain', e => !e.hidden), 'Word 문서: 같은 화면에서 열려요');
+  ok(await pg.evaluate(() => ['123456-01-123456', '4111-1111-1111-1111', '124-81-00998'].every(t => [...document.querySelectorAll('#rxDoc mark.on')].some(m => m.textContent === t))), 'Word 문서: 계좌·카드·사업자등록번호가 까맣게 보여요');
+  ok(await pg.evaluate(() => [...document.querySelectorAll('#rxDoc .rxpl')].map(e => e.textContent).join(',')).then(t => /머리말/.test(t) && /각주/.test(t) && /메모/.test(t)), 'Word 문서: 머리말, 각주, 메모가 표시돼요');
+  await pg.click('#rxCheck'); await pg.click('#rxGo');
+  await pg.waitForFunction(() => !document.getElementById('rxReport').hidden, { timeout: 30000 });
+  ok(/남지 않았어요/.test(await pg.$eval('#rxReport', e => e.innerText)), 'Word 문서: 다시 열어 확인했어요');
+  const dx = await lastFile(pg, /\.docx$/);
+  ok(dx && dx.name === 'pii_가림.docx', 'Word 문서: pii_가림.docx로 받아요');
+  await (await pg.$('#rdSwap')).uploadFile(path.join(OUT, 'old.doc')); await sleep(800);
+  ok(/\.docx/.test(await pg.$eval('#rxFindMsg', e => e.textContent)), 'Word 문서: 예전 .doc는 .docx로 저장하라고 알려 줘요');
 
   // 휴대폰 폭: 옆으로 밀리지 않아요.
   for (const h of ['', '#redact', '#stamp-mark', '#qr']) {
