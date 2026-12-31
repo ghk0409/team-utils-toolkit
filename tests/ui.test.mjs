@@ -183,12 +183,16 @@ try {
   ok(await pg.$$eval('.s-need', l => l.some(e => /1개 더 올리면 바로 합칠 수 있어요/.test(e.textContent))), '첫 화면: 합치기 안내가 몇 개 더 올리면 되는지 알려 줘요');
   const tabbable = await pg.$$eval('#jump a', l => l.filter(a => a.tabIndex >= 0).map(a => a.textContent));
   ok(!tabbable.includes('소리 받기') && tabbable.includes('나누기'), '첫 화면: 흐린 알약은 키보드(Tab)로도 가지 않아요');
-  await pg.type('#homeUrl', 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'); await pg.click('#urlForm button'); await sleep(1200);
+  await pg.type('#homeUrl', 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'); await pg.click('#urlForm button');
+  // 넣은 뒤 맞는 장면으로 내려가는 움직임이 끝날 때까지 기다려요(움직이는 중에 누르면 다른 곳이 눌려요).
+  const settle = async () => { let y = -1; for (let i = 0; i < 40; i++) { await sleep(150); const n = await pg.evaluate(() => scrollY); if (n === y) break; y = n; } };
+  await sleep(900); await settle();
   v = await pill('소리 받기');
   ok(v && !v.dim && !v.dis && !v.tab, '첫 화면: 유튜브 주소를 넣으면 소리 받기 알약이 바로 다시 눌려요');
   ok(/올린 파일 2개/.test(await pg.$eval('#carryTxt', e => e.textContent)) && /^올린 파일:/.test(await pg.$eval('#carry', e => e.getAttribute('aria-label'))), '위쪽 막대: "올린 파일 2개"');
-  await pg.click('#clearDesk'); await sleep(500);
+  await pg.$eval('#clearDesk', e => e.click()); await sleep(500);
   ok(await pg.$$eval('#jump a.dim, #jump a[aria-disabled]', l => l.length) === 0, '첫 화면: 모두 지우면 알약이 다시 모두 눌려요');
+  ok(await pg.$eval('#held', e => e.hidden), '첫 화면: 모두 지우면 올린 파일 칸이 사라져요');
 
   // 휴대폰 폭: 옆으로 밀리지 않아요.
   for (const h of ['', '#redact', '#stamp-mark', '#qr']) {
