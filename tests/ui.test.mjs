@@ -200,7 +200,7 @@ try {
     pg = await open('#home');
     await (await pg.$('#homeFile')).uploadFile(path.join(OUT, 'pii.pdf')); await sleep(1500);
     await pg.click('#fbOpen'); await sleep(300);
-    ok(await pg.$eval('#fbDlg', d => d.open) && /보낸 사람/.test(await pg.$eval('#fbDlg', d => d.textContent)) && await pg.$eval('#fbSend', b => b.disabled), '의견: 창이 열리고 보낸 사람이 남는다고 알려 줘요, 빈 글은 못 보내요');
+    ok(await pg.$eval('#fbDlg', d => d.open) && /보낸 사람\(이름, 이메일, 접속한 곳\)이 남지 않아요/.test(await pg.$eval('#fbDlg', d => d.textContent)) && await pg.$eval('#fbSend', b => b.disabled), '의견: 창이 열리고 보낸 사람이 남지 않는다고 알려 줘요, 빈 글은 못 보내요');
     await pg.type('#fbText', '시험 의견: 합치기가 좋아요');
     ok(await pg.$eval('#fbCount', e => e.textContent) === '15 / 1000자' && await pg.$eval('#fbSend', b => !b.disabled), '의견: 글자 수를 세요');
     // 서버에 닿지 않을 때
@@ -213,8 +213,9 @@ try {
     await pg.click('#fbSend'); await sleep(1500);
     const sent = !(await pg.$eval('#fbDlg', d => d.open));
     if (fs.existsSync(path.dirname(FB))) {
-      const rows = fs.readFileSync(FB, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)), last = rows[rows.length - 1];
-      ok(sent && rows.length === before + 1 && last.text === '시험 의견: 합치기가 좋아요' && !JSON.stringify(last).includes('pii.pdf'), `의견: 서버에 쌓이고 올린 파일 이름은 들어가지 않아요 ${JSON.stringify(last)}`);
+      const rows = fs.readFileSync(FB, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l));
+      const mine = rows.filter(x => x.text === '시험 의견: 합치기가 좋아요');
+      ok(sent && rows.length === before + 1 && mine.length >= 1 && mine.every(x => Object.keys(x).sort().join() === 'date,page,text') && !fs.readFileSync(FB, 'utf8').includes('pii.pdf'), `의견: 서버에 쌓이고 올린 파일 이름이나 보낸 사람은 들어가지 않아요 ${JSON.stringify(mine[0])}`);
     } else ok(sent || /설정되지 않았어요/.test(await pg.$eval('#fbMsg', e => e.textContent)), '의견: 보내기를 눌렀어요(이 서버는 의견 폴더가 없어요)');
   }
 

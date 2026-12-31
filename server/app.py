@@ -19,7 +19,7 @@
     GET    /api/jobs/{id}       진행 상황
     GET    /api/jobs/{id}/file  다 되면 파일 받기
     DELETE /api/jobs/{id}       취소하고 지우기
-    POST   /api/feedback        의견 보내기 {text, page}. FEEDBACK_DIR/feedback.jsonl에만 쌓여요(읽는 API는 없어요).
+    POST   /api/feedback        의견 보내기 {text, page}. 누가 보냈는지는 남기지 않아요(아래 '의견 보내기' 참고).
 작업 번호는 추측할 수 없는 값이고, 작업 목록을 보는 길은 없어요. Access로 로그인한 사람이
 만든 작업은 그 사람만 볼 수 있어요. 받은 파일은 5분 뒤, 아무도 안 받은 파일은 JOB_TTL_MIN 뒤에 지워요.
 
@@ -204,6 +204,10 @@ async def who_and_log(request: Request, call_next):
     else:
         resp = await call_next(request)
     ms = (time.perf_counter() - t0) * 1000
+    # 의견 보내기는 누가 보냈는지 남기지 않기로 해서, 접속 기록에도 이 요청은 쓰지 않아요.
+    # (기록에는 시각, IP, 이메일이 함께 남아서, 한 줄만 있어도 의견과 사람을 이어 볼 수 있어요.)
+    if request.url.path == "/api/feedback":
+        return resp
     # 작업 번호는 파일을 받는 열쇠라서, 기록에는 앞 6자만 남겨요.
     path = re.sub(r"(/api/jobs/)([^/]{6})[^/]*", r"\1\2…", request.url.path)
     log.info(" | ".join([datetime.now().astimezone().isoformat(timespec="seconds"), ip, email or "-",
@@ -740,9 +744,11 @@ def job_view(job: Job) -> dict:
 
 
 # ---------- 의견 보내기 ----------
-# 팀원이 화면에서 남긴 의견을 이 서버의 FEEDBACK_DIR/feedback.jsonl에만 한 줄씩 쌓아요.
-# 읽는 API는 일부러 만들지 않았어요. 관리자가 서버 컴퓨터에서 server/read_feedback.py로 읽어요.
-# 보낸 사람은 서버가 확인한 Access 이메일(없으면 접속한 곳 IP)로 남기고, 화면에서 보낸 값은 믿지 않아요.
+# 팀원이 화면에서 남긴 의견을 이 서버의 FEEDBACK_DIR/feedback.jsonl에만 쌓아요. 읽는 API는 일부러 만들지 않았어요.
+# 누가 보냈는지는 남기지 않아요: 이메일, IP, 브라우저 정보, 시각 없이 글, 날짜, 화면 이름만 남겨요.
+#  - 이 요청은 접속 기록(access.log)에도 쓰지 않아요.
+#  - 같은 날 의견은 들어온 순서가 아니라 섞인 자리에 넣어서, 순서로 보낸 사람을 짐작하기 어렵게 해요.
+#  - 너무 자주 보내는 것만 막으려고 이메일(없으면 IP)을 메모리에서 한 시간 동안만 세고, 어디에도 쓰지 않아요.
 class FeedbackReq(BaseModel):
     text: str = Field(..., max_length=20000)
     page: str = Field("", max_length=80)
@@ -764,32 +770,33 @@ def send_feedback(req: FeedbackReq, request: Request):
         raise HTTPException(400, f"의견은 {FEEDBACK_MAX}자까지 보낼 수 있어요. 지금은 {len(text)}자예요.")
     # 어느 화면에서 보냈는지만 남겨요(#pdf-merge 같은 화면 이름). 그 밖의 값은 버려요.
     page = req.page if re.fullmatch(r"#?[a-z0-9-]{0,40}", req.page or "") else ""
-    who = request.state.user or ""
-    key = who or f"ip:{getattr(request.state, 'ip', '-')}"
+    key = request.state.user or f"ip:{getattr(request.state, 'ip', '-')}"
     now = time.time()
     with _fb_lock:
+        for k in [k for k, v in _fb_hits.items() if not v or now - v[-1] > 3600]:
+            _fb_hits.pop(k, None)
         hits = [t for t in _fb_hits.get(key, []) if now - t < 3600]
         if len(hits) >= FEEDBACK_PER_HOUR:
             raise HTTPException(429, "의견을 짧은 사이에 많이 보내셨어요. 한 시간쯤 뒤에 다시 보내 주세요.")
+        day = datetime.now().astimezone().date().isoformat()
+        line = json.dumps({"date": day, "page": page, "text": text}, ensure_ascii=False)
+        f = Path(FEEDBACK_DIR) / "feedback.jsonl"
+        try:
+            f.parent.mkdir(parents=True, exist_ok=True)
+            rows = f.read_text(encoding="utf-8").splitlines() if f.exists() else []
+            # 오늘 의견들 사이의 아무 자리에 넣어요(앞날 의견은 그대로 둬요).
+            first = next((i for i, r in enumerate(rows) if r.startswith('{"date": "' + day + '"')), len(rows))
+            rows.insert(first + secrets.randbelow(len(rows) - first + 1), line)
+            # 같은 파일에 다시 써요(새 파일로 바꾸면 폴더의 수정 시각이 바뀌어요). 파일의 수정 시각은 그날 0시로 맞춰요.
+            with open(f, "w", encoding="utf-8") as fh:
+                fh.write("\n".join(rows) + "\n")
+            midnight = datetime.combine(datetime.now().astimezone().date(), datetime.min.time()).astimezone().timestamp()
+            os.utime(f, (midnight, midnight))
+        except OSError:
+            raise HTTPException(500, "의견을 저장하지 못했어요. 관리자에게 알려 주세요.")
         hits.append(now)
         _fb_hits[key] = hits
-        row = {
-            "at": datetime.now().astimezone().isoformat(timespec="seconds"),
-            "who": who or None,
-            "ip": None if who else getattr(request.state, "ip", None),
-            "via": "tunnel" if getattr(request.state, "signed_in", False) else "direct",
-            "page": page, "text": text,
-        }
-        d = Path(FEEDBACK_DIR)
-        d.mkdir(parents=True, exist_ok=True)
-        f = d / "feedback.jsonl"
-        try:
-            with open(f, "a", encoding="utf-8") as fh:
-                fh.write(json.dumps(row, ensure_ascii=False) + "\n")
-        except OSError:
-            hits.pop()
-            raise HTTPException(500, "의견을 저장하지 못했어요. 관리자에게 알려 주세요.")
-    return {"ok": True, "who": who or None}
+    return {"ok": True}
 
 
 @app.post("/api/jobs", status_code=202, dependencies=[Depends(check_token)])

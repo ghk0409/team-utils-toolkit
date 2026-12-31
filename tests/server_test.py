@@ -66,29 +66,47 @@ ok(code == 503 and "설정" in j.get("detail", ""), f"저장할 곳이 없으면
 ok(s.call("GET", "/api/health")[1].get("feedback") is False, "health에 의견 받기가 꺼져 있다고 나와요")
 s.stop()
 
-# 2) 저장할 곳이 있으면 받아요
-d = Path(tempfile.mkdtemp())
-s = Server(FEEDBACK_DIR=str(d), FEEDBACK_PER_HOUR="3")
+# 2) 저장할 곳이 있으면 받아요. 누가 보냈는지는 어디에도 남지 않아요.
+d = Path(tempfile.mkdtemp()); logs = Path(tempfile.mkdtemp())
+s = Server(FEEDBACK_DIR=str(d), LOG_DIR=str(logs), FEEDBACK_PER_HOUR="3")
 f = d / "feedback.jsonl"
+s.call("GET", "/api/health")   # 접속 기록이 실제로 쓰이는지 보려고 다른 요청도 하나 해요
 code, j = s.call("POST", "/api/feedback", {"text": "  합치기 순서 바꾸기가\r\n어려워요\x07  ", "page": "#pdf-merge", "who": "boss@example.com"},
-                 headers={"Cf-Access-Authenticated-User-Email": "boss@example.com"})
-row = json.loads(f.read_text(encoding="utf-8").splitlines()[-1]) if f.exists() else {}
-ok(code == 201 and row.get("text") == "합치기 순서 바꾸기가\n어려워요", f"의견을 한 줄로 쌓고 앞뒤 공백·제어 문자를 지워요 ({code}, {row.get('text')!r})")
-ok(row.get("page") == "#pdf-merge" and row.get("via") == "direct", "어느 화면에서 보냈는지 남겨요")
-ok(row.get("who") is None and row.get("ip") == "127.0.0.1", "화면이 보낸 이름이나 꾸민 이메일 헤더는 믿지 않고, 로그인이 없으면 IP를 남겨요")
-ok(set(row) == {"at", "who", "ip", "via", "page", "text"}, f"정해진 칸 말고는 남기지 않아요 {sorted(row)}")
+                 headers={"Cf-Access-Authenticated-User-Email": "boss@example.com", "User-Agent": "UA-SECRET-123"})
+rows = [json.loads(l) for l in f.read_text(encoding="utf-8").splitlines()] if f.exists() else []
+row = rows[-1] if rows else {}
+ok(code == 201 and row.get("text") == "합치기 순서 바꾸기가\n어려워요", f"의견을 쌓고 앞뒤 공백·제어 문자를 지워요 ({code}, {row.get('text')!r})")
+ok(set(row) == {"date", "page", "text"} and len(row.get("date", "")) == 10 and row.get("page") == "#pdf-merge", f"날짜(시각 없이), 화면 이름, 글만 남겨요 {row}")
+ok(j == {"ok": True}, "응답에도 보낸 사람이 없어요")
+raw = f.read_text(encoding="utf-8")
+ok(not any(x in raw for x in ("boss@example.com", "127.0.0.1", "UA-SECRET")), "의견 파일에 이메일, IP, 브라우저 정보가 없어요")
+acc = (logs / "access.log").read_text(encoding="utf-8") if (logs / "access.log").exists() else ""
+ok("/api/health" in acc and "/api/feedback" not in acc, "접속 기록에는 다른 요청은 남고 의견 보내기 요청은 남지 않아요")
 code, _ = s.call("POST", "/api/feedback", {"text": "가", "page": "#home"})
 ok(code == 400, "한 글자는 받지 않아요")
 code, j = s.call("POST", "/api/feedback", {"text": "가" * 1001})
 ok(code == 400 and "1000자" in j.get("detail", ""), "1000자가 넘으면 받지 않고 몇 자인지 알려요")
 code, _ = s.call("POST", "/api/feedback", {"text": "화면 이름 확인", "page": "../../etc/passwd"})
-row = json.loads(f.read_text(encoding="utf-8").splitlines()[-1])
-ok(code == 201 and row["page"] == "", "화면 이름이 아닌 값은 버려요")
+rows = [json.loads(l) for l in f.read_text(encoding="utf-8").splitlines()]
+ok(code == 201 and any(r["text"] == "화면 이름 확인" and r["page"] == "" for r in rows), "화면 이름이 아닌 값은 버려요")
 s.call("POST", "/api/feedback", {"text": "세 번째"})
 code, j = s.call("POST", "/api/feedback", {"text": "네 번째"})
 ok(code == 429 and "한 시간" in j.get("detail", ""), f"한 시간에 보낼 수 있는 수를 넘으면 429 ({code})")
 ok(len(f.read_text(encoding="utf-8").splitlines()) == 3, "넘친 의견은 쌓지 않아요")
+import datetime as _dt
+mt = _dt.datetime.fromtimestamp(f.stat().st_mtime)
+ok((mt.hour, mt.minute, mt.second) == (0, 0, 0), f"의견 파일의 수정 시각은 그날 0시예요 ({mt})")
 ok(s.call("GET", "/api/feedback")[0] in (404, 405), "의견을 읽는 API는 없어요")
+s.stop()
+
+# 2-1) 같은 날 의견은 들어온 순서대로 쌓이지 않아요(순서로 보낸 사람을 짐작하기 어렵게)
+d3 = Path(tempfile.mkdtemp())
+(d3 / "feedback.jsonl").write_text(json.dumps({"date": "2000-01-01", "page": "", "text": "옛날 의견"}, ensure_ascii=False) + "\n", encoding="utf-8")
+s = Server(FEEDBACK_DIR=str(d3), FEEDBACK_PER_HOUR="100")
+for i in range(30):
+    s.call("POST", "/api/feedback", {"text": f"의견 {i:02d}"})
+texts = [json.loads(l)["text"] for l in (d3 / "feedback.jsonl").read_text(encoding="utf-8").splitlines()]
+ok(texts[0] == "옛날 의견" and len(texts) == 31 and texts[1:] != [f"의견 {i:02d}" for i in range(30)], "앞날 의견은 그대로 두고, 오늘 의견은 섞인 자리에 들어가요")
 s.stop()
 
 # 3) 접속 코드를 쓰는 서버에서는 코드가 있어야 보내요
@@ -100,7 +118,7 @@ s.stop()
 
 # 4) 읽기 도구
 out = subprocess.run([sys.executable, str(ROOT / "server/read_feedback.py"), "--file", str(f)], capture_output=True, text=True).stdout
-ok("합치기 순서 바꾸기가" in out and "로그인 없이 (127.0.0.1)" in out and "모두 3개" in out, "read_feedback.py로 읽을 수 있어요")
+ok("합치기 순서 바꾸기가" in out and "화면 #pdf-merge" in out and "모두 3개" in out and "127.0.0.1" not in out, "read_feedback.py로 읽을 수 있어요")
 
 print(f"서버: {passed}/{passed + failed} passed")
 sys.exit(1 if failed else 0)

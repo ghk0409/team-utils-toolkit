@@ -6,6 +6,7 @@
     python3 server/read_feedback.py --since 2026-12-31
 
 의견은 server/logs/feedback.jsonl에 한 줄씩 쌓여요(FEEDBACK_DIR을 바꿨다면 --file로 알려 주세요).
+누가 보냈는지는 남기지 않아요. 날짜, 화면 이름, 글만 있어요. 같은 날 의견의 순서는 들어온 순서가 아니에요.
 """
 import argparse
 import json
@@ -32,12 +33,11 @@ for i, line in enumerate(f.read_text(encoding="utf-8").splitlines(), 1):
     except ValueError:
         print(f"[{i}번째 줄을 읽지 못했어요]", file=sys.stderr)
 if a.since:
-    rows = [r for r in rows if r.get("at", "") >= a.since]
+    rows = [r for r in rows if r.get("date", "") >= a.since]
 shown = rows if a.all else rows[-a.n:]
 for r in shown:
-    who = r.get("who") or f"로그인 없이 ({r.get('ip') or '-'})"
     page = f"  화면 {r['page']}" if r.get("page") else ""
-    print(f"── {r.get('at', '')}  {who}{page}")
+    print(f"── {r.get('date', '')}{page}")
     print(r.get("text", ""))
     print()
 print(f"모두 {len(rows)}개 중 {len(shown)}개를 보여 드렸어요.")

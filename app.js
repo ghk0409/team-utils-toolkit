@@ -1497,7 +1497,7 @@ $('zoomDlg').addEventListener('click', e => { if (e.target === $('zoomDlg')) $('
 $('zoomDlg').addEventListener('close', () => { ZM.tok++; $('zoomBox').replaceChildren(); ZM.from?.focus?.(); });
 /* ====================== 의견 보내기 ======================
    팀 서버(맥미니)에만 쌓여요. 보내는 것은 적은 글과 지금 화면 이름(#pdf-merge 같은 것)뿐이에요.
-   올린 파일, 파일 이름, 만든 파일은 보내지 않아요. 보낸 사람은 서버가 로그인 정보로 직접 남겨요. */
+   올린 파일, 파일 이름, 만든 파일은 보내지 않아요. 서버는 누가 보냈는지 남기지 않아요. */
 {
   const dlg = $('fbDlg'), txt = $('fbText'), MAX = 1000;
   const count = () => { const n = txt.value.trim().length; $('fbCount').textContent = `${n} / ${MAX}자`; $('fbSend').disabled = n < 2 || n > MAX; };
