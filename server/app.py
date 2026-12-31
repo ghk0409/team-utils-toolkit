@@ -792,7 +792,8 @@ if WEB_DIR and Path(WEB_DIR).is_dir():
             "default-src 'self'",
             f"script-src 'self' 'wasm-unsafe-eval' {hashes}".strip(),
             "style-src 'self' 'unsafe-inline'",
-            "img-src 'self' data: blob:",
+            # 유튜브 받기에서 영상 미리보기 그림만 유튜브 그림 서버에서 받아요.
+            "img-src 'self' data: blob: https://i.ytimg.com https://*.ytimg.com",
             "font-src 'self' data:",
             "media-src 'self' blob:",
             "worker-src 'self' blob:",
