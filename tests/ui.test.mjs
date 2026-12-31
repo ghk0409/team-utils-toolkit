@@ -330,7 +330,8 @@ try {
     const num = (t, re) => +(t.match(re) || [])[1];
     ok(num(after, /가로 (\d+)mm/) === num(before, /가로 (\d+)mm/) + 1 && num(after, /위에서 (\d+)mm/) - num(before, /위에서 (\d+)mm/) >= 9, `도장 넣기: 화살표 키로 옮기고 + 키로 키워요 ${before} → ${after}`);
     // 모든 쪽에 넣기와 투명 PNG
-    await (await pg.$('#sgImgSwap')).uploadFile(path.join(OUT, 'seal_clear.png')); await sleep(1200);
+    await (await pg.$('#sgImgSwap')).uploadFile(path.join(OUT, 'seal_clear.png'));
+    await pg.waitForFunction(() => document.getElementById('sgImgName').textContent === 'seal_clear.png', { timeout: 15000 }).catch(() => {}); await sleep(200);
     ok(!(await pg.$eval('#sgWhite', e => e.checked)), '도장 넣기: 투명 바탕 PNG는 흰 바탕 지우기를 끈 채로 시작해요');
     await pg.select('#sgScope', 'all'); await pg.$eval('#sgMsg', e => { e.textContent = ''; e.className = 'msg'; }); await pg.click('#sgGo'); await waitText(pg, '#sgMsg', /ok\||err\|/, 30000);
     const f2 = await lastFile(pg, /_도장\.pdf$/);
