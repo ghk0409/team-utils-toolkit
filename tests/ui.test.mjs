@@ -299,7 +299,10 @@ try {
       const cv = await pg.$eval('#sgCv', e => { const r = e.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; });
       await pg.mouse.move(bx.x, bx.y); await pg.mouse.down(); await pg.mouse.move(cv.x + cv.w * (0.3 + i * 0.1), cv.y + cv.h * 0.3, { steps: 6 }); await pg.mouse.up(); await sleep(200);
       const w = await want();
-      await pg.click('#sgGo'); await waitText(pg, '#sgMsg', /ok\||err\|/, 30000);
+      // 앞 쪽의 '받았어요' 안내가 남아 있어서, 만든 파일 수가 늘 때까지 기다려요.
+      const n0 = await pg.evaluate(() => window.TK.R.length + ':' + (window.TK.R[0]?.at?.getTime() || 0));
+      await pg.click('#sgGo');
+      for (let t = 0; t < 120 && (await pg.evaluate(() => window.TK.R.length + ':' + (window.TK.R[0]?.at?.getTime() || 0))) === n0; t++) await sleep(250);
       const f = await lastFile(pg, /_도장\.pdf$/), got = f && await red(f.bytes, i);
       // 동그라미는 그림 칸에 꼭 맞게 그렸어요(가장자리 4px 여백). 칸의 3% 안으로 맞아야 해요.
       const tol = (w.x1 - w.x0) * 0.06 + 0.01;
@@ -315,7 +318,7 @@ try {
     // 모든 쪽에 넣기와 투명 PNG
     await (await pg.$('#sgImgSwap')).uploadFile(path.join(OUT, 'seal_clear.png')); await sleep(1200);
     ok(!(await pg.$eval('#sgWhite', e => e.checked)), '도장 넣기: 투명 바탕 PNG는 흰 바탕 지우기를 끈 채로 시작해요');
-    await pg.select('#sgScope', 'all'); await pg.click('#sgGo'); await waitText(pg, '#sgMsg', /ok\||err\|/, 30000);
+    await pg.select('#sgScope', 'all'); await pg.$eval('#sgMsg', e => { e.textContent = ''; e.className = 'msg'; }); await pg.click('#sgGo'); await waitText(pg, '#sgMsg', /ok\||err\|/, 30000);
     const f2 = await lastFile(pg, /_도장\.pdf$/);
     const m2 = await pg.$eval('#sgMsg', e => e.textContent);
     ok(f2 && /3쪽에 넣었어요/.test(m2), `도장 넣기: 모든 쪽에 넣어요 ${m2}`);
