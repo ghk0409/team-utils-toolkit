@@ -6,7 +6,6 @@
 <title>팀 유틸 툴킷</title>
 <meta name="claude:search" content="광고 없이 쓰는 사내용 유틸리티 도구 모음이에요. 첫 화면은 할 일마다 한 장면씩 넘어가고, 내리면 바탕이 그 일의 색(합치기 파랑, 나누기 분홍, 쪽 정리와 여백 자르기 보라, PDF로 바꾸기 자주, 용량 줄이기와 글자 인식 청록, 소리·영상 주황)으로 바뀌어요. PDF나 사진을 올리거나 유튜브 주소를 붙여 넣으면 맞는 장면으로 바로 가요. PDF 합치기, 나누기, 페이지 편집, 여백 자르기는 브라우저 안에서 처리하고, 유튜브 영상·오디오 받기는 사내 yt-dlp 서버가 처리해요. 만든 파일은 "이어서 작업하기"로 다음 일에 바로 쓸 수 있어요.">
 <link rel="stylesheet" href="vendor/pretendard-1.3.9/pretendardvariable-dynamic-subset.css">
-<link rel="stylesheet" href="vendor/nanum-myeongjo-5.2.8/nanum-myeongjo-800.css">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -925,24 +924,31 @@
   <h2 id="mkTitle"><span data-i="stamp"></span>도장·서명 만들기</h2>
   <div class="mktabs" role="tablist" aria-label="만들 것">
    <button type="button" role="tab" id="mkTabSeal" aria-selected="true" aria-controls="mkSeal">이름 도장</button>
-   <button type="button" role="tab" id="mkTabSig" aria-selected="false" aria-controls="mkSig" tabindex="-1">서명 그리기</button>
+   <button type="button" role="tab" id="mkTabSig" aria-selected="false" aria-controls="mkSig" tabindex="-1">서명</button>
   </div>
   <div id="mkSeal" role="tabpanel" aria-labelledby="mkTabSeal">
-   <label class="fld"><span>도장에 넣을 글자</span><input class="in" id="mkText" maxlength="12" autocomplete="off" spellcheck="false" placeholder="예: 홍길동"></label>
-   <div class="fld" style="margin-top:12px"><span>모양</span>
-    <div class="pills" id="mkShape" role="group" aria-label="도장 모양"><button type="button" data-v="circle" aria-pressed="true">동그라미</button><button type="button" data-v="oval">타원</button><button type="button" data-v="square">네모</button></div></div>
-   <div class="fld" style="margin-top:12px"><span>글씨</span>
-    <div class="pills" id="mkFont" role="group" aria-label="도장 글씨"><button type="button" data-v="myeongjo" aria-pressed="true">명조</button><button type="button" data-v="gothic">고딕</button></div></div>
+   <label class="fld"><span>도장에 넣을 이름</span><input class="in" id="mkText" maxlength="12" autocomplete="off" spellcheck="false" placeholder="예: 홍길동"></label>
+   <label class="chk"><input type="checkbox" id="mkIn"> 끝에 '인' 붙이기 <span class="fine" id="mkInEx">(예: 홍길동인)</span></label>
    <div class="mkpv"><canvas id="mkSealCv" width="320" height="320" aria-label="도장 미리보기"></canvas></div>
    <p class="fine" id="mkSealNote" aria-live="polite"></p>
+   <div class="fld" style="margin-top:6px"><span>모양</span><div class="mkgal" id="mkShape" role="group" aria-label="도장 모양"></div></div>
+   <div class="fld" style="margin-top:10px"><span>글씨</span><div class="mkgal" id="mkFont" role="group" aria-label="도장 글씨"></div></div>
   </div>
   <div id="mkSig" role="tabpanel" aria-labelledby="mkTabSig" hidden>
-   <p class="fine" style="margin:0 0 8px">아래 칸에 마우스나 손가락으로 서명해 주세요.</p>
-   <div class="mksigwrap"><canvas id="mkSigCv" aria-label="서명 그리는 칸"></canvas><span class="mksigline" aria-hidden="true"></span></div>
+   <div class="mkmode" role="group" aria-label="서명 만드는 방법"><button type="button" data-v="type" aria-pressed="true">이름 적기</button><button type="button" data-v="draw" aria-pressed="false">손으로 그리기</button></div>
+   <div id="mkType">
+    <label class="fld"><span>서명할 이름</span><input class="in" id="mkSigText" maxlength="20" autocomplete="off" spellcheck="false" placeholder="예: 홍길동 또는 Gildong Hong"></label>
+    <p class="fine" style="margin:8px 0 0">마음에 드는 손글씨체를 골라 주세요.</p>
+    <div class="mksiggal" id="mkHand" role="group" aria-label="손글씨체"></div>
+   </div>
+   <div id="mkDraw" hidden>
+    <p class="fine" style="margin:0 0 8px">아래 칸에 마우스나 손가락으로 서명해 주세요.</p>
+    <div class="mksigwrap"><canvas id="mkSigCv" aria-label="서명 그리는 칸"></canvas><span class="mksigline" aria-hidden="true"></span></div>
+   </div>
    <div class="mksigbar">
     <div class="pills" id="mkInk" role="group" aria-label="펜 색"><button type="button" data-v="#111111" aria-pressed="true">검정</button><button type="button" data-v="#1d3fbf">파랑</button></div>
     <div class="pills" id="mkPen" role="group" aria-label="펜 굵기"><button type="button" data-v="2">가늘게</button><button type="button" data-v="3.5" aria-pressed="true">보통</button><button type="button" data-v="6">굵게</button></div>
-    <span class="mkbtns"><button type="button" class="btn ghost sm" id="mkUndo">되돌리기</button><button type="button" class="btn ghost sm" id="mkClear">지우기</button></span>
+    <span class="mkbtns" id="mkDrawBtns"><button type="button" class="btn ghost sm" id="mkUndo">되돌리기</button><button type="button" class="btn ghost sm" id="mkClear">지우기</button></span>
    </div>
   </div>
   <p class="fine mknote">만든 도장과 서명은 이 브라우저 안에서만 만들어지고 툴킷 어디에도 남지 않아요. <b>등록된 인감이나 인증된 전자서명을 대신하지 않아요.</b></p>
@@ -957,7 +963,7 @@
 
 <div class="page"><footer class="foot">
   <p><b>팀 유틸 툴킷</b>은 <a href="https://toolkit.weissflow.dev">팀 AI 툴킷</a>의 형제 도구예요. 불편한 점은 <button type="button" class="linkbtn" id="fbFoot">의견 보내기</button>로 알려 주세요.</p>
-  <details class="lic"><summary>오픈소스 고지</summary><p>pdf-lib (MIT), PDF.js (Apache-2.0)와 함께 둔 Adobe CMap (BSD-3-Clause), Foxit 글꼴 (BSD), Liberation 글꼴 (OFL-1.1), qrcode-generator (MIT, Kazuhiko Arase), Pretendard 글꼴 (OFL-1.1, Kil Hyung-jin), 나눔명조 글꼴 (OFL-1.1, NAVER, 도장 만들기), Mediabunny (MPL-2.0), gifenc (MIT), Tesseract.js와 Tesseract 한국어·영어 모델 (Apache-2.0), MuPDF (AGPL-3.0, Artifex, <a href="https://mupdf.com/releases" target="_blank" rel="noopener">소스 코드</a>), yt-dlp (Unlicense), FFmpeg (LGPL/GPL), LibreOffice (MPL-2.0), 나눔 글꼴과 Noto CJK (OFL), FastAPI (MIT), Pretendard (OFL).</p><p>팀 유틸 툴킷은 AGPL-3.0으로 공개돼 있어요. 전체 소스 코드는 <a href="https://github.com/ghk0409/team-utils-toolkit" target="_blank" rel="noopener">GitHub</a>에서 받을 수 있어요.</p></details>
+  <details class="lic"><summary>오픈소스 고지</summary><p>pdf-lib (MIT), PDF.js (Apache-2.0)와 함께 둔 Adobe CMap (BSD-3-Clause), Foxit 글꼴 (BSD), Liberation 글꼴 (OFL-1.1), qrcode-generator (MIT, Kazuhiko Arase), Pretendard 글꼴 (OFL-1.1, Kil Hyung-jin), 도장·서명 만들기의 글꼴: 나눔명조·나눔손글씨 펜·나눔손글씨 붓 (OFL-1.1, NAVER), 송명·연성·동해 독도·개구 (OFL-1.1), Mediabunny (MPL-2.0), gifenc (MIT), Tesseract.js와 Tesseract 한국어·영어 모델 (Apache-2.0), MuPDF (AGPL-3.0, Artifex, <a href="https://mupdf.com/releases" target="_blank" rel="noopener">소스 코드</a>), yt-dlp (Unlicense), FFmpeg (LGPL/GPL), LibreOffice (MPL-2.0), 나눔 글꼴과 Noto CJK (OFL), FastAPI (MIT), Pretendard (OFL).</p><p>팀 유틸 툴킷은 AGPL-3.0으로 공개돼 있어요. 전체 소스 코드는 <a href="https://github.com/ghk0409/team-utils-toolkit" target="_blank" rel="noopener">GitHub</a>에서 받을 수 있어요.</p></details>
 </footer></div>
 </main>
 <nav class="rail" id="rail" aria-label="장면" hidden></nav>

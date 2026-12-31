@@ -912,7 +912,8 @@ if WEB_DIR and Path(WEB_DIR).is_dir():
               "qrcode-generator-1.4.4": {"qrcode.js", "LICENSE"}}
     # PDF.js가 한글처럼 글꼴이 박히지 않은 PDF를 그릴 때 쓰는 글자 지도(CMap)와 기본 글꼴. 폴더 안 파일을 모두 내줘요.
     # Pretendard 글꼴은 글자 묶음마다 파일이 나뉘어 있어서(필요한 묶음만 받아요) 폴더 안 파일을 모두 내줘요.
-    for pkg in ("pdfjs-cmaps-3.11.174", "pdfjs-fonts-3.11.174", "pretendard-1.3.9", "nanum-myeongjo-5.2.8"):
+    for pkg in ("pdfjs-cmaps-3.11.174", "pdfjs-fonts-3.11.174", "pretendard-1.3.9", "nanum-myeongjo-5.2.8", "song-myung-5.3.2", "yeon-sung-5.3.1",
+                "nanum-pen-script-5.3.1", "nanum-brush-script-5.3.1", "east-sea-dokdo-5.3.1", "gaegu-5.3.1"):
         d = web / "vendor" / pkg
         VENDOR[pkg] = {f.name for f in d.iterdir() if f.is_file()} if d.is_dir() else set()
     VTYPE = {".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".wasm": "application/wasm", ".gz": "application/octet-stream",
