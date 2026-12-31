@@ -1076,11 +1076,11 @@ $('main').addEventListener('click', e => {
   const j = e.target.closest('[data-jump]'); if (j) { e.preventDefault(); if (j.getAttribute('aria-disabled') === 'true') return; jumpTo(j.dataset.jump, j.dataset.k != null ? +j.dataset.k : null); return; }
   const st = e.target.closest('[data-step-to]'); if (st) { jumpTo(st.dataset.stepTo, +st.dataset.k); return; }
   const x = e.target.closest('[data-ox]');
-  if (x) { const i = +x.dataset.ox, [gone] = DESK.splice(i, 1); gone?.src && URL.revokeObjectURL(gone.src); renderHeld(); toast(`${gone.name}${josa(gone.name, '을', '를')} 내려놨어요`); }
+  if (x) { const i = +x.dataset.ox, [gone] = DESK.splice(i, 1); gone?.src && URL.revokeObjectURL(gone.src); renderHeld(); toast(`${gone.name}${josa(gone.name, '을', '를')} 뺐어요`); }
 });
 $('rail').addEventListener('click', e => { const b = e.target.closest('[data-to]'); if (b) jumpTo(b.dataset.to, b.dataset.k != null ? +b.dataset.k : null); });
 $('carry').addEventListener('click', () => { if (curTool !== 'home') location.hash = 'home'; else jumpTo('intro'); });
-$('clearDesk').addEventListener('click', () => { const was = DESK.splice(0); renderHeld(); toast('모두 내려놨어요'); was.forEach(o => o.src && URL.revokeObjectURL(o.src)); });
+$('clearDesk').addEventListener('click', () => { const was = DESK.splice(0); renderHeld(); toast('올린 파일을 모두 지웠어요'); was.forEach(o => o.src && URL.revokeObjectURL(o.src)); });
 dropZone($('tray'), $('homeFile'), files => { lastFrom = $('tray'); deskAdd(files); });
 $('homeFile').addEventListener('click', () => lastFrom = $('tray'));
 $('moreFile').addEventListener('change', e => { lastFrom = e.target.closest('label'); deskAdd([...e.target.files]); e.target.value = ''; });
