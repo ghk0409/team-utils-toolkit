@@ -15,35 +15,137 @@
   const pad3 = (n, total) => String(n).padStart(String(total).length < 3 ? 3 : String(total).length, '0');
   // 오래 걸리는 일: 도는 동안 같은 버튼이 '멈추기'가 되고, 쪽(장)마다 멈췄는지 보고 화면이 숨 쉴 틈을 줘요.
   let busy = null;
+  /* 일이 도는 동안에는 다른 파일로 바꾸지 못하게 막아요. 결과가 다른 파일에 섞이지 않게요. */
+  let locks = 0;
+  const filesLocked = () => locks > 0;
+  function lockFiles(on) {
+    locks = Math.max(0, locks + (on ? 1 : -1)); const L = locks > 0;
+    document.querySelectorAll('input[type=file][id$="Swap"]').forEach(i => { i.disabled = L; i.closest('label')?.classList.toggle('off', L); });
+    document.querySelectorAll('.bq button[data-bq="open"], .bq button[data-bq="next"]').forEach(b => { b.disabled = L; });
+  }
   const STOP = new Error('멈췄어요. 만들던 파일은 받지 않았어요.'); STOP.stop = true;
   async function work(btn, msgId, fn) {
     if (busy) { if (busy.btn === btn) { busy.stop = true; btn.disabled = true; btn.textContent = '멈추는 중…'; } return; }
     const job = busy = { btn, stop: false }, label = btn.textContent;
-    btn.textContent = '멈추기'; btn.classList.add('stopper');
+    btn.textContent = '멈추기'; btn.classList.add('stopper'); lockFiles(true);
     const tick = async () => { await new Promise(r => setTimeout(r, 0)); if (job.stop) throw STOP; };
     try { await fn(tick); } catch (e) { say(msgId, e.message || String(e), e.stop ? '' : 'err'); }
-    finally { busy = null; btn.disabled = false; btn.classList.remove('stopper'); if (btn.textContent === '멈추기' || btn.textContent === '멈추는 중…') btn.textContent = label; }
+    finally { busy = null; lockFiles(false); btn.disabled = false; btn.classList.remove('stopper'); if (btn.textContent === '멈추기' || btn.textContent === '멈추는 중…') btn.textContent = label; }
   }
 
   /* PDF 한 개를 받는 도구들이 같이 쓰는 모양: 놓는 곳, 파일 막대, 다른 파일 */
   // other: PDF가 아닌 파일을 이 화면이 따로 받을 때(가리기의 한글 문서). 받았으면 true를 돌려줘요.
-  function pdfSlot(key, onOpen, other) {
-    const st = { name: '', bytes: null, pages: 0, pdf: null, v: 0 };
+  // multi: 여러 파일을 한 번에 받는 도구(쪽 번호·워터마크, 용량 줄이기, 가리기). 두 개 넘게 넣으면 줄(st.q)을 만들어요.
+  function pdfSlot(key, onOpen, other, multi) {
+    const st = { key, name: '', bytes: null, pages: 0, pdf: null, v: 0, q: null, file: null };
     async function open(f) {
-      if (!isPdf(f)) { if (other) { if (await other(f)) return true; toast('PDF, 한글(HWPX), Word(DOCX) 문서만 열 수 있어요'); return false; } toast('PDF 파일만 열 수 있어요'); return false; }
+      st.why = '';
+      if (!isPdf(f)) {
+        if (other) { const r = await other(f); if (r === true) return true; if (r?.why) { st.why = r.why; return false; } toast('PDF, 한글(HWPX), Word(DOCX) 문서만 열 수 있어요'); st.why = '이 도구가 받지 않는 파일이에요'; return false; }
+        toast('PDF 파일만 열 수 있어요'); st.why = 'PDF가 아니에요'; return false;
+      }
       let bytes, pages;
-      try { bytes = await readBytes(f); pages = await PdfOps.pageCount(bytes); } catch (e) { toast(e.message); return false; }
+      try { bytes = await readBytes(f); pages = await PdfOps.pageCount(bytes); } catch (e) { toast(e.message); st.why = e.message; return false; }
       if (st.pdf) { try { st.pdf.destroy(); } catch {} }
-      Object.assign(st, { name: f.name, bytes, pages, pdf: null, v: st.v + 1 });
+      Object.assign(st, { name: f.name, bytes, pages, pdf: null, v: st.v + 1, file: f });
       $(key + 'Name').textContent = f.name; $(key + 'Meta').textContent = `${pages}쪽, ${kb(f.size)}`;
       $(key + 'Bar').hidden = false; $(key + 'Drop').hidden = true; $(key + 'Main').hidden = false;
       await onOpen(st); return true;
     }
-    st.open = open;
+    // 여러 파일: 첫 파일을 열어 미리 보고, 나머지는 줄에 둬요. 하나만 넣으면 예전처럼 한 파일만 다뤄요.
+    async function many(fs) {
+      fs = [...fs].filter(Boolean); if (!fs.length) return false;
+      if (filesLocked()) { toast('지금 하는 일이 끝난 뒤에 다른 파일을 넣어 주세요'); return false; }
+      if (!multi || fs.length === 1) { st.q = null; batchDraw(st); const ok = await open(fs[0]); batchDraw(st); return ok; }
+      if (fs.length > BQ_MAX) { toast(`한 번에 ${BQ_MAX}개까지 넣을 수 있어요. 앞의 ${BQ_MAX}개만 넣었어요.`); fs = fs.slice(0, BQ_MAX); }
+      st.q = { files: fs.map(f => ({ f, out: null, outName: '', state: 'wait', note: '' })), i: -1 };
+      return st.go(0);
+    }
+    // 줄의 i번째 파일을 열어요. 열지 못하면 그 파일에 이유를 적고 다음 파일을 열어요.
+    st.go = async from => {
+      const q = st.q; if (!q) return false;
+      for (let i = from; i < q.files.length; i++) {
+        const x = q.files[i]; if (x.state === 'bad') continue;
+        q.i = i; batchDraw(st);
+        if (await open(x.f)) { batchDraw(st); await multi.opened?.(st, x); return true; }
+        x.state = 'bad'; x.note = st.why || '열 수 없는 파일이에요';
+      }
+      batchDraw(st); return false;
+    };
+    st.open = open; st.many = many; st.multi = multi;
     st.doc = async () => { if (!st.pdf) { const lib = await pdfjs(); st.pdf = await lib.getDocument({ data: st.bytes.slice() }).promise; } return st.pdf; };
-    dropZone($(key + 'Drop'), $(key + 'File'), fs => fs[0] && open(fs[0]));
-    $(key + 'Swap').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; f && open(f); });
+    dropZone($(key + 'Drop'), $(key + 'File'), many);
+    $(key + 'Swap').addEventListener('change', e => { const fs = [...e.target.files]; e.target.value = ''; many(fs); });
+    if (multi) $(key + 'Batch').addEventListener('click', e => batchClick(st, e));
     return st;
+  }
+
+  /* ====================== 여러 파일 한 번에 ======================
+     쪽 번호·워터마크와 용량 줄이기: 첫 파일로 미리 보고 같은 설정을 모든 파일에 써서 ZIP으로 받아요.
+     가리기: 파일마다 열어 확인 표시를 해야 모아 둘 수 있어요. 확인하지 않은 파일은 ZIP에 넣지 않아요. */
+  const BQ_MAX = 50;
+  const BQ_STATE = { wait: '기다리는 중', now: '보는 중', done: '', bad: '', skip: '', err: '' };
+  function batchDraw(st) {
+    const el = $(st.key + 'Batch'); if (!el) return;
+    const q = st.q;
+    if (!q) { el.hidden = true; el.innerHTML = ''; st.multi?.label?.(st); return; }
+    const n = q.files.length, done = q.files.filter(x => x.out).length, M = st.multi;
+    const left = q.files.findIndex((x, i) => i !== q.i && !x.out && x.state !== 'bad');
+    const curDone = !!q.files[q.i]?.out;
+    const next = M.review && curDone && left >= 0 ? `<button class="btn pri sm" data-bq="next">다음 파일 열기</button>` : '';
+    const zipB = done ? `<button class="btn ${done === n || (M.review && left < 0) ? 'pri' : 'ghost'} sm" data-bq="zip">${done === n ? 'ZIP으로 모두 받기' : `${done}개를 ZIP으로 받기`}</button>` : '';
+    el.hidden = false;
+    el.innerHTML = `<div class="bqhead"><div class="bqt"><b>파일 ${n}개</b><span>${esc(M.lead(q, done))}</span></div><div class="bqa">${next}${zipB}</div></div>
+      <ol class="bqlist">${q.files.map((x, i) => {
+        const cur = i === q.i, st2 = x.out ? 'done' : cur && x.state !== 'bad' ? 'now' : x.state;
+        const txt = x.note || BQ_STATE[st2] || '';
+        const btn = x.state === 'bad' || cur ? '' : `<button class="btn ghost sm" data-bq="open" data-n="${i}">${x.out ? '다시 보기' : '열기'}</button>`;
+        return `<li class="bq-${st2}"${cur ? ' aria-current="true"' : ''}><span class="bqn">${i + 1}</span><span class="bqnm"><b>${esc(x.f.name)}</b><span>${esc(txt)}</span></span>${btn}</li>`;
+      }).join('')}</ol>`;
+    if (filesLocked()) el.querySelectorAll('button[data-bq="open"], button[data-bq="next"]').forEach(b => { b.disabled = true; });
+    fillIcons?.(el); M.label?.(st);
+  }
+  // 설정을 바꾸면 앞서 만든 결과는 예전 설정이라 지워요(쪽 번호·워터마크, 용량 줄이기).
+  function batchStale(st, msgId) {
+    const q = st.q; if (!q) return; let any = false;
+    for (const x of q.files) if (x.state !== 'bad' && (x.out || x.state === 'skip' || x.state === 'err')) { Object.assign(x, { out: null, outName: '', state: 'wait', note: '' }); any = true; }
+    if (any) { batchDraw(st); say(msgId, '설정을 바꿔서 앞서 만든 결과는 지웠어요. 다시 받아 주세요.'); }
+  }
+  async function batchClick(st, e) {
+    const b = e.target.closest('button[data-bq]'); if (!b || !st.q) return;
+    const q = st.q, act = b.dataset.bq;
+    if (act !== 'zip' && filesLocked()) { toast('지금 하는 일이 끝난 뒤에 다른 파일을 열어 주세요'); return; }
+    if (act === 'open') await st.go(+b.dataset.n);
+    else if (act === 'next') { const i = q.files.findIndex((x, k) => k !== q.i && !x.out && x.state !== 'bad'); if (i >= 0) await st.go(i); }
+    else if (act === 'zip') {
+      const used = new Set(), files = q.files.filter(x => x.out).map(x => ({ name: uniq(x.outName, used), bytes: x.out }));
+      const miss = q.files.length - files.length;
+      await saveFile(st.multi.zip(files.length), PdfOps.zip(files));
+      if (miss) toast(`${files.length}개를 받았어요. 나머지 ${miss}개는 넣지 않았어요.`);
+    }
+  }
+  // 같은 설정으로 줄의 모든 파일을 차례로 처리해요(쪽 번호·워터마크, 용량 줄이기).
+  async function batchRun(st, msgId, tick, fn) {
+    const q = st.q; let ok = 0, bad = 0, skip = 0;
+    for (let i = 0; i < q.files.length; i++) {
+      const x = q.files[i]; if (x.state === 'bad') { bad++; continue; }
+      await tick(); say(msgId, `${i + 1} / ${q.files.length}번째 파일을 하는 중이에요…`);
+      try {
+        const bytes = await readBytes(x.f), r = await fn(bytes, x.f.name, tick);
+        if (r.skip) { Object.assign(x, { out: null, state: 'skip', note: r.note }); skip++; }
+        else { Object.assign(x, { out: r.bytes, outName: r.name, state: 'done', note: r.note }); ok++; }
+      } catch (e) { if (e.stop) throw e; Object.assign(x, { out: null, state: 'err', note: e.message || String(e) }); bad++; }
+      batchDraw(st);
+    }
+    return { ok, bad, skip };
+  }
+  async function batchDone(st, msgId, r, tail) {
+    const q = st.q, files = q.files.filter(x => x.out);
+    if (!files.length) { say(msgId, '받을 파일이 없어요. 파일 목록에 적힌 이유를 확인해 주세요.', 'err'); return; }
+    const used = new Set();
+    await saveFile(st.multi.zip(files.length), PdfOps.zip(files.map(x => ({ name: uniq(x.outName, used), bytes: x.out }))));
+    const more = [r.skip ? `${r.skip}개는 바꿀 게 거의 없어서 뺐어요.` : '', r.bad ? `${r.bad}개는 하지 못해서 뺐어요. 이유는 파일 목록에 있어요.` : ''].filter(Boolean).join(' ');
+    say(msgId, `${files.length}개 파일을 ZIP으로 받았어요. ${more} ${tail || ''}`.trim(), r.bad ? 'err' : 'ok');
   }
 
   /* ====================== PDF를 그림으로 ====================== */
@@ -152,7 +254,12 @@
      한글이 깨지지 않게 글자를 그림으로 그려서 넣어요(글꼴을 파일에 넣지 않아도 돼요).
      누운 쪽(회전된 쪽)도 화면에서 보이는 방향에 맞춰 놓아요. */
   const SM = { sub: 'num', i: 0, tok: 0 };
-  const ST = pdfSlot('sm', async st => { SM.i = 0; smPreview(); });
+  const ST = pdfSlot('sm', async st => { SM.i = 0; smPreview(); }, null, {
+    lead: (q, done) => done ? `${done}개에 넣었어요.` : '첫 파일을 열어 미리 보여 드려요. 같은 설정을 모든 파일에 넣어 ZIP으로 받아요.',
+    zip: n => `${SM.sub === 'num' ? '쪽번호' : '워터마크'}_${n}개.zip`,
+    label: smLabel
+  });
+  function smLabel() { const n = ST.q?.files.filter(x => x.state !== 'bad').length; const w = SM.sub === 'num' ? '쪽 번호' : '워터마크'; $('smGo').textContent = n > 1 ? `${n}개 파일에 ${w} 넣어 받기` : `${w} 넣어 받기`; }
   const FONT = '"Pretendard Variable", Pretendard, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif';
   const COLORS = { gray: '#6e6e73', red: '#d70015', blue: '#0040dd', black: '#1d1d1f' };
   async function textPng(text, pt, color, weight) {
@@ -254,16 +361,19 @@
       const r = await renderPage(pdf, 0, Math.min(440, $('smPv').clientWidth || 440)); pdf.destroy(); if (tok !== SM.tok) return; swapCanvas($('smCv'), r.cv);
       $('smPno').textContent = `${SM.i + 1} / ${ST.pages}쪽`;
       $('smRot').hidden = SM.sub !== 'mark' || !inScope;
-      if (!$('smMsg').classList.contains('ok')) say('smMsg', inScope ? '' : '이 쪽은 고른 범위 밖이라 그대로예요.');
+      // 미리보기 안내는 빈 칸이거나 앞의 미리보기 안내일 때만 바꿔요(받은 결과와 오류 안내는 그대로 둬요).
+      const OUT_NOTE = '이 쪽은 고른 범위 밖이라 그대로예요.', cur = $('smMsg').textContent;
+      if (!cur || cur === OUT_NOTE) say('smMsg', inScope ? '' : OUT_NOTE);
     } catch (e) { say('smMsg', e.message, 'err'); }
   }
-  const smCol = pick('smCol', smPreview);
+  const smCol = pick('smCol', () => { batchStale(ST, 'smMsg'); smPreview(); });
   /* 워터마크 방향: 자주 쓰는 방향 버튼, 각도 입력, 미리보기의 손잡이(끌기·화살표 키) 세 가지가 같은 값을 바꿔요.
      각도는 보이는 쪽 기준으로 반시계 방향이 +예요(0 = 가로, 45 = 왼쪽 아래에서 오른쪽 위로). */
   SM.ang = 45;
   function setAng(v, from) {
     v = Math.round(((+v % 360) + 540) % 360 - 180); if (v === -180) v = 180;
     if (!Number.isFinite(v)) return;
+    if (SM.ang !== v) batchStale(ST, 'smMsg');
     SM.ang = v;
     if (from !== 'input') $('smDeg').value = v;
     $('smAng').querySelectorAll('button[data-v]').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.v === v)));
@@ -294,14 +404,23 @@
       if (d != null) { e.preventDefault(); setAng(SM.ang + d); } else if (k === 'Home') { e.preventDefault(); setAng(0); } else if (k === 'End') { e.preventDefault(); setAng(45); }
     });
   }
-  ['smPos', 'smFmt', 'smStart', 'smSkip', 'smPt', 'smMm', 'smText', 'smMPt', 'smOp', 'smScope', 'smRange'].forEach(id => $(id).addEventListener('input', () => { if (id === 'smScope') $('smRangeF').hidden = $('smScope').value !== 'range'; if (id === 'smOp') $('smOpv').textContent = $('smOp').value + '%'; $('smMsg').classList.remove('ok'); smPreview(); }));
+  ['smPos', 'smFmt', 'smStart', 'smSkip', 'smPt', 'smMm', 'smText', 'smMPt', 'smOp', 'smScope', 'smRange'].forEach(id => $(id).addEventListener('input', () => { if (id === 'smScope') $('smRangeF').hidden = $('smScope').value !== 'range'; if (id === 'smOp') $('smOpv').textContent = $('smOp').value + '%'; say('smMsg', ''); batchStale(ST, 'smMsg'); smPreview(); }));
   $('smPrev').addEventListener('click', () => { if (SM.i > 0) { SM.i--; smPreview(); } });
   $('smNext').addEventListener('click', () => { if (SM.i < ST.pages - 1) { SM.i++; smPreview(); } });
-  function smSub(s) { SM.sub = s; document.querySelectorAll('#smSubs a').forEach(a => a.setAttribute('aria-selected', String(a.dataset.s === s))); $('smNum').hidden = s !== 'num'; $('smMark').hidden = s !== 'mark'; $('smRot').hidden = s !== 'mark'; $('smGo').textContent = s === 'num' ? '쪽 번호 넣어 받기' : '워터마크 넣어 받기'; smPreview(); }
+  function smSub(s) { if (SM.sub !== s) batchStale(ST, 'smMsg'); SM.sub = s; document.querySelectorAll('#smSubs a').forEach(a => a.setAttribute('aria-selected', String(a.dataset.s === s))); $('smNum').hidden = s !== 'num'; $('smMark').hidden = s !== 'mark'; $('smRot').hidden = s !== 'mark'; smLabel(); smPreview(); }
   $('smGo').addEventListener('click', () => work($('smGo'), 'smMsg', async tick => {
     if (!ST.bytes) throw new Error('먼저 PDF를 넣어 주세요.');
+    const what = SM.sub === 'num' ? '쪽번호' : '워터마크';
+    if (ST.q && ST.q.files.length > 1) {
+      const opts = smOpts();
+      const r = await batchRun(ST, 'smMsg', tick, async (bytes, name, tick) => {
+        const doc = await PdfOps.load(bytes), n = await smApply(doc, opts, null, tick);
+        return { bytes: await doc.save(), name: `${baseName(name)}_${what}.pdf`, note: `${n}쪽에 넣었어요` };
+      });
+      return batchDone(ST, 'smMsg', r, '글자는 그림으로 들어가서 검색에는 걸리지 않아요.');
+    }
     const doc = await PdfOps.load(ST.bytes); const n = await smApply(doc, smOpts(), null, tick);
-    await saveFile(`${baseName(ST.name)}_${SM.sub === 'num' ? '쪽번호' : '워터마크'}.pdf`, await doc.save());
+    await saveFile(`${baseName(ST.name)}_${what}.pdf`, await doc.save());
     say('smMsg', `${n}쪽에 넣었어요. 글자는 그림으로 들어가서 검색에는 걸리지 않아요.`, 'ok');
   }));
 
@@ -336,7 +455,34 @@
      찾기는 놓칠 수 있어서, 받기 전에 사람이 쪽마다 확인해야 받을 수 있어요. */
   const RD = { boxes: new Map(), sizes: [], drawn: new Set(), io: null, noText: [] };
   const RP = pdfSlot('rd', async st => { $('rxMain').hidden = true; RD.boxes.clear(); RD.drawn.clear(); RD.noText = []; $('rdCheck').checked = false; rdReady(); await rdLayout(); say('rdMsg', ''); },
-    async f => { if (!window.HwpxRedact?.isMine(f)) return false; await window.HwpxRedact.open(f); return true; });
+    async f => { if (!window.HwpxRedact?.isMine(f)) return false; return await window.HwpxRedact.open(f); }, {
+      review: true,
+      lead: (q, done) => {
+        const n = q.files.filter(x => x.state !== 'bad').length;
+        return done >= n ? '모두 확인하고 가렸어요. ZIP으로 받아 주세요.' : `파일마다 열어 확인하고 가려야 모아져요. ${done} / ${n}개 했어요.`;
+      },
+      zip: n => `가림_${n}개.zip`,
+      // 줄에서 PDF를 열면 같은 설정으로 바로 찾아 칠해요. 한글·Word 문서는 열 때 늘 찾아요.
+      opened: async (st, x) => { if (!isPdf(x.f)) return; if (busy) say('rdFindMsg', '"찾기"를 눌러 같은 설정으로 찾아 주세요.'); else $('rdFindGo').click(); },
+      label: st => { const on = st.q && st.q.files.length > 1; $('rdGo').textContent = on ? '가려서 모아 두기' : '가려서 받기'; $('rxGo').textContent = on ? '가려서 모아 두기' : '가려서 받기'; }
+    });
+  // 가리기 줄: 한 파일을 가린 결과를 받는 대신 모아 둬요. 줄이 아니면 false를 돌려줘서 바로 받게 해요.
+  // 지금 보는 파일의 줄 항목. 일을 시작할 때 잡아 두고, 결과는 그 항목에만 넣어요.
+  const rdItem = () => { const q = RP.q; return q && q.files.length > 1 && q.i >= 0 ? q.files[q.i] : null; };
+  async function rdKeep(x, name, bytes, note, msgId) {
+    const q = RP.q; if (!x || !q || !q.files.includes(x)) return false;
+    Object.assign(x, { out: bytes instanceof Uint8Array ? bytes : new Uint8Array(await bytes.arrayBuffer()), outName: name, state: 'done', note });
+    batchDraw(RP);
+    const left = q.files.filter(y => !y.out && y.state !== 'bad').length;
+    say(msgId, left ? `가려서 모아 뒀어요. 남은 파일이 ${left}개예요. 위의 "다음 파일 열기"를 눌러 주세요.` : '가려서 모아 뒀어요. 모든 파일을 했으니 위에서 ZIP으로 받아 주세요.', 'ok');
+    return true;
+  }
+  // 낱말과 찾을 번호 종류는 PDF 칸과 한글·Word 칸이 같은 값을 써요(여러 파일을 섞어 넣어도 같은 설정이에요).
+  {
+    const sync = (a, b) => { $(a + 'Words').addEventListener('input', () => { $(b + 'Words').value = $(a + 'Words').value; });
+      $(a + 'Pat').addEventListener('change', e => { const c = e.target.closest('input[value]'); if (!c) return; const o = $(b + 'Pat').querySelector(`input[value="${c.value}"]`); if (o) o.checked = c.checked; }); };
+    sync('rd', 'rx'); sync('rx', 'rd');
+  }
   // 찾기 규칙은 pii.js에 있어요(한글·Word 문서 가리기와 같이 써요).
   function rdReady() {
     const n = [...RD.boxes.values()].reduce((s, l) => s + l.length, 0);
@@ -524,27 +670,31 @@
   }
   $('rdGo').addEventListener('click', () => work($('rdGo'), 'rdMsg', async tick => {
     if (!RP.bytes) throw new Error('먼저 PDF를 넣어 주세요.');
-    const n = [...RD.boxes.values()].reduce((s, l) => s + l.length, 0), msg = t => say('rdMsg', t);
+    // 시작할 때의 파일, 칠한 곳, 줄 항목을 잡아 두고 끝까지 이것만 써요.
+    const S = { name: RP.name, bytes: RP.bytes, pages: RP.pages, item: rdItem(), flat: $('rdFlat').checked, dpi: +$('rdDpi').value,
+      boxes: new Map([...RD.boxes].map(([i, l]) => [i, l.map(b => ({ ...b }))])) };
+    const n = [...S.boxes.values()].reduce((s, l) => s + l.length, 0), msg = t => say('rdMsg', t);
     let bytes, note;
-    if ($('rdFlat').checked) {   // 가장 확실한 방법: 모든 쪽을 그림으로 굳혀요(글자 검색은 안 돼요)
-      ({ bytes } = await flatten({ bytes: RP.bytes, raster: new Set(Array.from({ length: RP.pages }, (_, i) => i)), boxes: RD.boxes, dpi: +$('rdDpi').value, keep: false, msg, tick }));
+    if (S.flat) {   // 가장 확실한 방법: 모든 쪽을 그림으로 굳혀요(글자 검색은 안 돼요)
+      ({ bytes } = await flatten({ bytes: S.bytes, raster: new Set(Array.from({ length: S.pages }, (_, i) => i)), boxes: S.boxes, dpi: S.dpi, keep: false, msg, tick }));
       note = '모든 쪽을 그림으로 굳혀서 글자, 메모, 입력 칸 값, 첨부, 문서 정보가 하나도 남지 않아요.';
     } else {
-      const arg = Object.fromEntries([...RD.boxes].map(([i, l]) => [i, l.map(({ x, y, w, h }) => ({ x, y, w, h }))]));
+      const arg = Object.fromEntries([...S.boxes].map(([i, l]) => [i, l.map(({ x, y, w, h }) => ({ x, y, w, h }))]));
       let r;
-      try { r = await muRun('redact', RP.bytes, arg, { msg, tick }); }
-      catch (e) { if (e.stop) throw e; console.warn(e); r = { bytes: RP.bytes, fallback: [...RD.boxes.keys()], noEngine: true }; }
+      try { r = await muRun('redact', S.bytes, arg, { msg, tick }); }
+      catch (e) { if (e.stop) throw e; console.warn(e); r = { bytes: S.bytes, fallback: [...S.boxes.keys()], noEngine: true }; }
       bytes = r.bytes;
       // 엔진이 다 못 지운 쪽이 있으면 그 쪽만 그림으로 굳혀요. 엔진을 못 띄운 창이면 가린 쪽을 모두 그림으로 굳혀요.
       let fb = r.fallback;
-      const left = await verifyClean(bytes, RD.boxes); fb = [...new Set([...fb, ...left.map(p => p - 1)])];
+      const left = await verifyClean(bytes, S.boxes); fb = [...new Set([...fb, ...left.map(p => p - 1)])];
       if (fb.length) {
-        ({ bytes } = await flatten({ bytes, raster: new Set(fb), boxes: new Map([...RD.boxes].filter(([i]) => fb.includes(i))), dpi: +$('rdDpi').value, keep: true, msg, tick }));
-        if ((await verifyClean(bytes, RD.boxes)).length) throw new Error('가린 곳에 글자가 남아 있어서 받지 않았어요. "모든 쪽을 그림으로 굳히기"를 켜고 다시 해 주세요.');
+        ({ bytes } = await flatten({ bytes, raster: new Set(fb), boxes: new Map([...S.boxes].filter(([i]) => fb.includes(i))), dpi: S.dpi, keep: true, msg, tick }));
+        if ((await verifyClean(bytes, S.boxes)).length) throw new Error('가린 곳에 글자가 남아 있어서 받지 않았어요. "모든 쪽을 그림으로 굳히기"를 켜고 다시 해 주세요.');
       }
       note = r.noEngine ? `이 창에서는 PDF 엔진을 띄울 수 없어서, 가린 ${fb.length}쪽을 그림으로 굳혔어요. 그 쪽의 글자는 검색할 수 없어요.` : `가린 곳의 글자, 그림, 도형은 파일에서 지웠고, 겹치는 메모와 입력 칸, 첨부, 문서 정보, 책갈피도 뺐어요. 나머지 글자는 그대로라 검색돼요.${fb.length ? ` ${fb.map(i => i + 1).join(', ')}쪽은 다 지우지 못해서 그림으로 굳혔어요.` : ''}`;
     }
-    await saveFile(`${baseName(RP.name)}_가림.pdf`, bytes);
+    if (await rdKeep(S.item, `${baseName(S.name)}_가림.pdf`, bytes, `${n}곳을 가렸어요`, 'rdMsg')) return;
+    await saveFile(`${baseName(S.name)}_가림.pdf`, bytes);
     say('rdMsg', `${n}곳을 가렸어요. ${note}`, 'ok');
   }));
 
@@ -552,13 +702,30 @@
   const CP_LV = { light: { maxPx: 2400, quality: 85, t: '사진을 인쇄해도 괜찮을 만큼 남겨요. 줄어드는 폭은 작아요.' },
                   mid: { maxPx: 1600, quality: 75, t: '화면으로 볼 때는 차이를 느끼기 어려워요. 메일로 보낼 때 알맞아요.' },
                   strong: { maxPx: 1100, quality: 60, t: '사진이 조금 흐려질 수 있어요. 가장 작게 만들어요.' } };
-  const CP = pdfSlot('cp', async () => { $('cpRes').hidden = true; say('cpMsg', ''); cpHint(); });
-  const cpLv = pick('cpLv', cpHint);
+  const CP = pdfSlot('cp', async () => { $('cpRes').hidden = true; say('cpMsg', ''); cpHint(); }, null, {
+    lead: (q, done) => done ? `${done}개를 줄였어요.` : '같은 정도로 모든 파일을 줄여 ZIP으로 받아요.',
+    zip: n => `줄인PDF_${n}개.zip`,
+    label: st => { const n = st.q?.files.filter(x => x.state !== 'bad').length; $('cpGo').textContent = n > 1 ? `${n}개 파일 줄여서 받기` : '줄여서 받기'; }
+  });
+  const cpLv = pick('cpLv', () => { batchStale(CP, 'cpMsg'); cpHint(); });
   function cpHint() { $('cpHint').textContent = CP_LV[cpLv() || 'mid'].t + ' 글자, 책갈피, 입력 칸은 그대로예요.'; }
   const cpRow = (label, n, max) => `<div class="row"><span>${label}</span><span class="bar"><i style="width:${Math.max(2, n / max * 100).toFixed(1)}%"></i></span><b>${kb(n)}</b></div>`;
   $('cpGo').addEventListener('click', () => work($('cpGo'), 'cpMsg', async tick => {
     if (!CP.bytes) throw new Error('먼저 PDF를 넣어 주세요.');
     const lv = CP_LV[cpLv() || 'mid'];
+    if (CP.q && CP.q.files.length > 1) {
+      let before = 0, after = 0;
+      const r = await batchRun(CP, 'cpMsg', tick, async (bytes, name, tick) => {
+        let m;
+        try { m = await muRun('compress', bytes, { maxPx: lv.maxPx, quality: lv.quality }, { tick }); }
+        catch (e) { if (e.stop) throw e; throw new Error('PDF 엔진을 띄울 수 없어서 줄이지 못했어요'); }
+        if (m.bytes.length >= bytes.length * 0.97) return { skip: true, note: '줄일 사진이 거의 없어서 뺐어요' };
+        before += bytes.length; after += m.bytes.length;
+        return { bytes: m.bytes, name: `${baseName(name)}_줄임.pdf`, note: `${kb(bytes.length)} → ${kb(m.bytes.length)}` };
+      });
+      if (before) { $('cpRes').innerHTML = cpRow(`원래 (${r.ok}개)`, before, before) + cpRow('줄인 뒤', after, before); $('cpRes').hidden = false; }
+      return batchDone(CP, 'cpMsg', r, before ? `모두 합쳐 ${kb(before)}에서 ${kb(after)}로 ${Math.round((1 - after / before) * 100)}% 줄였어요.` : '');
+    }
     let r;
     try { r = await muRun('compress', CP.bytes, { maxPx: lv.maxPx, quality: lv.quality }, { msg: t => say('cpMsg', t), tick }); }
     catch (e) { if (e.stop) throw e; throw new Error('이 창에서는 PDF 엔진을 띄울 수 없어서 줄일 수 없어요. 툴킷 주소에서 다시 열어 주세요.'); }
@@ -572,14 +739,14 @@
 
   /* ---------- app.js와 잇기 ---------- */
   window.More = {
-    flatten, work, muRun,
+    flatten, work, muRun, rdKeep, rdItem, lockFiles,
     handles: href => href.split('-')[0] in MORE_HREF,
     async load(href, files) {
       const id = MORE_HREF[href.split('-')[0]], f = files[files.length - 1];
       if (id === 'pdf2img') await P2.open(f);
-      else if (id === 'stamp') await ST.open(f);
-      else if (id === 'redact') await RP.open(f);
-      else if (id === 'compress') await CP.open(f);
+      else if (id === 'stamp') await ST.many(files.length > 1 ? files : [f]);
+      else if (id === 'redact') await RP.many(files.length > 1 ? files : [f]);
+      else if (id === 'compress') await CP.many(files.length > 1 ? files : [f]);
       else if (id === 'clip') await window.Clip?.open(f);
       else if (id === 'ocr') await window.Ocr?.open(f);
       else if (id === 'convert') await window.Conv?.open(files);

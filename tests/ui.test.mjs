@@ -6,6 +6,10 @@ const { ok, done } = checker('화면');
 const b = await browser();
 const pages = [];
 const open = async (hash, opt) => { const pg = await page(b, opt); pages.push(pg); await pg.goto(BASE + hash, { waitUntil: 'networkidle0' }); await sleep(300); return pg; };
+// 받은 ZIP(압축하지 않은 것) 안의 파일 이름과 바이트
+const unzip = u8 => { const out = [], dv = new DataView(u8.buffer, u8.byteOffset); let i = 0;
+  while (i + 30 <= u8.length && dv.getUint32(i, true) === 0x04034b50) { const sz = dv.getUint32(i + 18, true), nl = dv.getUint16(i + 26, true), xl = dv.getUint16(i + 28, true);
+    const name = new TextDecoder().decode(u8.subarray(i + 30, i + 30 + nl)), s0 = i + 30 + nl + xl; out.push({ name, bytes: u8.subarray(s0, s0 + sz) }); i = s0 + sz; } return out; };
 const inkOf = (pg, sel) => pg.$eval(sel, c => { if (c.hidden || !c.width) return 0; const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] < 160 && d[i + 3] > 0) n++; return n; });
 
 try {
@@ -93,6 +97,74 @@ try {
   ok(dx && dx.name === 'pii_가림.docx', 'Word 문서: pii_가림.docx로 받아요');
   await (await pg.$('#rdSwap')).uploadFile(path.join(OUT, 'old.doc')); await sleep(800);
   ok(/\.docx/.test(await pg.$eval('#rxFindMsg', e => e.textContent)), 'Word 문서: 예전 .doc는 .docx로 저장하라고 알려 줘요');
+
+  // 여러 파일 한 번에: 쪽 번호
+  pg = await open('#stamp-num');
+  await (await pg.$('#smFile')).uploadFile(path.join(OUT, 'three.pdf'), path.join(OUT, 'pii.pdf'));
+  await pg.waitForFunction(() => !document.getElementById('smBatch').hidden && document.querySelectorAll('#smBatch li').length === 2, { timeout: 15000 }); await sleep(400);
+  ok(await pg.$eval('#smGo', e => e.textContent) === '2개 파일에 쪽 번호 넣어 받기', '여러 파일: 쪽 번호 버튼이 파일 수를 알려 줘요');
+  await pg.click('#smGo'); await waitText(pg, '#smMsg', /ZIP으로 받았어요/);
+  let z = await lastFile(pg, /\.zip$/), zs = z ? unzip(z.bytes) : [];
+  ok(z && z.name === '쪽번호_2개.zip' && zs.map(f => f.name).join() === 'three_쪽번호.pdf,pii_쪽번호.pdf' && zs.every(f => /^%PDF/.test(new TextDecoder().decode(f.bytes.subarray(0, 4)))), `여러 파일: 두 PDF를 ZIP 하나로 받아요 ${z?.name} ${zs.map(f => f.name)}`);
+  ok(await pg.$$eval('#smBatch li.bq-done', l => l.length) === 2, '여러 파일: 목록에 둘 다 넣었다고 나와요');
+  // 고른 쪽이 없는 파일은 이유와 함께 빼요
+  await pg.select('#smScope', 'range'); await pg.$eval('#smRange', e => { e.value = '2-3'; e.dispatchEvent(new Event('input')); });
+  await pg.click('#smGo'); await waitText(pg, '#smMsg', /하지 못해서/);
+  ok(await pg.$$eval('#smBatch li.bq-err', l => l.length) === 1 && /1개는 하지 못해서/.test(await pg.$eval('#smMsg', e => e.textContent)), '여러 파일: 쪽이 모자란 파일은 빼고 이유를 보여 줘요');
+
+  // 여러 파일 한 번에: 용량 줄이기
+  pg = await open('#compress');
+  await (await pg.$('#cpFile')).uploadFile(path.join(OUT, 'photo.pdf'), path.join(OUT, 'three.pdf'));
+  await pg.waitForFunction(() => document.querySelectorAll('#cpBatch li').length === 2, { timeout: 15000 });
+  await pg.click('#cpGo'); await waitText(pg, '#cpMsg', /ZIP으로 받았어요|받을 파일이 없어요/, 90000);
+  z = await lastFile(pg, /\.zip$/); zs = z ? unzip(z.bytes) : [];
+  ok(zs.length === 1 && zs[0].name === 'photo_줄임.pdf' && zs[0].bytes.length < fs.statSync(path.join(OUT, 'photo.pdf')).size / 2, `여러 파일: 사진 PDF는 줄이고 ${zs.map(f => f.name + ' ' + f.bytes.length)}`);
+  ok(/줄일 사진이 거의 없어서/.test(await pg.$eval('#cpBatch', e => e.textContent)), '여러 파일: 줄일 게 없는 파일은 빼고 알려 줘요');
+
+  // 여러 파일 한 번에: 가리기는 파일마다 확인해야 모아져요
+  pg = await open('#redact');
+  await (await pg.$('#rdFile')).uploadFile(path.join(OUT, 'pii.pdf'), path.join(OUT, 'pii.hwpx'), path.join(OUT, 'pii.docx'));
+  await pg.waitForFunction(() => document.querySelectorAll('#rdBatch li').length === 3 && document.querySelectorAll('.rdbox.auto').length > 0, { timeout: 30000 }); await sleep(500);
+  ok(await pg.$$eval('.rdbox.auto', l => l.length) === 8, '가리기 여러 파일: 첫 PDF를 같은 설정으로 바로 찾아 칠해요');
+  ok(await pg.$eval('#rdGo', e => e.disabled && e.textContent === '가려서 모아 두기'), '가리기 여러 파일: 확인 표시 전에는 모을 수 없어요');
+  await pg.click('#rdCheck'); await pg.click('#rdGo'); await waitText(pg, '#rdMsg', /모아 뒀어요/, 60000);
+  ok(!(await lastFile(pg, /_가림\.pdf$/)) && await pg.$('#rdBatch [data-bq=next]') && await pg.$eval('#rdBatch [data-bq=zip]', e => e.textContent === '1개를 ZIP으로 받기'), '가리기 여러 파일: 바로 받지 않고 모아 두고, 확인한 1개만 ZIP에 들어가요');
+  await pg.click('#rdBatch [data-bq=next]');
+  await pg.waitForFunction(() => !document.getElementById('rxMain').hidden && document.querySelectorAll('#rxDoc mark.on').length > 0, { timeout: 20000 }); await sleep(300);
+  ok(await pg.$eval('#rxCheck', e => !e.checked) && await pg.$eval('#rxGo', e => e.disabled), '가리기 여러 파일: 다음 파일은 다시 확인해야 해요');
+  await pg.click('#rxCheck'); await pg.click('#rxGo'); await waitText(pg, '#rxMsg', /모아 뒀어요/, 30000);
+  await pg.click('#rdBatch [data-bq=next]');
+  await pg.waitForFunction(() => /Word/.test(document.getElementById('rdMeta').textContent) && document.querySelectorAll('#rxDoc mark.on').length > 0, { timeout: 20000 }); await sleep(300);
+  await pg.click('#rxCheck'); await pg.click('#rxGo'); await waitText(pg, '#rxMsg', /모든 파일을 했으니/, 30000);
+  await pg.click('#rdBatch [data-bq=zip]'); await sleep(800);
+  z = await lastFile(pg, /\.zip$/); zs = z ? unzip(z.bytes) : [];
+  ok(z && z.name === '가림_3개.zip' && zs.map(f => f.name).join() === 'pii_가림.pdf,pii_가림.hwpx,pii_가림.docx', `가리기 여러 파일: 세 파일을 ZIP 하나로 받아요 ${zs.map(f => f.name)}`);
+  ok(zs.length === 3 && !new TextDecoder('latin1').decode(zs[0].bytes).includes('4111'), '가리기 여러 파일: ZIP 안의 PDF에도 가린 번호가 없어요');
+
+  // 가리는 중에는 다른 파일을 열 수 없어요(결과가 다른 파일에 섞이지 않게)
+  pg = await open('#redact');
+  await (await pg.$('#rdFile')).uploadFile(path.join(OUT, 'pii.pdf'), path.join(OUT, 'pii.hwpx'));
+  await pg.waitForFunction(() => document.querySelectorAll('.rdbox.auto').length > 0, { timeout: 30000 }); await sleep(500);
+  await pg.click('#rdCheck');
+  await pg.evaluate(() => { document.getElementById('rdGo').click(); document.querySelector('#rdBatch [data-bq=open]')?.click(); document.getElementById('rdSwap').disabled || null; });
+  await waitText(pg, '#rdMsg', /모아 뒀어요|가렸어요|받지/, 60000); await sleep(1500);
+  const st1 = await pg.evaluate(() => ({ li: [...document.querySelectorAll('#rdBatch li')].map(l => l.className), name: document.getElementById('rdName').textContent }));
+  ok(st1.li[0] === 'bq-done' && st1.li[1] !== 'bq-done' && st1.name === 'pii.pdf', `가리기 여러 파일: 가리는 중에 다른 파일을 눌러도 결과가 섞이지 않아요 ${JSON.stringify(st1)}`);
+
+  // 열 수 없는 한글·Word 파일은 목록에서 빼고 다음 파일을 열어요
+  pg = await open('#redact');
+  await (await pg.$('#rdFile')).uploadFile(path.join(OUT, 'old.hwp'), path.join(OUT, 'old.doc'), path.join(OUT, 'pii.pdf'));
+  await sleep(4000);
+  const st2 = await pg.evaluate(() => ({ li: [...document.querySelectorAll('#rdBatch li')].map(l => l.className + ':' + l.querySelector('.bqnm span').textContent), name: document.getElementById('rdName').textContent }));
+  ok(/^bq-bad:.*hwpx/i.test(st2.li[0]) && /^bq-bad:.*docx/i.test(st2.li[1]) && st2.name === 'pii.pdf', `가리기 여러 파일: 예전 .hwp, .doc는 이유와 함께 빼고 다음 파일을 열어요 ${JSON.stringify(st2)}`);
+
+  // 쪽 번호: 설정을 바꾸면 앞서 만든 결과를 지워요
+  pg = await open('#stamp-num');
+  await (await pg.$('#smFile')).uploadFile(path.join(OUT, 'three.pdf'), path.join(OUT, 'pii.pdf'));
+  await pg.waitForFunction(() => document.querySelectorAll('#smBatch li').length === 2, { timeout: 15000 }); await sleep(400);
+  await pg.click('#smGo'); await waitText(pg, '#smMsg', /ZIP으로 받았어요/);
+  await pg.select('#smFmt', 'of'); await sleep(400);
+  ok(!(await pg.$('#smBatch [data-bq=zip]')) && await pg.$$eval('#smBatch li.bq-done', l => l.length) === 0, '여러 파일: 설정을 바꾸면 예전 설정으로 만든 결과는 지워요');
 
   // 휴대폰 폭: 옆으로 밀리지 않아요.
   for (const h of ['', '#redact', '#stamp-mark', '#qr']) {
