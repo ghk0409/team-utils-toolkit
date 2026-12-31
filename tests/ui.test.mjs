@@ -309,7 +309,21 @@ try {
       if (!got || ['x0', 'y0', 'x1', 'y1'].some(k => Math.abs(got[k] - w[k]) > tol)) bad.push(`${i + 1}쪽 ${JSON.stringify({ w, got })}`);
     }
     ok(!bad.length, `도장 넣기: 세로·누운·가로 쪽 모두 미리보기에서 놓은 자리에 들어가요 ${bad.join(' ')}`);
+    // 손잡이 끌기: 왼쪽 위는 그대로 두고, 오른쪽 아래 모서리가 손가락(마우스)을 따라가요. 쪽 끝을 넘으면 거기서 멈춰요.
+    {
+      await pg.$eval('#sgPv', e => e.scrollIntoView({ block: 'center' })); await sleep(300);
+      const R = () => pg.$eval('#sgBox', e => { const r = e.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom }; });
+      const C = await pg.$eval('#sgCv', e => { const r = e.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom }; });
+      const a = await R(), h = await pg.$eval('#sgBox .sg-handle', e => { const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+      await pg.mouse.move(h.x, h.y); await pg.mouse.down(); await pg.mouse.move(h.x + 50, h.y + 20, { steps: 8 }); await pg.mouse.up(); await sleep(150);
+      const b = await R();
+      await pg.mouse.move(b.r, b.b); await pg.mouse.down(); await pg.mouse.move(C.r + 300, b.b + 10, { steps: 8 }); await pg.mouse.up(); await sleep(150);
+      const c = await R();
+      ok(Math.abs(b.l - a.l) < 1.5 && Math.abs(b.t - a.t) < 1.5 && Math.abs(b.r - (a.r + 50)) < 3 && Math.abs(c.l - a.l) < 1.5 && Math.abs(c.t - a.t) < 1.5 && c.r <= C.r + 1 && c.b <= C.b + 1,
+        `도장 넣기: 손잡이를 끌면 왼쪽 위는 그대로이고 모서리가 따라오며, 쪽 끝에서 멈춰요 ${JSON.stringify({ a, b, c, C })}`);
+    }
     // 키보드: 화살표로 옮기고 +로 키워요
+    await pg.$eval('#sgW', e => { e.value = 30; e.dispatchEvent(new Event('input')); }); await sleep(100);
     await pg.focus('#sgBox'); const before = await pg.$eval('#sgPos', e => e.textContent);
     await pg.keyboard.press('ArrowRight'); await pg.keyboard.down('Shift'); await pg.keyboard.press('ArrowDown'); await pg.keyboard.up('Shift'); await pg.keyboard.press('+');
     const after = await pg.$eval('#sgPos', e => e.textContent);

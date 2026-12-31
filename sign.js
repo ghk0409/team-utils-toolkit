@@ -122,19 +122,26 @@
     const hw = r.w / 2 / vw, hh = r.h / 2 / vh;
     S.cx = Math.min(Math.max(cx, hw), 1 - hw); S.cy = Math.min(Math.max(cy, hh), 1 - hh); layout();
   }
-  function setW(mm) {
+  // 크기 바꾸기. 슬라이더와 +, - 키는 가운데를 두고, 손잡이 끌기(at = 왼쪽 위 pt)는 왼쪽 위를 두고 키워요.
+  function setW(mm, at) {
     if (!S.page || !S.img) return;
-    const max = Math.min(S.page.vw * 0.95, S.page.vh * 0.95 * S.img.w / S.img.h) / MM;
-    S.wmm = Math.min(Math.max(mm, 5), Math.max(5, max)); moveTo(S.cx, S.cy);
+    const { vw, vh } = S.page, ar = S.img.w / S.img.h;
+    let max = Math.min(vw * 0.95, vh * 0.95 * ar) / MM;
+    if (at) max = Math.min(max, (vw - at.x) / MM, (vh - at.y) * ar / MM);   // 손잡이 쪽이 쪽 가장자리를 넘지 않게
+    S.wmm = Math.min(Math.max(mm, 5), Math.max(5, max));
+    if (!at) { moveTo(S.cx, S.cy); return; }
+    const w = S.wmm * MM, h = w / ar;
+    S.cx = (at.x + w / 2) / vw; S.cy = (at.y + h / 2) / vh; moveTo(S.cx, S.cy);
   }
   const box = $('sgBox');
   box.addEventListener('pointerdown', e => {
     if (!S.page) return; e.preventDefault(); box.focus({ preventScroll: true });
     const resize = !!e.target.closest('.sg-handle'), k = shownW() / S.page.vw, rect = $('sgCv').getBoundingClientRect();
-    const start = { x: e.clientX, y: e.clientY, cx: S.cx, cy: S.cy, w: S.wmm };
+    const r0 = place(S.page.vw, S.page.vh, S.img, S);
+    const start = { x: e.clientX, y: e.clientY, cx: S.cx, cy: S.cy, w: r0.w / MM, at: { x: r0.x, y: r0.y } };
     box.setPointerCapture(e.pointerId); box.classList.add('drag');
     const mv = ev => {
-      if (resize) setW(start.w + (ev.clientX - start.x) / k / MM);
+      if (resize) setW(start.w + (Math.abs(ev.clientX - start.x) >= Math.abs((ev.clientY - start.y) * S.img.w / S.img.h) ? ev.clientX - start.x : (ev.clientY - start.y) * S.img.w / S.img.h) / k / MM, start.at);
       else moveTo(start.cx + (ev.clientX - start.x) / rect.width, start.cy + (ev.clientY - start.y) / rect.height);
     };
     const up = () => { box.removeEventListener('pointermove', mv); box.removeEventListener('pointerup', up); box.removeEventListener('pointercancel', up); box.classList.remove('drag'); };
