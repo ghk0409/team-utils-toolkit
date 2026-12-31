@@ -839,7 +839,7 @@ def job_cancel(job_id: str, request: Request):
 
 
 # 툴킷 페이지 파일만 골라서 내려줘요. 폴더 전체를 열면 .git 같은 파일까지 보이게 돼요.
-WEB_FILES = {"index.html", "styles.css", "app.js", "pii.js", "pdfops.js", "tools.js", "more.js", "clip.js", "ocr.js", "convert.js", "compare.js", "table.js", "hwpx.js", "pdfwork.js", "pdfmu.js", "sign.js", "favicon.svg", "favicon-32.png", "apple-touch-icon.png"}
+WEB_FILES = {"index.html", "styles.css", "app.js", "pii.js", "pdfops.js", "tools.js", "more.js", "clip.js", "ocr.js", "convert.js", "compare.js", "table.js", "hwpx.js", "pdfwork.js", "pdfmu.js", "sign.js", "seal.js", "favicon.svg", "favicon-32.png", "apple-touch-icon.png"}
 # 배포하면 페이지(HTML)와 모양(css)·동작(js)이 늘 같은 판으로 맞아야 해요.
 # Cloudflare와 브라우저는 css·js를 따로 오래 보관해서, 새 HTML에 옛 css·js가 섞이면 화면이 깨져요.
 # 그래서 HTML이 부르는 css·js 주소에 파일 내용으로 만든 판 번호(?v=)를 붙여 내려주고,
@@ -912,7 +912,7 @@ if WEB_DIR and Path(WEB_DIR).is_dir():
               "qrcode-generator-1.4.4": {"qrcode.js", "LICENSE"}}
     # PDF.js가 한글처럼 글꼴이 박히지 않은 PDF를 그릴 때 쓰는 글자 지도(CMap)와 기본 글꼴. 폴더 안 파일을 모두 내줘요.
     # Pretendard 글꼴은 글자 묶음마다 파일이 나뉘어 있어서(필요한 묶음만 받아요) 폴더 안 파일을 모두 내줘요.
-    for pkg in ("pdfjs-cmaps-3.11.174", "pdfjs-fonts-3.11.174", "pretendard-1.3.9"):
+    for pkg in ("pdfjs-cmaps-3.11.174", "pdfjs-fonts-3.11.174", "pretendard-1.3.9", "nanum-myeongjo-5.2.8"):
         d = web / "vendor" / pkg
         VENDOR[pkg] = {f.name for f in d.iterdir() if f.is_file()} if d.is_dir() else set()
     VTYPE = {".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".wasm": "application/wasm", ".gz": "application/octet-stream",

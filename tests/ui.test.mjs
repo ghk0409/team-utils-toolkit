@@ -340,6 +340,89 @@ try {
     ok(/전자서명이 아니/.test(await pg.$eval('#v-sign', e => e.innerText)), '도장 넣기: 인증된 전자서명이 아니라고 화면에 적어 둬요');
   }
 
+  // 도장·서명 만들기: 이름 도장(지어낸 이름), 없는 글자 알리기, 서명 그리기, PDF 없이 쓰기
+  {
+    pg = await open('#sign');
+    ok(await pg.$eval('#sgMakeCard', e => !e.hidden && e.getBoundingClientRect().height > 0), '도장 만들기: PDF가 없어도 만들기 버튼이 보여요');
+    await pg.click('#sgMake2'); await sleep(300);
+    const seal = async (t, shape = 'circle', font = 'myeongjo') => {
+      await pg.click(`#mkShape [data-v=${shape}]`); await pg.click(`#mkFont [data-v=${font}]`);
+      await pg.$eval('#mkText', (e, t) => { e.value = t; e.dispatchEvent(new Event('input')); }, t);
+      await pg.waitForFunction(() => !/받는 중/.test(document.getElementById('mkSealNote').textContent), { timeout: 20000 }).catch(() => {}); await sleep(400);
+      return pg.evaluate(() => {
+        const c = document.getElementById('mkSealCv'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let red = 0, clear = 0, mid = 0;
+        for (let i = 0; i < d.length; i += 4) { if (d[i + 3] === 0) clear++; else if (d[i] > 150 && d[i + 1] < 80) red++; }
+        // 가운데 1/3 칸(글자 자리)의 빨간 점
+        const W = c.width; for (let y = W / 3 | 0; y < W * 2 / 3; y++) for (let x = W / 3 | 0; x < W * 2 / 3; x++) { const k = (y * W + x) * 4; if (d[k + 3] > 0) mid++; }
+        return { red, clear, mid, note: document.getElementById('mkSealNote').className + '|' + document.getElementById('mkSealNote').textContent, use: !document.getElementById('mkUse').disabled };
+      });
+    };
+    const fontOk = await pg.evaluate(() => { let n = 0; document.fonts.forEach(f => { if (/Nanum Myeongjo/.test(f.family) && f.status === 'loaded') n++; }); return n; });
+    const results = [];
+    for (const [t, sh, f] of [['홍길동', 'circle', 'myeongjo'], ['이순', 'oval', 'myeongjo'], ['김가나다', 'square', 'gothic'], ['남궁가람', 'circle', 'myeongjo'], ['주식회사가나다라', 'square', 'myeongjo']]) results.push([t, await seal(t, sh, f)]);
+    ok(results.every(([, r]) => r.use && r.red > 3000 && r.clear > r.red && r.mid > 500 && !/err/.test(r.note)), `도장 만들기: 2~8자 이름이 모양·글씨마다 빨간 도장으로 그려져요 ${results.map(([t, r]) => t + ':' + r.red + '/' + r.mid).join(' ')}`);
+    ok(await pg.evaluate(() => { let n = 0; document.fonts.forEach(f => { if (/Nanum Myeongjo/.test(f.family) && f.status === 'loaded') n++; }); return n; }) > fontOk, '도장 만들기: 명조 글꼴을 받은 뒤에 그려요');
+    ok(/네 글자는 오른쪽 줄부터/.test(results[2][1].note), '도장 만들기: 네 글자는 읽는 순서를 알려 줘요');
+    let r = await seal('홍😀동');
+    ok(/err\|.*😀.*없어서/.test(r.note) && !r.use && r.red === 0, `도장 만들기: 글꼴에 없는 글자는 네모로 그리지 않고 알려 줘요 ${r.note}`);
+    r = await seal('가나다라마바사아자차카타파'); ok(/12자까지/.test(r.note) && !r.use, '도장 만들기: 너무 긴 글자는 받지 않아요');
+    r = await seal('홍길동');
+    await pg.click('#mkPng'); await sleep(800);
+    let f = await lastFile(pg, /^도장_홍길동\.png$/);
+    ok(f && f.bytes[25] === 6, '도장 만들기: 투명 바탕 PNG로 받아요');
+    // PDF 없이 '이 그림 쓰기' → 나중에 PDF를 넣으면 바로 놓여요
+    await pg.click('#mkUse'); await sleep(800);
+    ok(!(await pg.$eval('#mkDlg', d => d.open)) && /도장_홍길동\.png/.test(await pg.$eval('#sgHeld', e => e.hidden ? '' : e.textContent)), '도장 만들기: PDF가 없으면 그림을 준비해 두었다고 알려요');
+    await (await pg.$('#sgFile')).uploadFile(path.join(OUT, 'three.pdf')); await sleep(1500);
+    ok(await pg.$eval('#sgBox', b => !b.hidden) && await pg.$eval('#sgImgName', e => e.textContent) === '도장_홍길동.png' && !(await pg.$eval('#sgWhite', e => e.checked)) && await pg.$eval('#sgGo', b => !b.disabled), '도장 만들기: PDF를 넣으면 만든 도장이 바로 미리보기에 놓여요');
+    // 서명: 손가락으로 그려도 화면이 움직이지 않고, 둘러싼 만큼만 투명 PNG로
+    const ph = await open('#sign', { w: 390, h: 844, touch: true });
+    await ph.click('#sgMake2'); await sleep(300); await ph.click('#mkTabSig'); await sleep(400);
+    const box = await ph.$eval('#mkSigCv', e => { e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; });
+    const sy0 = await ph.evaluate(() => [scrollY, document.getElementById('mkDlg').scrollTop]);
+    const cdp = await ph.target().createCDPSession();
+    const pts = Array.from({ length: 14 }, (_, i) => ({ x: box.x + 30 + i * 18, y: box.y + 120 - Math.sin(i / 2) * 50 }));
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [pts[0]] });
+    for (const p of pts.slice(1)) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [p] });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await sleep(300);
+    const sy1 = await ph.evaluate(() => [scrollY, document.getElementById('mkDlg').scrollTop]);
+    const inked = await ph.$eval('#mkSigCv', c => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 0) n++; return n; });
+    ok(inked > 200 && sy0.join() === sy1.join() && await ph.$eval('#mkUse', b => !b.disabled), `서명 그리기: 손가락으로 그려지고 화면은 움직이지 않아요 ${inked} ${sy0}→${sy1}`);
+    await ph.click('#mkUndo'); await sleep(150);
+    ok(await ph.$eval('#mkUse', b => b.disabled), '서명 그리기: 되돌리면 지워져요');
+    await ph.mouse.move(box.x + 40, box.y + 100); await ph.mouse.down(); await ph.mouse.move(box.x + 200, box.y + 140, { steps: 10 }); await ph.mouse.up(); await sleep(200);
+    await ph.click('#mkPng'); await sleep(800);
+    f = await lastFile(ph, /^서명\.png$/);
+    const dim = f && { w: Buffer.from(f.bytes).readUInt32BE(16), h: Buffer.from(f.bytes).readUInt32BE(20) };
+    ok(f && f.bytes[25] === 6 && dim.w > dim.h * 2, `서명 그리기: 서명을 둘러싼 만큼만 투명 PNG로 받아요 ${JSON.stringify(dim)}`);
+    ok(/인감이나 인증된 전자서명을 대신하지 않아요/.test(await ph.$eval('#mkDlg', e => e.innerText)) && await ph.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), '도장 만들기: 인감·전자서명을 대신하지 않는다고 적고, 휴대폰 폭에 맞아요');
+    // 두 손가락: 서명하던 손가락의 선만 이어지고, 다른 손가락은 무시해요
+    await ph.click('#mkClear'); await sleep(100);
+    const b2 = await ph.$eval('#mkSigCv', e => { const r = e.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; });
+    const A = i => ({ x: b2.x + 30 + i * 20, y: b2.y + 60, id: 1 }), B = i => ({ x: b2.x + 40 + i * 5, y: b2.y + 170, id: 2 });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [A(0)] });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [A(0), B(0)] });
+    for (let i = 1; i < 10; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [A(i), B(i)] });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [A(9)] });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await sleep(200);
+    const two = await ph.evaluate(() => { const M = window.Seal._t.M; return { n: M.strokes.length, ys: M.strokes.flatMap(s => s.p.map(p => p[1])) }; });
+    ok(two.n === 1 && Math.max(...two.ys) - Math.min(...two.ys) < 0.05, `서명 그리기: 두 손가락이 닿아도 처음 손가락의 선만 이어져요 ${two.n} ${Math.min(...two.ys).toFixed(2)}~${Math.max(...two.ys).toFixed(2)}`);
+    // 이름을 바꾸고 바로 누르면 바뀐 이름의 도장을 받아요
+    await ph.click('#mkTabSeal'); await sleep(200);
+    await ph.$eval('#mkText', e => { e.value = '홍길동'; e.dispatchEvent(new Event('input')); }); await sleep(1500);
+    await ph.$eval('#mkText', e => { e.value = '김나래'; e.dispatchEvent(new Event('input')); });
+    const offNow = await ph.$eval('#mkPng', b => b.disabled);
+    await ph.evaluate(() => document.getElementById('mkPng').disabled = false); await ph.click('#mkPng'); await sleep(1500);
+    ok(offNow && await lastFile(ph, /^도장_김나래\.png$/), '도장 만들기: 이름을 바꾸면 바로 버튼을 끄고, 눌러도 바뀐 이름으로 만들어요');
+    // 떠나면 지워요: 적은 이름, 그린 서명, 준비해 둔 그림
+    await ph.click('#mkUse'); await sleep(600);
+    await ph.evaluate(() => { location.hash = '#home'; }); await sleep(400);
+    await ph.evaluate(() => { location.hash = '#sign'; }); await sleep(600);
+    const gone = await ph.evaluate(() => ({ text: document.getElementById('mkText').value, strokes: window.Seal._t.M.strokes.length, img: window.Sign._t.S.img, held: document.getElementById('sgHeld').hidden, open: document.getElementById('mkDlg').open }));
+    ok(gone.text === '' && gone.strokes === 0 && !gone.img && gone.held && !gone.open, `도장 만들기: 다른 화면으로 가면 적은 이름, 서명, 준비한 그림을 지워요 ${JSON.stringify(gone)}`);
+    ok(!pg.log.outside.length && !ph.log.outside.length, '도장 만들기: 글꼴을 포함해 아무것도 밖에서 받거나 보내지 않아요');
+  }
+
   // 문서 비교: 한글(hwpx)끼리, 한글과 Word
   {
     const cmp = async (a, c) => {

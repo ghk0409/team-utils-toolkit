@@ -107,6 +107,9 @@
     const okScope = (() => { try { return targets().length > 0; } catch { return false; } })();
     $('sgGo').disabled = !(SG.bytes && S.img && okScope);
     $('sgMain').hidden = !SG.bytes;
+    $('sgMakeCard').hidden = !!SG.bytes;
+    $('sgHeld').hidden = !(S.img && !SG.bytes);
+    if (S.img && !SG.bytes) $('sgHeld').textContent = `${S.img.name}을(를) 준비해 뒀어요. PDF를 넣으면 바로 놓을 수 있어요.`;
   }
   function targets() {
     const v = $('sgScope').value, n = SG.pages;
@@ -185,7 +188,23 @@
     say('sgMsg', `${name}로 받았어요. ${snap.list.length === 1 ? `${snap.list[0] + 1}쪽에` : `${snap.list.length}쪽에`} 넣었어요.`, 'ok');
   }));
 
+  // 도장·서명 만들기(seal.js)에서 만든 투명 PNG를 써요. PDF가 아직 없어도 기억해 뒀다가 PDF를 넣으면 놓아요.
+  async function useMade(file) {
+    if (window.More.busy?.()) { toast('지금 하는 일이 끝난 뒤에 바꿔 주세요'); return; }
+    S.wmm = /^도장_/.test(file.name) ? 20 : 45;
+    await setImage(file, false);
+    say('sgMsg', SG.bytes ? '만든 그림을 넣었어요. 미리보기에서 끌어 자리를 잡아 주세요.' : '');
+    ready();
+  }
+  // 준비해 둔 도장·서명 그림을 잊어요(도장·서명 넣기를 떠날 때). 넣은 PDF와 받은 파일은 그대로예요.
+  function forget() {
+    if (S.img) URL.revokeObjectURL(S.img.url);
+    S.img = null; $('sgBoxImg').removeAttribute('src'); $('sgBox').hidden = true;
+    $('sgImgBar').hidden = true; $('sgImgDrop').hidden = false; $('sgImgName').textContent = $('sgImgMeta').textContent = '';
+    say('sgMsg', ''); ready();
+  }
   window.Sign = {
+    useMade, forget,
     open: f => (/\.(png|jpe?g)$/i.test(f.name) || /^image\//.test(f.type)) ? takeImage(f) : SG.many([f]),
     show: () => { ready(); if (SG.bytes) draw(); },
     _t: { place, toPage, S }
