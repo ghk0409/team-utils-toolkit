@@ -63,9 +63,11 @@ const fillIcons = (root = document) => root.querySelectorAll('[data-i]').forEach
 let toastT;
 function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('on'), 3200); }
 // 안내 글을 문장마다 .sen으로 감싸요. 한 줄에 다 안 들어가면 문장 단위로 다음 줄로 내려가요(styles.css "안내 글 줄바꿈").
-const SEN = /(?<=[.?!…][)"'”’]?)\s+(?=\S)/;
+// 뒤쪽 찾기((?<=…))는 Safari 16.4 전에서 파일 전체를 못 읽게 하므로, 문장 끝 부호를 잡아 두고 다시 붙여요.
+const SEN = /([.?!…][)"'”’]?)\s+(?=\S)/;
 function sentences(el, t) {
-  const parts = String(t || '').trim().split(SEN);
+  const raw = String(t || '').trim().split(SEN), parts = [];
+  for (let i = 0; i < raw.length; i += 2) parts.push(raw[i] + (raw[i + 1] || ''));
   if (parts.length < 2) { el.textContent = t || ''; return; }
   el.replaceChildren(...parts.flatMap((p, i) => { const s = document.createElement('span'); s.className = 'sen'; s.textContent = p; return i ? [document.createTextNode(' '), s] : [s]; }));
 }

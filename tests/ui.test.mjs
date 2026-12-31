@@ -514,8 +514,8 @@ try {
       ok(worst.em <= 34.5, `안내 글 줄바꿈 ${w}px: 안내·알림 글은 한 줄이 34em(한글 34자 안팎)을 넘지 않아요 ${JSON.stringify(worst)}`);
     }
     const sp = pages.at(-1);
-    const sen = await sp.evaluate(() => { const el = document.createElement('p'); document.body.append(el); TK.sentences(el, '파일을 받았어요. 1.5MB예요! "확인"을 눌러 주세요.'); const r = { n: el.querySelectorAll('.sen').length, text: el.textContent }; el.remove(); return r; });
-    ok(sen.n === 3 && sen.text === '파일을 받았어요. 1.5MB예요! "확인"을 눌러 주세요.', `안내 글 줄바꿈: 문장마다 감싸고 글은 그대로예요 ${JSON.stringify(sen)}`);
+    const sen = await sp.evaluate(() => { const el = document.createElement('p'); document.body.append(el); TK.sentences(el, '보고서_v2.1.pdf를 받았어요. 3.5MB예요! "확인"을 눌러 주세요.'); const r = { n: el.querySelectorAll('.sen').length, text: el.textContent, first: el.querySelector('.sen')?.textContent }; el.remove(); return r; });
+    ok(sen.n === 3 && sen.text === '보고서_v2.1.pdf를 받았어요. 3.5MB예요! "확인"을 눌러 주세요.' && sen.first === '보고서_v2.1.pdf를 받았어요.', `안내 글 줄바꿈: 문장마다 감싸고 글은 그대로예요 ${JSON.stringify(sen)}`);
   }
   // 어두운 화면: 서명 손글씨체 이름이 버튼 바탕과 대비가 충분해요
   {
