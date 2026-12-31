@@ -768,6 +768,7 @@
     $('lkGo').disabled = !(LK.bytes && pw && !bad && same && $('lkOk').checked);
   }
   ['lkPw', 'lkPw2'].forEach(id => $(id).addEventListener('input', lkCheck));
+  $('lkForm').addEventListener('submit', e => { e.preventDefault(); if (!$('lkGo').disabled) $('lkGo').click(); });
   $('lkOk').addEventListener('change', lkCheck);
   $('lkShow').addEventListener('change', e => { $('lkPw').type = $('lkPw2').type = e.target.checked ? 'text' : 'password'; });
   function lkClear() { $('lkPw').value = $('lkPw2').value = ''; $('lkShow').checked = false; $('lkPw').type = $('lkPw2').type = 'password'; lkCheck(); }
