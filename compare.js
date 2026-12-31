@@ -1,12 +1,13 @@
 /* 문서 두 개 비교: 옛 판과 새 판에서 바뀐 글자만 보여 줘요.
-   PDF와 Word(.docx)를 이 브라우저 안에서 읽어요. 파일은 밖으로 나가지 않아요.
+   PDF, Word(.docx), 한글(.hwpx)을 이 브라우저 안에서 읽어요. 파일은 밖으로 나가지 않아요.
    줄바꿈, 쪽 나눔, 띄어쓰기 차이는 바뀐 곳으로 치지 않아요. 글자만 비교해요.
    쪽 머리말·꼬리말과 쪽 번호처럼 쪽마다 되풀이되는 줄은 빼고 비교해요. */
 (() => {
   const { $, esc, kb, say, toast, saveFile, baseName, dropZone, placeAll, pdfjs, readBytes, isPdf, fillIcons } = window.TK;
   const S = { a: null, b: null, res: null, cur: -1, busy: false };
   const isDocx = f => /\.docx$/i.test(f.name);
-  const isOldDoc = f => /\.(doc|hwp|hwpx|odt|rtf|pages)$/i.test(f.name);
+  const isHwpx = f => /\.hwpx$/i.test(f.name);
+  const isOldDoc = f => /\.(doc|hwp|odt|rtf|pages)$/i.test(f.name);
 
   /* ---------- 읽기: PDF ---------- */
   const PAGE_NO = /^[-–—\s]*(page\s*)?\d{1,4}(\s*(\/|of|쪽|페이지)\s*\d{1,4})?\s*(쪽|페이지)?[-–—\s]*$/i;
@@ -79,6 +80,16 @@
     });
     return dropped;
   }
+  function dropKnown(pages, known) {
+    const out = []; if (!known.size) return out;
+    pages.forEach((p, pi) => {
+      for (const at of ['top', 'bottom']) {
+        const l = at === 'top' ? p[0] : p[p.length - 1];
+        if (l && known.has(at + '|' + lineKey(l.text))) { at === 'top' ? p.shift() : p.pop(); out.push({ at, text: l.text, page: pi + 1 }); }
+      }
+    });
+    return out;
+  }
   // 뺀 머리말·꼬리말을 줄마다 하나로 줄여요. 쪽마다 달라지는 숫자(쪽 번호 같은 것)만 #로 두고, 나머지 숫자는 그대로 둬요.
   function edgeSummary(dropped) {
     const by = new Map();
@@ -97,7 +108,7 @@
     const keys = new Set([...ea.keys(), ...eb.keys()]);
     for (const k of keys) {
       const a = ea.get(k), b = eb.get(k);
-      if (a && b && a.text === b.text) continue;
+      if (a && b && a.text.replace(/\s+/g, '') === b.text.replace(/\s+/g, '')) continue;   // 띄어쓰기만 다른 것은 같은 것으로 봐요
       res.push({ at: (a || b).at, old: a?.text || '', neu: b?.text || '' });
     }
     // 키는 다르지만 같은 자리에서 한쪽은 빠지고 한쪽은 생긴 줄은 고친 것으로 묶어요(예: 낱말이 바뀐 머리말).
@@ -187,10 +198,51 @@
     return { paras, pages: null };
   }
 
+  /* ---------- 읽기: 한글(.hwpx), 그리고 Word의 머리말·각주 ----------
+     한글 낱말 바꾸기와 같은 읽기 도구(hwpx.js)를 써요. 본문, 표, 글상자, 그림·표 제목은 본문 순서대로, 각주·미주는 맨 뒤에 모아 비교하고,
+     머리말·꼬리말은 PDF와 같은 방식으로 따로 비교해요. 메모와 숨은 설명, 지운 글(변경 기록), 문서 정보는 빼요. */
+  const SKIP_PLACE = new Set(['메모', '숨은 설명', '문서 정보']);
+  const EDGE_PLACE = { '머리말': 'top', '꼬리말': 'bottom' };
+  function sharedDoc(d) {
+    const paras = [], notes = [], edges = new Map();
+    for (const p of d.paras) {
+      if (p.meta || SKIP_PLACE.has(p.place)) continue;
+      const text = p.units.filter(u => !u.del).map(u => u.ch === '\uFFFC' ? ' ' : u.ch).join('').replace(/\s+/g, ' ').trim();
+      if (!text) continue;
+      const at = EDGE_PLACE[p.place];
+      if (at) { const k = at + '|' + lineKey(text); if (!edges.has(k)) edges.set(k, { at, text }); continue; }
+      // 각주·미주는 문서마다 놓이는 자리가 달라서(한글은 본문 안, Word는 따로, PDF는 쪽 아래) 맨 뒤에 모아 비교해요.
+      (p.place === '각주' || p.place === '미주' ? notes : paras).push({ text, page: null, place: p.place });
+    }
+    return { paras: [...paras, ...notes], pages: null, edges };
+  }
+  const HWPX_ERR = {
+    locked: '암호나 배포용 잠금이 걸린 한글 문서예요. 한글에서 잠금을 풀고 저장한 뒤 넣어 주세요.',
+    signed: '전자 서명된 한글 문서는 읽지 않아요. 서명 전 문서나 PDF로 넣어 주세요.',
+    notzip: '한글(HWPX) 문서로 읽지 못했어요. 한글에서 HWPX로 다시 저장해 넣어 주세요.'
+  };
+  async function readHwpx(file) {
+    const H = window.Hwpx?._t; if (!H) throw new Error('한글 문서를 읽는 도구를 불러오지 못했어요. 새로 고쳐 주세요.');
+    let d;
+    try { d = await H.load(new Uint8Array(await file.arrayBuffer())); }
+    catch (e) { throw new Error(`${file.name}: ${HWPX_ERR[e.code] || HWPX_ERR.notzip}`); }
+    return sharedDoc(d);
+  }
+  async function readWord(file) {
+    // 머리말·꼬리말·각주까지 읽는 공유 도구를 먼저 쓰고, 못 쓰면 본문만 읽는 예전 방법으로 읽어요.
+    const H = window.Hwpx?._t;
+    if (H?.loadDocx) {
+      const buf = new Uint8Array(await file.arrayBuffer());
+      if (buf[0] === 0xd0 && buf[1] === 0xcf) throw new Error('암호가 걸린 Word 문서는 열 수 없어요. Word에서 암호를 풀고 저장한 뒤 넣어 주세요.');
+      try { return sharedDoc(await H.loadDocx(buf)); } catch (e) { if (e.code === 'signed' || e.code === 'locked') throw new Error(`${file.name}: ${HWPX_ERR[e.code].replace('한글', 'Word').replace('HWPX', 'DOCX')}`); }
+    }
+    return readDocx(file);
+  }
   async function readDoc(file, onPage) {
     if (isPdf(file)) { const bytes = await readBytes(file); return { ...(await readPdf(file, bytes, onPage)), kind: 'pdf' }; }
-    if (isDocx(file)) return { ...(await readDocx(file)), kind: 'docx' };
-    throw new Error('PDF나 Word(.docx) 문서만 비교할 수 있어요.');
+    if (isDocx(file)) return { ...(await readWord(file)), kind: 'docx' };
+    if (isHwpx(file)) return { ...(await readHwpx(file)), kind: 'hwpx' };
+    throw new Error('PDF, Word(.docx), 한글(.hwpx) 문서만 비교할 수 있어요.');
   }
 
   /* ---------- 비교 ---------- */
@@ -293,7 +345,7 @@
   const text = (D, i0, i1) => { let s = ''; for (let i = i0; i < i1; i++) s += (i > i0 && (D.sp[i] || D.p[i] !== D.p[i - 1]) ? ' ' : '') + D.t[i]; return s; };
   const where = (doc, D, i) => { const pi = D.p[Math.min(i, D.p.length - 1)] ?? 0, pa = doc.paras[pi]; return pa?.page ? `${pa.page}쪽` : `${pi + 1}번째 문단`; };
   function kindOf(k) { return k.a1 === k.a0 ? 'add' : k.b1 === k.b0 ? 'del' : 'chg'; }
-  const NOT_COMPARED = '비교하지 않은 것: 그림과 사진, 도형, 글자 모양(굵기·색·크기), 표의 칸 나눔(칸 글은 순서대로 비교해요), 주석과 메모, 쪽 번호. Word 문서는 머리말·꼬리말, 각주, 바뀐 내용 추적 기록도 비교하지 않아요.';
+  const NOT_COMPARED = '비교하지 않은 것: 그림과 사진, 도형, 글자 모양(굵기·색·크기), 표의 칸 나눔(칸 글은 순서대로 비교해요), 메모와 숨은 설명, 쪽 번호, 지운 글(변경 기록), 문서 정보. 한글·Word 문서의 머리말·꼬리말은 따로 비교하고, 각주·미주는 문서 맨 뒤에 모아 비교해요. PDF와 한글·Word처럼 종류가 다른 두 문서는 각주 자리와 줄 나눔이 달라 바뀐 곳이 더 나올 수 있어요.';
   const KIND = { add: '더한 곳', del: '뺀 곳', chg: '고친 곳' };
 
   function render() {
@@ -385,8 +437,9 @@
 
   /* ---------- 파일 넣기 ---------- */
   function slot(side, f) {
-    if (isOldDoc(f)) { toast(/\.hwpx?$/i.test(f.name) ? '한글(HWP) 문서는 아직 읽을 수 없어요. 한글에서 PDF로 저장해서 넣어 주세요' : '예전 Word(.doc) 같은 문서는 읽을 수 없어요. "문서를 PDF로"에서 PDF로 바꿔서 넣어 주세요'); return; }
-    if (!isPdf(f) && !isDocx(f)) { toast('PDF나 Word(.docx) 문서만 비교할 수 있어요'); return; }
+    if (S.busy) { toast('비교가 끝난 뒤에 다른 파일을 넣어 주세요'); return; }   // 비교하는 동안 파일이 바뀌면 결과가 섞여요
+    if (isOldDoc(f)) { toast(/\.hwp$/i.test(f.name) ? '예전 한글(.hwp) 문서는 읽을 수 없어요. 한글에서 HWPX로 저장해서 넣어 주세요' : '예전 Word(.doc) 같은 문서는 읽을 수 없어요. Word에서 .docx로 저장해서 넣어 주세요'); return; }
+    if (!isPdf(f) && !isDocx(f) && !isHwpx(f)) { toast('PDF, Word(.docx), 한글(.hwpx) 문서만 비교할 수 있어요'); return; }
     S[side] = { file: f, doc: null }; S.res = null; $('cmOut').hidden = true; say('cmMsg', ''); $('cmScan').hidden = true;
     paint();
   }
@@ -395,7 +448,7 @@
       const s = S[side], box = $(side === 'a' ? 'cpA' : 'cpB');
       box.classList.toggle('has', !!s);
       box.querySelector('.cmname').textContent = s ? s.file.name : '';
-      box.querySelector('.cmmeta').textContent = s ? `${isPdf(s.file) ? 'PDF' : 'Word'} · ${kb(s.file.size)}` : '';
+      box.querySelector('.cmmeta').textContent = s ? `${isPdf(s.file) ? 'PDF' : isHwpx(s.file) ? '한글' : 'Word'} · ${kb(s.file.size)}` : '';
     }
     $('cmGo').disabled = !(S.a && S.b) || S.busy;
     $('cmSwap').disabled = !(S.a || S.b) || S.busy;
@@ -408,7 +461,7 @@
   dropZone($('cmDropA'), $('cmFileA'), fs => fs[0] && slot('a', fs[0]));
   dropZone($('cmDropB'), $('cmFileB'), fs => fs[0] && slot('b', fs[0]));
   document.querySelectorAll('#v-compare [data-swap]').forEach(inp => inp.addEventListener('change', () => { const f = inp.files[0]; inp.value = ''; f && slot(inp.dataset.swap, f); }));
-  $('cmSwap').addEventListener('click', () => { [S.a, S.b] = [S.b, S.a]; S.res = null; $('cmOut').hidden = true; paint(); });
+  $('cmSwap').addEventListener('click', () => { if (S.busy) return; [S.a, S.b] = [S.b, S.a]; S.res = null; $('cmOut').hidden = true; paint(); });
 
   $('cmGo').addEventListener('click', async () => {
     if (!S.a || !S.b || S.busy) return;
@@ -426,7 +479,10 @@
       }
       const pdfs = [S.a.doc, S.b.doc].filter(d => d.lines);
       if (pdfs.length) {
-        const keys = new Set(pdfs.flatMap(d => [...repeatKeys(d.lines)])); pdfs.forEach(d => { d.edges = edgeSummary(dropRepeats(d.lines, keys)); });
+        const keys = new Set(pdfs.flatMap(d => [...repeatKeys(d.lines)]));
+        // 한글·Word 쪽에서 머리말·꼬리말로 읽은 글이 PDF 쪽 맨 위나 맨 아래 줄에 있으면, PDF에서도 머리말·꼬리말로 봐요(한 쪽짜리 PDF도요).
+        const known = new Set([S.a.doc, S.b.doc].filter(d => !d.lines && d.edges).flatMap(d => [...d.edges.keys()]));
+        pdfs.forEach(d => { d.edges = edgeSummary([...dropRepeats(d.lines, keys), ...dropKnown(d.lines, known)]); });
         pdfs.forEach(d => { d.paras = pdfParas(d.lines); delete d.lines; });
         resolveJoins([S.a.doc, S.b.doc]);
       }

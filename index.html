@@ -342,18 +342,18 @@
  <div class="page">
  <nav class="crumb" aria-label="위치"><a href="#home" class="back"><span data-i="back"></span>홈으로</a></nav>
  <div class="th">
-  <div class="ph"><span class="pico" style="margin-top:20px"><span data-i="doc"></span></span><h1>문서 비교</h1><p class="lead">계약서나 보고서의 옛 판과 새 판을 넣으면 바뀐 글자만 표시해요. 줄바꿈과 쪽 나눔이 달라진 것은 바뀐 곳으로 치지 않아요.</p></div>
+  <div class="ph"><span class="pico" style="margin-top:20px"><span data-i="doc"></span></span><h1>문서 비교</h1><p class="lead">계약서나 보고서, 공고문의 옛 판과 새 판을 넣으면 바뀐 글자만 표시해요. PDF, Word, 한글(HWPX)을 받아요. 줄바꿈과 쪽 나눔이 달라진 것은 바뀐 곳으로 치지 않아요.</p></div>
   <div class="acts"><span class="badge ok"><span data-i="lock"></span>브라우저에서 처리</span></div>
  </div>
  <div class="cmpair">
   <div class="cmslot" id="cpA">
-   <label class="drop" id="cmDropA"><input type="file" id="cmFileA" accept="application/pdf,.pdf,.docx"><span class="dico" data-i="upload"></span><b>옛 판</b><span class="dsub">PDF나 Word(.docx)를 놓거나 골라 주세요</span></label>
-   <div class="cmfile"><span class="cmtag">옛 판</span><span class="ficon" data-i="doc"></span><span class="nm"><b class="cmname"></b><span class="cmmeta"></span></span><label class="btn ghost sm">다른 파일<input type="file" accept="application/pdf,.pdf,.docx" data-swap="a"></label></div>
+   <label class="drop" id="cmDropA"><input type="file" id="cmFileA" accept="application/pdf,.pdf,.docx,.hwpx"><span class="dico" data-i="upload"></span><b>옛 판</b><span class="dsub">PDF, Word(.docx), 한글(.hwpx)을 놓거나 골라 주세요</span></label>
+   <div class="cmfile"><span class="cmtag">옛 판</span><span class="ficon" data-i="doc"></span><span class="nm"><b class="cmname"></b><span class="cmmeta"></span></span><label class="btn ghost sm">다른 파일<input type="file" accept="application/pdf,.pdf,.docx,.hwpx" data-swap="a"></label></div>
   </div>
   <button type="button" class="btn ghost sm cmswap" id="cmSwap" aria-label="옛 판과 새 판 서로 바꾸기" title="옛 판과 새 판 서로 바꾸기">⇄</button>
   <div class="cmslot" id="cpB">
-   <label class="drop" id="cmDropB"><input type="file" id="cmFileB" accept="application/pdf,.pdf,.docx"><span class="dico" data-i="upload"></span><b>새 판</b><span class="dsub">PDF나 Word(.docx)를 놓거나 골라 주세요</span></label>
-   <div class="cmfile"><span class="cmtag new">새 판</span><span class="ficon" data-i="doc"></span><span class="nm"><b class="cmname"></b><span class="cmmeta"></span></span><label class="btn ghost sm">다른 파일<input type="file" accept="application/pdf,.pdf,.docx" data-swap="b"></label></div>
+   <label class="drop" id="cmDropB"><input type="file" id="cmFileB" accept="application/pdf,.pdf,.docx,.hwpx"><span class="dico" data-i="upload"></span><b>새 판</b><span class="dsub">PDF, Word(.docx), 한글(.hwpx)을 놓거나 골라 주세요</span></label>
+   <div class="cmfile"><span class="cmtag new">새 판</span><span class="ficon" data-i="doc"></span><span class="nm"><b class="cmname"></b><span class="cmmeta"></span></span><label class="btn ghost sm">다른 파일<input type="file" accept="application/pdf,.pdf,.docx,.hwpx" data-swap="b"></label></div>
   </div>
  </div>
  <div class="act"><p class="msg" id="cmMsg" aria-live="polite"></p><button class="btn pri" id="cmGo" disabled>비교하기</button></div>
@@ -367,7 +367,7 @@
     <button type="button" class="btn ghost sm" id="cmTxt">목록 TXT 받기</button></div>
   </div>
   <div class="cmedge" id="cmEdge" hidden><h4>머리말·꼬리말에서 바뀐 것</h4><ul id="cmEdgeList"></ul></div>
-  <p class="fine cmnot"><b>비교하지 않은 것:</b> 그림과 사진, 도형, 글자 모양(굵기·색·크기), 표의 칸 나눔(칸 글은 순서대로 비교해요), 주석과 메모, 쪽 번호. Word 문서는 머리말·꼬리말, 각주, 바뀐 내용 추적 기록도 비교하지 않아요.</p>
+  <p class="fine cmnot"><b>비교하지 않은 것:</b> 그림과 사진, 도형, 글자 모양(굵기·색·크기), 표의 칸 나눔(칸 글은 순서대로 비교해요), 메모와 숨은 설명, 쪽 번호, 지운 글(변경 기록), 문서 정보. 한글·Word 문서의 머리말·꼬리말은 따로 비교하고, 각주·미주는 문서 맨 뒤에 모아 비교해요. PDF와 한글·Word처럼 종류가 다른 두 문서는 각주 자리와 줄 나눔이 달라 바뀐 곳이 더 나올 수 있어요.</p>
   <div class="cmbody">
    <ol class="cmlist" id="cmList" aria-label="바뀐 곳 목록"></ol>
    <div class="cmview" id="cmView" tabindex="0" aria-label="새 판 글. 바뀐 곳이 표시돼 있어요"></div>

@@ -219,6 +219,37 @@ try {
     } else ok(sent || /설정되지 않았어요/.test(await pg.$eval('#fbMsg', e => e.textContent)), '의견: 보내기를 눌렀어요(이 서버는 의견 폴더가 없어요)');
   }
 
+  // 문서 비교: 한글(hwpx)끼리, 한글과 Word
+  {
+    const cmp = async (a, c) => {
+      pg = await open('#compare');
+      await (await pg.$('#cmFileA')).uploadFile(path.join(OUT, a)); await (await pg.$('#cmFileB')).uploadFile(path.join(OUT, c)); await sleep(300);
+      await pg.click('#cmGo'); await waitText(pg, '#cmMsg', /표시했어요|err|바뀐 곳이 없|찾지 못/, 30000); await sleep(400);
+      return pg.evaluate(() => ({ msg: document.getElementById('cmMsg').textContent, list: [...document.querySelectorAll('#cmList li')].map(l => l.innerText.replace(/\s+/g, ' ')), edge: document.getElementById('cmEdge').hidden ? '' : document.getElementById('cmEdgeList').innerText, sum: document.getElementById('cmSum').innerText, view: document.getElementById('cmView').innerText, meta: [...document.querySelectorAll('.cmmeta')].map(e => e.textContent) }));
+    };
+    let r = await cmp('cmp_v1.hwpx', 'cmp_v2.hwpx');
+    const all = r.list.join(' | ');
+    ok(r.meta.every(m => /^한글/.test(m)) && /2월 10일|10/.test(all) && /5천만/.test(all) && /누리집/.test(all), `문서 비교 한글: 본문, 표, 각주에서 바뀐 곳을 찾아요 ${all}`);
+    ok(/수정/.test(r.edge), `문서 비교 한글: 머리말이 바뀐 것을 따로 알려 줘요 ${r.edge}`);
+    ok(!/법무|지운 글/.test(all + r.view), '문서 비교 한글: 메모와 지운 글(변경 기록)은 비교하지 않아요');
+    ok(await pg.$$eval('#cmView ins, #cmView del', l => l.filter(e => e.getBoundingClientRect().height > 0).length) > 0, '문서 비교 한글: 바뀐 곳이 화면에 보여요');
+    r = await cmp('cmp_v1.hwpx', 'cmp_v1.docx');
+    ok(r.list.length === 0 && !r.edge && /Word/.test(r.meta[1]), `문서 비교: 같은 내용의 한글과 Word는 바뀐 곳이 없어요 ${r.list.join(' | ')} ${r.edge} ${r.msg}`);
+    // 비교하는 동안 다른 파일을 넣어도 결과가 섞이지 않아요
+    pg = await open('#compare');
+    await (await pg.$('#cmFileA')).uploadFile(path.join(OUT, 'cmp_v1.hwpx')); await (await pg.$('#cmFileB')).uploadFile(path.join(OUT, 'cmp_v2.hwpx'));
+    await pg.evaluate(() => { document.getElementById('cmGo').click(); });
+    await (await pg.$('#cmFileB')).uploadFile(path.join(OUT, 'cmp_v1.docx'));
+    await waitText(pg, '#cmMsg', /표시했어요|err/, 20000); await sleep(300);
+    ok(/cmp_v2\.hwpx/.test(await pg.$eval('#cpB .cmname', e => e.textContent)) && /5천만/.test(await pg.$eval('#cmList', e => e.innerText)), '문서 비교: 비교하는 동안 넣은 파일은 받지 않아서 결과가 섞이지 않아요');
+    pg = await open('#compare');
+    await (await pg.$('#cmFileA')).uploadFile(path.join(OUT, 'locked.hwpx')); await (await pg.$('#cmFileB')).uploadFile(path.join(OUT, 'cmp_v2.hwpx'));
+    await pg.click('#cmGo'); await waitText(pg, '#cmMsg', /err/, 15000);
+    ok(/잠금/.test(await pg.$eval('#cmMsg', e => e.textContent)), '문서 비교: 잠긴 한글 문서는 이유를 알려 줘요');
+    await (await pg.$('#cmFileA')).uploadFile(path.join(OUT, 'old.hwp')); await sleep(400);
+    ok(/HWPX로 저장/.test(await pg.$eval('#toast', e => e.textContent)), '문서 비교: 예전 .hwp는 HWPX로 저장하라고 알려 줘요');
+  }
+
   // 휴대폰 폭: 옆으로 밀리지 않아요.
   for (const h of ['', '#redact', '#stamp-mark', '#qr']) {
     const ph = await open(h, { w: 390, h: 844, touch: true });

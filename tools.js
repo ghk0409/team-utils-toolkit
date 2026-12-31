@@ -58,10 +58,10 @@ window.TOOLKIT = {
         { name: '글자 인식', lines: ['스캔본도', '검색되게'], lead: '스캔한 PDF나 사진에서 한국어와 영어를 읽어요. 겉모습은 그대로 두고 검색과 복사만 되게 해요.', tags: ['한국어·영어', 'TXT로도', '브라우저 안'], act: 1 }
       ], views: ['compress', 'ocr'] },
     { id: 'review', name: '살펴보기', color: '#2f9e44', ink: '#ffffff', lines: ['두 판에서', '바뀐 곳만'], stage: 'review',
-      lead: '두 판에서 바뀐 곳을 찾고, PDF 속 표를 엑셀로 꺼내요.', tags: ['PDF, Word', '브라우저 안'],
-      acts: [{ href: '#compare', label: '이 두 파일 비교하기', idle: '문서 비교 열기', takes: ['pdf', 'office'], min: 2 }, { href: '#table', label: '이 PDF의 표를 엑셀로', idle: '표를 엑셀로 열기', takes: ['pdf'] }],
+      lead: '두 판에서 바뀐 곳을 찾고, PDF 속 표를 엑셀로 꺼내요.', tags: ['PDF, Word, 한글', '브라우저 안'],
+      acts: [{ href: '#compare', label: '이 두 파일 비교하기', idle: '문서 비교 열기', takes: ['pdf', 'office', 'hwpx'], only: /\.(pdf|docx|hwpx)$/i, min: 2 }, { href: '#table', label: '이 PDF의 표를 엑셀로', idle: '표를 엑셀로 열기', takes: ['pdf'] }],
       steps: [
-        { name: '문서 비교', lines: ['두 판에서', '바뀐 곳만'], lead: '계약서나 보고서의 옛 판과 새 판을 넣으면 바뀐 글자만 표시해요. 줄바꿈과 쪽 나눔이 달라진 것은 바뀐 곳으로 치지 않아요.', tags: ['PDF, Word', '바뀐 곳 목록', '브라우저 안'], act: 0 },
+        { name: '문서 비교', lines: ['두 판에서', '바뀐 곳만'], lead: '계약서나 보고서의 옛 판과 새 판을 넣으면 바뀐 글자만 표시해요. 줄바꿈과 쪽 나눔이 달라진 것은 바뀐 곳으로 치지 않아요.', tags: ['PDF, Word, 한글', '바뀐 곳 목록', '브라우저 안'], act: 0 },
         { name: '표를 엑셀로', lines: ['PDF 속 표는', '엑셀로'], lead: 'PDF 안의 표를 찾아 칸마다 꺼내요. 미리보기에서 확인하고 고친 뒤 엑셀로 받아요. 숫자는 숫자로, 0으로 시작하는 코드는 글로 들어가요.', tags: ['XLSX, CSV', '합친 칸', '여러 쪽 표'], act: 1 }
       ], views: ['compare', 'table'] },
     { id: 'image', name: '그림으로', color: '#ffcc00', ink: '#1d1d1f', lines: ['쪽은 그림으로', '빼내고'], stage: 'image',
@@ -109,9 +109,9 @@ window.TOOLKIT = {
       keys: 'pdf watermark page number stamp 워터마크 쪽번호 페이지번호 대외비 초안 도장' },
     { id: 'redact', cat: 'doc', icon: 'shield', name: '개인정보 가리기', takes: 'pdf', also: ['hwpx', 'office'], where: 'browser', status: 'ready',
       desc: 'PDF, 한글(HWPX), Word(DOCX)에서 이름·연락처·주민번호·계좌·카드번호를 가리고, 가린 글자를 파일에서 지워 원문이 남지 않게 해요.', keys: 'pdf hwpx hwp 한글 한컴 word docx 워드 redact 마스킹 가리기 지우기 개인정보 주민번호 전화번호 계좌번호 카드번호 사업자등록번호 검은 칠 비식별' },
-    { id: 'compare', cat: 'doc', icon: 'doc', name: '문서 비교', takes: 'pdf', where: 'browser', status: 'ready',
-      desc: '옛 판과 새 판에서 바뀐 글자만 표시해요. PDF와 Word(.docx)를 받아요.',
-      keys: 'compare diff 비교 대조 차이 바뀐 곳 변경 계약서 보고서 버전 판 redline 수정 사항' },
+    { id: 'compare', cat: 'doc', icon: 'doc', name: '문서 비교', takes: 'pdf', also: ['office', 'hwpx'], where: 'browser', status: 'ready',
+      desc: '옛 판과 새 판에서 바뀐 글자만 표시해요. PDF, Word(.docx), 한글(.hwpx)을 받아요.',
+      keys: 'compare diff 비교 대조 차이 바뀐 곳 변경 계약서 보고서 공고문 버전 판 redline 수정 사항 hwpx 한글 한컴' },
     { id: 'table', cat: 'doc', icon: 'doc', name: 'PDF 표를 엑셀로', takes: 'pdf', where: 'browser', status: 'ready',
       desc: 'PDF 안의 표를 찾아 엑셀(XLSX)이나 CSV로 받아요. 받기 전에 미리보기에서 고칠 수 있어요.',
       keys: 'table excel xlsx csv 표 엑셀 스프레드시트 시트 추출 꺼내기 변환 tabula' },
