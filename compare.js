@@ -437,6 +437,7 @@
 
   /* ---------- 파일 넣기 ---------- */
   function slot(side, f) {
+    if (S.busy) { toast('비교가 끝난 뒤에 다른 파일을 넣어 주세요'); return; }   // 비교하는 동안 파일이 바뀌면 결과가 섞여요
     if (isOldDoc(f)) { toast(/\.hwp$/i.test(f.name) ? '예전 한글(.hwp) 문서는 읽을 수 없어요. 한글에서 HWPX로 저장해서 넣어 주세요' : '예전 Word(.doc) 같은 문서는 읽을 수 없어요. Word에서 .docx로 저장해서 넣어 주세요'); return; }
     if (!isPdf(f) && !isDocx(f) && !isHwpx(f)) { toast('PDF, Word(.docx), 한글(.hwpx) 문서만 비교할 수 있어요'); return; }
     S[side] = { file: f, doc: null }; S.res = null; $('cmOut').hidden = true; say('cmMsg', ''); $('cmScan').hidden = true;
@@ -460,7 +461,7 @@
   dropZone($('cmDropA'), $('cmFileA'), fs => fs[0] && slot('a', fs[0]));
   dropZone($('cmDropB'), $('cmFileB'), fs => fs[0] && slot('b', fs[0]));
   document.querySelectorAll('#v-compare [data-swap]').forEach(inp => inp.addEventListener('change', () => { const f = inp.files[0]; inp.value = ''; f && slot(inp.dataset.swap, f); }));
-  $('cmSwap').addEventListener('click', () => { [S.a, S.b] = [S.b, S.a]; S.res = null; $('cmOut').hidden = true; paint(); });
+  $('cmSwap').addEventListener('click', () => { if (S.busy) return; [S.a, S.b] = [S.b, S.a]; S.res = null; $('cmOut').hidden = true; paint(); });
 
   $('cmGo').addEventListener('click', async () => {
     if (!S.a || !S.b || S.busy) return;

@@ -235,6 +235,13 @@ try {
     ok(await pg.$$eval('#cmView ins, #cmView del', l => l.filter(e => e.getBoundingClientRect().height > 0).length) > 0, '문서 비교 한글: 바뀐 곳이 화면에 보여요');
     r = await cmp('cmp_v1.hwpx', 'cmp_v1.docx');
     ok(r.list.length === 0 && !r.edge && /Word/.test(r.meta[1]), `문서 비교: 같은 내용의 한글과 Word는 바뀐 곳이 없어요 ${r.list.join(' | ')} ${r.edge} ${r.msg}`);
+    // 비교하는 동안 다른 파일을 넣어도 결과가 섞이지 않아요
+    pg = await open('#compare');
+    await (await pg.$('#cmFileA')).uploadFile(path.join(OUT, 'cmp_v1.hwpx')); await (await pg.$('#cmFileB')).uploadFile(path.join(OUT, 'cmp_v2.hwpx'));
+    await pg.evaluate(() => { document.getElementById('cmGo').click(); });
+    await (await pg.$('#cmFileB')).uploadFile(path.join(OUT, 'cmp_v1.docx'));
+    await waitText(pg, '#cmMsg', /표시했어요|err/, 20000); await sleep(300);
+    ok(/cmp_v2\.hwpx/.test(await pg.$eval('#cpB .cmname', e => e.textContent)) && /5천만/.test(await pg.$eval('#cmList', e => e.innerText)), '문서 비교: 비교하는 동안 넣은 파일은 받지 않아서 결과가 섞이지 않아요');
     pg = await open('#compare');
     await (await pg.$('#cmFileA')).uploadFile(path.join(OUT, 'locked.hwpx')); await (await pg.$('#cmFileB')).uploadFile(path.join(OUT, 'cmp_v2.hwpx'));
     await pg.click('#cmGo'); await waitText(pg, '#cmMsg', /err/, 15000);
