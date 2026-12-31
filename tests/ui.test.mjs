@@ -243,6 +243,7 @@ try {
     const a = f && opens(f.bytes), b = f && opens(f.bytes, PW), c = f && opens(f.bytes, PW.slice(0, -1));
     ok(/ok\|/.test(msg) && f?.name === 'three_암호.pdf' && a.need && !a.n && b.r && b.n === 3 && !c.r && /\/V 5/.test(Buffer.from(f.bytes).toString('latin1')), `암호 걸기: 받은 파일은 암호 없이는 안 열리고 넣은 암호로만 열려요(AES-256) ${msg}`);
     ok(await pg.$eval('#lkPw', e => e.value === '') && await pg.$eval('#lkPw2', e => e.value === '') && await pg.evaluate(p => !JSON.stringify({ ...localStorage, ...sessionStorage }).includes(p), PW), '암호 걸기: 받은 뒤에는 암호 칸을 비우고 어디에도 저장하지 않아요');
+    ok(await pg.$eval('#lkGo', b => b.disabled && b.textContent.trim() === '암호 걸어 받기'), '암호 걸기: 받은 뒤 칸이 비면 버튼도 꺼져요(빈 칸인데 버튼만 켜져 있지 않아요)');
     // 여러 파일: 같은 암호로 모두 걸어 ZIP으로
     await (await pg.$('#lkSwap')).uploadFile(path.join(OUT, 'three.pdf'), path.join(OUT, 'pii.pdf')); await sleep(1500);
     await pg.type('#lkPw', 'batch-pass-9'); await pg.type('#lkPw2', 'batch-pass-9');
@@ -429,6 +430,12 @@ try {
     const offNow = await ph.$eval('#mkPng', b => b.disabled);
     await ph.evaluate(() => document.getElementById('mkPng').disabled = false); await ph.click('#mkPng'); await sleep(1500);
     ok(offNow && await lastFile(ph, /^도장_김나래\.png$/), '도장 만들기: 이름을 바꾸면 바로 버튼을 끄고, 눌러도 바뀐 이름으로 만들어요');
+    ok(await ph.evaluate(() => { const ex = document.getElementById('mkInEx').getBoundingClientRect(), t = document.createRange(), lab = document.getElementById('mkIn').closest('label'); t.selectNodeContents(lab); const node = [...lab.childNodes].find(n => n.nodeType === 3 && n.textContent.trim()); t.selectNodeContents(node); const r = t.getBoundingClientRect(); return Math.abs((ex.top + ex.height / 2) - (r.top + r.height / 2)) < 2; }), "도장 '인': 예시 글이 옆 글과 같은 높이에 있어요");
+    // 도장 글꼴을 받는 사이에 서명 탭으로 옮겨도, 서명이 없으면 버튼이 켜지지 않아요
+    await ph.$eval('#mkText', e => { e.value = '박서진'; e.dispatchEvent(new Event('input')); }); await sleep(230);
+    await ph.click('#mkTabSig'); await sleep(200); await ph.click('#mkSig .mkmode [data-v=type]'); await ph.$eval('#mkSigText', e => { e.value = ''; e.dispatchEvent(new Event('input')); }); await sleep(2500);
+    ok(await ph.$eval('#mkUse', b => b.disabled) && await ph.$eval('#mkPng', b => b.disabled), '도장 만들기: 도장을 그리는 사이에 서명 탭으로 옮기면 서명 쪽 버튼은 꺼진 채예요');
+    await ph.click('#mkTabSeal'); await sleep(1500);
     // 서명 이름 적기: 한글과 영문 이름을 손글씨체 4가지로 보여 주고, 고른 글씨로 받아요
     await pg.bringToFront();
     {
@@ -492,6 +499,36 @@ try {
     ok(/HWPX로 저장/.test(await pg.$eval('#toast', e => e.textContent)), '문서 비교: 예전 .hwp는 HWPX로 저장하라고 알려 줘요');
   }
 
+  // 안내 글 줄바꿈: 한 줄은 34em 안팎에서 끊고, 문장은 .sen으로 감싸요
+  {
+    const sel = '.fine,.msg,.notice p,.lkwarn p,.callout>span,.why,.foot p';
+    for (const [w, views] of [[1280, ['#lock', '#redact', '#compare', '#youtube', '#convert', '#server']], [390, ['#lock', '#redact']]]) {
+      const wp = await open('#home', { w, h: 900, touch: w < 500 });
+      let worst = { em: 0 };
+      for (const v of views) {
+        await wp.evaluate(v => { location.hash = v; }, v); await sleep(400);
+        await wp.evaluate(() => { const m = document.querySelector('.view:not([hidden]) .msg, [id^=v-]:not([hidden]) .msg'); if (m) TK.say(m.id, '첫 문장은 짧아요. 두 번째 문장은 조금 더 길어서 넓은 화면에서도 한 줄에 다 들어가지 않을 수 있어요. 세 번째 문장이에요.'); });
+        const r = await wp.evaluate(sel => { let m = { em: 0 }; for (const el of document.querySelectorAll(sel)) { if (!el.offsetParent || !el.textContent.trim()) continue; const rg = document.createRange(); rg.selectNodeContents(el); const wmax = Math.max(0, ...[...rg.getClientRects()].map(r => r.width)); const em = wmax / parseFloat(getComputedStyle(el).fontSize); if (em > m.em) m = { em: +em.toFixed(1), id: el.id || el.className, t: el.textContent.slice(0, 30) }; } return m; }, sel);
+        if (r.em > worst.em) worst = { ...r, v };
+      }
+      ok(worst.em <= 34.5, `안내 글 줄바꿈 ${w}px: 안내·알림 글은 한 줄이 34em(한글 34자 안팎)을 넘지 않아요 ${JSON.stringify(worst)}`);
+    }
+    const sp = pages.at(-1);
+    const sen = await sp.evaluate(() => { const el = document.createElement('p'); document.body.append(el); TK.sentences(el, '파일을 받았어요. 1.5MB예요! "확인"을 눌러 주세요.'); const r = { n: el.querySelectorAll('.sen').length, text: el.textContent }; el.remove(); return r; });
+    ok(sen.n === 3 && sen.text === '파일을 받았어요. 1.5MB예요! "확인"을 눌러 주세요.', `안내 글 줄바꿈: 문장마다 감싸고 글은 그대로예요 ${JSON.stringify(sen)}`);
+  }
+  // 어두운 화면: 서명 손글씨체 이름이 버튼 바탕과 대비가 충분해요
+  {
+    const dk = await page(b, { w: 1280, h: 900 }); pages.push(dk);
+    await dk.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: 'dark' }]);
+    await dk.goto(BASE + '#sign', { waitUntil: 'networkidle0' }); await sleep(300);
+    await dk.$eval('#sgMake2', b => b.click()); await sleep(300); await dk.click('#mkTabSig'); await sleep(200); await dk.click('#mkSig .mkmode [data-v=type]'); await sleep(200);
+    const ratio = await dk.$$eval('#mkHand button', l => {
+      const rgb = c => c.match(/[\d.]+/g).slice(0, 3).map(Number), lum = c => rgb(c).map(v => v / 255).map(v => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4).reduce((a, v, i) => a + v * [0.2126, 0.7152, 0.0722][i], 0);
+      return Math.min(...l.map(b => { const a = lum(getComputedStyle(b.querySelectorAll('span')[0]).color), c = lum(getComputedStyle(b).backgroundColor); return (Math.max(a, c) + 0.05) / (Math.min(a, c) + 0.05); }));
+    });
+    ok(ratio >= 4.5, `어두운 화면: 서명 손글씨체 이름 글자 대비가 4.5:1 이상이에요 ${ratio.toFixed(2)}`);
+  }
   // 휴대폰 폭: 옆으로 밀리지 않아요.
   for (const h of ['', '#redact', '#stamp-mark', '#qr', '#lock', '#sign']) {
     const ph = await open(h, { w: 390, h: 844, touch: true });
