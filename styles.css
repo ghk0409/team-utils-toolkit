@@ -533,7 +533,8 @@ body[data-tool] .top .tb .n,body[data-view=home][data-scene]:not([data-scene=""]
 .jump a:active{transform:scale(.96)}
 .jump a.fit{background:var(--c);color:var(--fg)}
 .jump a.fit::before{background:currentColor}
-.jump a.dim{opacity:.45}
+.jump a.dim{opacity:.4;cursor:not-allowed}
+.jump a.dim:hover,.jump a.dim:active{transform:none}
 .hint{margin:30px auto 0;display:grid;justify-items:center;gap:6px;font-size:13px;color:var(--steel)}
 .hint i{width:22px;height:34px;border-radius:12px;box-shadow:inset 0 0 0 2px currentColor;position:relative}
 .hint i::after{content:"";position:absolute;left:50%;top:7px;width:4px;height:7px;margin-left:-2px;border-radius:2px;background:currentColor;animation:wheel 1.6s ease-in-out infinite}

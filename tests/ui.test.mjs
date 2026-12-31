@@ -101,7 +101,7 @@ try {
   // 여러 파일 한 번에: 쪽 번호
   pg = await open('#stamp-num');
   await (await pg.$('#smFile')).uploadFile(path.join(OUT, 'three.pdf'), path.join(OUT, 'pii.pdf'));
-  await pg.waitForFunction(() => !document.getElementById('smBatch').hidden && document.querySelectorAll('#smBatch li').length === 2, { timeout: 15000 }); await sleep(400);
+  await pg.waitForFunction(() => document.querySelectorAll('#smBatch li').length === 2 && !document.getElementById('smMain').hidden, { timeout: 15000 }); await sleep(400);
   ok(await pg.$eval('#smGo', e => e.textContent) === '2개 파일에 쪽 번호 넣어 받기', '여러 파일: 쪽 번호 버튼이 파일 수를 알려 줘요');
   await pg.click('#smGo'); await waitText(pg, '#smMsg', /ZIP으로 받았어요/);
   let z = await lastFile(pg, /\.zip$/), zs = z ? unzip(z.bytes) : [];
@@ -115,7 +115,7 @@ try {
   // 여러 파일 한 번에: 용량 줄이기
   pg = await open('#compress');
   await (await pg.$('#cpFile')).uploadFile(path.join(OUT, 'photo.pdf'), path.join(OUT, 'three.pdf'));
-  await pg.waitForFunction(() => document.querySelectorAll('#cpBatch li').length === 2, { timeout: 15000 });
+  await pg.waitForFunction(() => document.querySelectorAll('#cpBatch li').length === 2 && !document.getElementById('cpMain').hidden, { timeout: 15000 });
   await pg.click('#cpGo'); await waitText(pg, '#cpMsg', /ZIP으로 받았어요|받을 파일이 없어요/, 90000);
   z = await lastFile(pg, /\.zip$/); zs = z ? unzip(z.bytes) : [];
   ok(zs.length === 1 && zs[0].name === 'photo_줄임.pdf' && zs[0].bytes.length < fs.statSync(path.join(OUT, 'photo.pdf')).size / 2, `여러 파일: 사진 PDF는 줄이고 ${zs.map(f => f.name + ' ' + f.bytes.length)}`);
@@ -165,6 +165,30 @@ try {
   await pg.click('#smGo'); await waitText(pg, '#smMsg', /ZIP으로 받았어요/);
   await pg.select('#smFmt', 'of'); await sleep(400);
   ok(!(await pg.$('#smBatch [data-bq=zip]')) && await pg.$$eval('#smBatch li.bq-done', l => l.length) === 0, '여러 파일: 설정을 바꾸면 예전 설정으로 만든 결과는 지워요');
+
+  // 첫 화면: 올린 파일로 못 쓰는 바로 가기 알약은 흐리고 눌리지 않아요
+  pg = await open('#home');
+  const pill = (name) => pg.$$eval('#jump a', (l, n) => { const a = l.find(x => x.textContent === n); return a && { dim: a.classList.contains('dim'), dis: a.getAttribute('aria-disabled'), tab: a.getAttribute('tabindex'), title: a.title, label: a.getAttribute('aria-label') }; }, name);
+  ok(await pg.$$eval('#jump a.dim, #jump a[aria-disabled]', l => l.length) === 0, '첫 화면: 아무것도 안 올렸을 때는 모든 알약이 눌려요');
+  ok(await pg.$eval('#urlForm button', e => e.textContent) === '불러오기' && /끌어다 놓아도/.test(await pg.$eval('#tray .fine', e => e.textContent)), '첫 화면: 유튜브 칸 버튼은 "불러오기", 끌어다 놓기 안내');
+  await (await pg.$('#homeFile')).uploadFile(path.join(OUT, 'three.pdf')); await sleep(2500);
+  ok(await pg.$eval('#held .hh', e => e.textContent) === '올린 파일' && /파일 추가/.test(await pg.$eval('#held .addmore', e => e.textContent)) && await pg.$eval('#clearDesk', e => e.textContent) === '모두 지우기', '첫 화면: "올린 파일", "파일 추가", "모두 지우기"');
+  let v = await pill('소리 받기');
+  ok(v && v.dim && v.dis === 'true' && v.tab === '-1' && /유튜브 주소/.test(v.title) && /유튜브 주소/.test(v.label), `첫 화면: PDF만 올리면 소리 받기 알약은 흐리고 눌리지 않고, 이유가 나와요 ${JSON.stringify(v)}`);
+  const y0 = await pg.evaluate(() => scrollY);
+  await pg.evaluate(() => scrollTo(0, 0)); await sleep(300);
+  await pg.$$eval('#jump a', l => l.find(x => x.textContent === '소리 받기').click()); await sleep(1200);
+  ok(await pg.evaluate(() => scrollY) < 50, '첫 화면: 흐린 알약을 눌러도 장면으로 가지 않아요');
+  ok(!(await pill('합치기')).dim && !(await pill('문서 비교')).dim && !(await pill('QR 코드')).dim && !(await pill('나누기')).dim, '첫 화면: 합치기, 문서 비교(파일 하나 더), QR 코드, 나누기는 그대로 눌려요');
+  ok(await pg.$$eval('.s-need', l => l.some(e => /1개 더 올리면 바로 합칠 수 있어요/.test(e.textContent))), '첫 화면: 합치기 안내가 몇 개 더 올리면 되는지 알려 줘요');
+  const tabbable = await pg.$$eval('#jump a', l => l.filter(a => a.tabIndex >= 0).map(a => a.textContent));
+  ok(!tabbable.includes('소리 받기') && tabbable.includes('나누기'), '첫 화면: 흐린 알약은 키보드(Tab)로도 가지 않아요');
+  await pg.type('#homeUrl', 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'); await pg.click('#urlForm button'); await sleep(1200);
+  v = await pill('소리 받기');
+  ok(v && !v.dim && !v.dis && !v.tab, '첫 화면: 유튜브 주소를 넣으면 소리 받기 알약이 바로 다시 눌려요');
+  ok(/올린 파일 2개/.test(await pg.$eval('#carryTxt', e => e.textContent)) && /^올린 파일:/.test(await pg.$eval('#carry', e => e.getAttribute('aria-label'))), '위쪽 막대: "올린 파일 2개"');
+  await pg.click('#clearDesk'); await sleep(500);
+  ok(await pg.$$eval('#jump a.dim, #jump a[aria-disabled]', l => l.length) === 0, '첫 화면: 모두 지우면 알약이 다시 모두 눌려요');
 
   // 휴대폰 폭: 옆으로 밀리지 않아요.
   for (const h of ['', '#redact', '#stamp-mark', '#qr']) {

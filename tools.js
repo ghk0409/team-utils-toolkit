@@ -12,7 +12,7 @@
    - color: 장면 바탕색. 그 도구 화면의 강조색도 이 색이 돼요. ink: 장면 위 글자색.
    - lines: 큰 제목 줄들. lead: 한두 문장 설명. tags: 작은 알약들.
    - stage: 오른쪽 그림 종류(merge, split, pages, convert, tidy, image, mark, yt, soon). 스크롤하는 만큼 그 일이 일어나는 모습을 보여 줘요.
-   - acts: 장면의 버튼 [{ href, label, idle, takes: [받는 것], min: 최소 개수 }]. 들고 있는 파일이 맞으면 label로, 아니면 idle로 보여요.
+   - acts: 장면의 버튼 [{ href, label, idle, takes: [받는 것], min: 최소 개수 }]. 올린 파일이 맞으면 label로, 아니면 idle로 보여요.
    - steps: 한 장면 안에서 스크롤로 넘기는 걸음들(소리 받기 → 영상 받기). 장면이 화면에 붙은 채 내용만 바뀌어요.
      걸음마다 lines, lead, tags와 버튼(act: acts의 번호)이 있어요. 걸음이 있으면 바로 가기 알약과 오른쪽 점도 걸음마다 생겨요.
    - views: 이 색을 쓸 도구 화면 주소들. */
