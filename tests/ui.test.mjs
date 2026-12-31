@@ -272,6 +272,56 @@ try {
     ok(!leaked && !pg.log.outside.length, '암호 걸기: 암호는 서버나 다른 곳으로 보내지 않아요');
   }
 
+  // 도장·서명 넣기: 미리보기에서 놓은 자리에 그대로 들어가요(누운 쪽, 가로 쪽 포함)
+  {
+    pg = await open('#sign');
+    await (await pg.$('#sgFile')).uploadFile(path.join(OUT, 'three.pdf')); await sleep(1500);
+    ok(await pg.$eval('#sgGo', b => b.disabled) && await pg.$eval('#sgBox', b => b.hidden), '도장 넣기: 그림을 넣기 전에는 받기 버튼이 꺼져 있어요');
+    await (await pg.$('#sgImgFile')).uploadFile(path.join(OUT, 'seal_white.png')); await sleep(1200);
+    const corner = await pg.$eval('#sgBoxImg', async im => { await im.decode(); const c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight; const g = c.getContext('2d'); g.drawImage(im, 0, 0); return [g.getImageData(2, 2, 1, 1).data[3], g.getImageData(100, 12, 1, 1).data[3]]; });
+    ok(await pg.$eval('#sgWhite', e => e.checked) && corner[0] === 0 && corner[1] === 255 && await pg.$eval('#sgBox', b => !b.hidden && b.getBoundingClientRect().width > 10) && await pg.$eval('#sgGo', b => !b.disabled), `도장 넣기: 바탕이 흰 그림은 흰 바탕만 투명하게 바꾸고 미리보기에 보여요 ${corner}`);
+    // 쪽마다: 끌어서 옮기고, 받은 파일을 다시 그려 도장 자리가 미리보기와 같은지 재요.
+    const red = async (bytes, i) => pg.evaluate(async (b64, i) => {
+      const bin = Uint8Array.from(atob(b64), c => c.charCodeAt(0)), lib = await window.TK.pdfjs(), pdf = await lib.getDocument({ data: bin }).promise;
+      const cssW = parseFloat(document.getElementById('sgCv').style.width), r = await window.TK.renderPage(pdf, i, cssW), cv = r.cv, d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
+      let x0 = 1e9, y0 = 1e9, x1 = -1, y1 = -1;
+      for (let y = 0; y < cv.height; y++) for (let x = 0; x < cv.width; x++) { const k = (y * cv.width + x) * 4; if (d[k] > 150 && d[k + 1] < 90 && d[k + 2] < 90) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); } }
+      const s = cv.width; pdf.destroy();
+      let white = 0, tot = 0; for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const k = (y * cv.width + x) * 4; tot++; if (d[k] > 245 && d[k + 1] > 245 && d[k + 2] > 245) white++; }
+      return x1 < 0 ? null : { x0: x0 / s, y0: y0 / s, x1: (x1 + 1) / s, y1: (y1 + 1) / s, white: white / tot };
+    }, Buffer.from(bytes).toString('base64'), i);
+    const want = () => pg.evaluate(() => { const c = document.getElementById('sgCv').getBoundingClientRect(), b = document.getElementById('sgBox').getBoundingClientRect(); return { x0: (b.left - c.left) / c.width, y0: (b.top - c.top) / c.width, x1: (b.right - c.left) / c.width, y1: (b.bottom - c.top) / c.width }; });
+    const bad = [];
+    for (let i = 0; i < 3; i++) {
+      if (i) { await pg.click('#sgNext'); await sleep(900); }
+      await pg.$eval('#sgPv', e => e.scrollIntoView({ block: 'center' })); await sleep(300);
+      const bx = await pg.$eval('#sgBox', e => { const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 3 }; });
+      const cv = await pg.$eval('#sgCv', e => { const r = e.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; });
+      await pg.mouse.move(bx.x, bx.y); await pg.mouse.down(); await pg.mouse.move(cv.x + cv.w * (0.3 + i * 0.1), cv.y + cv.h * 0.3, { steps: 6 }); await pg.mouse.up(); await sleep(200);
+      const w = await want();
+      await pg.click('#sgGo'); await waitText(pg, '#sgMsg', /ok\||err\|/, 30000);
+      const f = await lastFile(pg, /_도장\.pdf$/), got = f && await red(f.bytes, i);
+      // 동그라미는 그림 칸에 꼭 맞게 그렸어요(가장자리 4px 여백). 칸의 3% 안으로 맞아야 해요.
+      const tol = (w.x1 - w.x0) * 0.06 + 0.01;
+      if (!got || ['x0', 'y0', 'x1', 'y1'].some(k => Math.abs(got[k] - w[k]) > tol)) bad.push(`${i + 1}쪽 ${JSON.stringify({ w, got })}`);
+    }
+    ok(!bad.length, `도장 넣기: 세로·누운·가로 쪽 모두 미리보기에서 놓은 자리에 들어가요 ${bad.join(' ')}`);
+    // 키보드: 화살표로 옮기고 +로 키워요
+    await pg.focus('#sgBox'); const before = await pg.$eval('#sgPos', e => e.textContent);
+    await pg.keyboard.press('ArrowRight'); await pg.keyboard.down('Shift'); await pg.keyboard.press('ArrowDown'); await pg.keyboard.up('Shift'); await pg.keyboard.press('+');
+    const after = await pg.$eval('#sgPos', e => e.textContent);
+    const num = (t, re) => +(t.match(re) || [])[1];
+    ok(num(after, /가로 (\d+)mm/) === num(before, /가로 (\d+)mm/) + 1 && num(after, /위에서 (\d+)mm/) - num(before, /위에서 (\d+)mm/) >= 9, `도장 넣기: 화살표 키로 옮기고 + 키로 키워요 ${before} → ${after}`);
+    // 모든 쪽에 넣기와 투명 PNG
+    await (await pg.$('#sgImgSwap')).uploadFile(path.join(OUT, 'seal_clear.png')); await sleep(1200);
+    ok(!(await pg.$eval('#sgWhite', e => e.checked)), '도장 넣기: 투명 바탕 PNG는 흰 바탕 지우기를 끈 채로 시작해요');
+    await pg.select('#sgScope', 'all'); await pg.click('#sgGo'); await waitText(pg, '#sgMsg', /ok\||err\|/, 30000);
+    const f2 = await lastFile(pg, /_도장\.pdf$/);
+    const m2 = await pg.$eval('#sgMsg', e => e.textContent);
+    ok(f2 && /3쪽에 넣었어요/.test(m2), `도장 넣기: 모든 쪽에 넣어요 ${m2}`);
+    ok(/전자서명이 아니/.test(await pg.$eval('#v-sign', e => e.innerText)), '도장 넣기: 인증된 전자서명이 아니라고 화면에 적어 둬요');
+  }
+
   // 문서 비교: 한글(hwpx)끼리, 한글과 Word
   {
     const cmp = async (a, c) => {
@@ -304,7 +354,7 @@ try {
   }
 
   // 휴대폰 폭: 옆으로 밀리지 않아요.
-  for (const h of ['', '#redact', '#stamp-mark', '#qr']) {
+  for (const h of ['', '#redact', '#stamp-mark', '#qr', '#lock', '#sign']) {
     const ph = await open(h, { w: 390, h: 844, touch: true });
     ok(await ph.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `휴대폰 폭 ${h || '첫 화면'}: 옆으로 밀리지 않아요`);
   }

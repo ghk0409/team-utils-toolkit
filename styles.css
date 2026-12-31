@@ -714,9 +714,9 @@ body.signed-in .need-code{display:none}
 .pvcard .pv{cursor:default;touch-action:auto}
 .pvcard .pv canvas{max-width:100%;height:auto}
 .pv.mini canvas{max-width:260px}
-#v-stamp .circle,.icrow .circle{display:inline-grid;place-items:center;width:38px;height:38px;border-radius:50%;border:1px solid var(--hair);background:var(--surface);color:var(--ink);cursor:pointer}
+#v-stamp .circle,#v-sign .circle,.icrow .circle{display:inline-grid;place-items:center;width:38px;height:38px;border-radius:50%;border:1px solid var(--hair);background:var(--surface);color:var(--ink);cursor:pointer}
 .icrow .circle{width:32px;height:32px}
-#v-stamp .circle svg,.icrow .circle svg{width:16px;height:16px}
+#v-stamp .circle svg,#v-sign .circle svg,.icrow .circle svg{width:16px;height:16px}
 .drop.slim{padding:14px 20px}
 .drop.slim .dsub{display:none}
 .icrow{display:grid;grid-template-columns:52px minmax(0,1fr) auto;gap:14px;align-items:center;padding:10px 20px;border-top:1px solid var(--hair-soft)}
@@ -1121,3 +1121,16 @@ dialog.zoomdlg::backdrop{background:rgba(20,18,14,.55)}
 .lknote.ok { color: var(--success); }
 .lkwarn { margin-top: 16px; padding: 14px 16px; border-radius: 14px; background: color-mix(in srgb, #ff9500 12%, transparent); }
 .lkwarn p { margin: 0 0 10px; line-height: 1.55; }
+
+/* 도장·서명 넣기 */
+.sgpv{display:inline-block;position:relative;cursor:default;touch-action:none}
+.sgpv canvas{display:block}
+.sgbox{position:absolute;box-sizing:border-box;outline:1.5px dashed var(--primary);outline-offset:0;cursor:move;touch-action:none;border-radius:2px}
+.sgbox img{width:100%;height:100%;display:block;pointer-events:none;user-select:none}
+.sgbox:focus-visible{outline:2.5px solid var(--primary);box-shadow:0 0 0 4px color-mix(in srgb,var(--primary) 25%,transparent)}
+.sgbox.drag{outline-style:solid}
+.sg-handle{position:absolute;right:-9px;bottom:-9px;width:18px;height:18px;border-radius:50%;background:#fff;border:2px solid var(--primary);cursor:nwse-resize;box-shadow:0 1px 3px rgba(0,0,0,.25)}
+@media (pointer:coarse){.sg-handle{right:-14px;bottom:-14px;width:28px;height:28px}}
+.sgimgdrop{margin-top:12px;padding:18px}
+.sgimgbar{margin-top:12px;padding:10px 12px;border:1px solid var(--border, rgba(0,0,0,.08));border-radius:14px}
+.sgnote{margin-top:10px;padding:10px 12px;border-radius:12px;background:color-mix(in srgb,#ff9500 10%,transparent)}
