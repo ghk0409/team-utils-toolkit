@@ -171,7 +171,8 @@ const isMedia = f => /^(video|audio)\//.test(f.type) || /\.(mp4|m4v|mov|webm|mkv
 /* ---------- PDF.js (thumbnails, previews) ---------- */
 const loadScript = src => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => no(new Error('라이브러리를 불러오지 못했어요')); document.head.append(s); });
 const loadAny = async list => { let err; for (const u of list) { try { await loadScript(u); return u; } catch (e) { err = e; } } throw err; };
-const PDFJS = ['https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/', 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/'];
+// PDF.js는 툴킷 안에 함께 둬요. 바깥 사이트가 막혀도 PDF 도구가 멈추지 않아요.
+const PDFJS = ['vendor/pdfjs-3.11.174/'];
 let pdfjsP;
 function pdfjs() {
   if (pdfjsP) return pdfjsP;
@@ -180,13 +181,13 @@ function pdfjs() {
     const base = used.replace(/pdf\.min\.js$/, '');
     const lib = window.pdfjsLib;
     if (isArtifact()) {
-      // 미리보기 창은 다른 주소의 Worker를 막아서, 같은 스레드에서 돌려요.
+      // 미리보기 창은 Worker를 막을 수 있어서, 같은 스레드에서 돌려요.
       await loadScript(base + 'pdf.worker.min.js');
     }
     lib.GlobalWorkerOptions.workerSrc = base + 'pdf.worker.min.js';
     // 한글처럼 글꼴이 박히지 않은 PDF는 글자 지도(CMap)가 있어야 글자가 보이고 읽혀요. 툴킷에 함께 둔 파일을 모든 도구가 같이 써요.
     const at = p => new URL(p, location.href).href;
-    const extra = { cMapUrl: at('vendor/pdfjs-cmaps-3.11.174/'), cMapPacked: true, standardFontDataUrl: at('vendor/pdfjs-fonts-3.11.174/'), useWorkerFetch: false };
+    const extra = { cMapUrl: at('vendor/pdfjs-cmaps-3.11.174/'), cMapPacked: true, standardFontDataUrl: at('vendor/pdfjs-fonts-3.11.174/'), useWorkerFetch: false, isEvalSupported: false };
     // pdfjsLib의 속성은 바꿀 수 없어서, 같은 것을 물려받은 객체에 getDocument만 새로 얹어요.
     const open = lib.getDocument.bind(lib), wrapped = Object.create(lib);
     Object.defineProperty(wrapped, 'getDocument', { value: src => open(src && (src instanceof Uint8Array || src instanceof ArrayBuffer) ? { ...extra, data: src } : { ...extra, ...src }) });

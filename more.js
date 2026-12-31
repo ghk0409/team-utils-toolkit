@@ -307,7 +307,7 @@
 
   /* ====================== QR 코드 ======================
      코드는 이 화면에서 만들어요. 넣은 링크나 글자는 어디에도 보내지 않아요. */
-  const QRLIB = ['https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js', 'https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js'];
+  const QRLIB = ['vendor/qrcode-generator-1.4.4/qrcode.js'];
   let qrP, qrNow = null;
   const qrLib = () => (qrP ||= loadAny(QRLIB).then(() => { window.qrcode.stringToBytes = window.qrcode.stringToBytesFuncs['UTF-8']; return window.qrcode; }).catch(e => { qrP = null; throw e; }));
   async function qrMake() {

@@ -213,6 +213,26 @@ TOOLKIT_TOKEN=팀에서-정한-값 WEB_DIR=.. LOG_DIR=logs uvicorn app:app --hos
 
 함께 쓰는 라이브러리와 글꼴은 각자의 라이선스를 따라요.
 
-pdf-lib (MIT), PDF.js (Apache-2.0)와 PDF.js의 Adobe CMap (BSD-3-Clause)·Foxit 글꼴 (BSD)·Liberation 글꼴 (OFL-1.1), qrcode-generator (MIT), MuPDF (AGPL-3.0), Mediabunny (MPL-2.0), gifenc (MIT), Tesseract.js (Apache-2.0), tessdata_best (Apache-2.0), yt-dlp (Unlicense), FFmpeg (LGPL/GPL), FastAPI (MIT), Pretendard (OFL).
+pdf-lib (MIT), PDF.js (Apache-2.0)와 PDF.js의 Adobe CMap (BSD-3-Clause)·Foxit 글꼴 (BSD)·Liberation 글꼴 (OFL-1.1), qrcode-generator (MIT), Pretendard 글꼴 (OFL-1.1), MuPDF (AGPL-3.0), Mediabunny (MPL-2.0), gifenc (MIT), Tesseract.js (Apache-2.0), tessdata_best (Apache-2.0), yt-dlp (Unlicense), FFmpeg (LGPL/GPL), FastAPI (MIT), Pretendard (OFL).
 
 MuPDF는 [Artifex](https://artifex.com)의 AGPL-3.0 소프트웨어예요. `vendor/mupdf-1.28.6/`에 바꾸지 않은 그대로 들어 있고, 라이선스 전문은 같은 폴더의 `LICENSE`, 소스 코드는 <https://mupdf.com/releases>와 npm 패키지 `mupdf@1.28.6`에 있어요. MuPDF가 툴킷 페이지와 함께 사용자 브라우저로 내려가므로, 툴킷 화면의 오픈소스 고지에 이 저장소 주소를 적어 두었어요. 저장소를 비공개로 바꾸면 소스를 받을 다른 방법을 고지에 적어 주세요.
+
+## 점검
+
+PR마다 GitHub에서 두 가지 점검이 돌아요(`.github/workflows/check.yml`).
+
+- **배포 파일 점검:** 페이지와 스크립트가 부르는 파일이 서버 목록과 Docker 이미지에 모두 있는지 봐요.
+- **화면·엔진 점검:** 실제 서버를 보안 정책을 켠 채로 띄우고, 브라우저로 화면을 눌러 봐요. 쪽 그림, QR, 워터마크 미리보기와 받은 파일, PDF와 한글 문서 가리기, 휴대폰 폭, 그리고 바깥 주소로 나간 요청이 없는지 확인해요. 점검용 파일은 `tests/fixtures.mjs`가 지어낸 내용으로 만들어요.
+
+내 컴퓨터에서 돌리려면:
+
+```bash
+cd tests && npm install && cd ..
+(cd server && WEB_DIR=.. uvicorn app:app --port 8787 &)
+node tests/fixtures.mjs && node tests/engine.test.mjs && BASE=http://127.0.0.1:8787/ node tests/ui.test.mjs
+```
+
+## 보안 정책과 라이브러리
+
+PDF.js, pdf-lib, QR 코드, MuPDF, 글자 인식, Pretendard 글꼴은 모두 `vendor/`에 함께 둬서 바깥 사이트가 막혀도 툴킷이 그대로 돌아요. 서버가 내려주는 페이지에는 보안 정책(Content-Security-Policy)이 붙어서, 페이지는 이 서버에서 받은 스크립트만 실행하고 이 서버에만 데이터를 보낼 수 있어요. 그래서 배포한 페이지의 설정에서 다른 서버 주소를 넣으면 막혀요(같은 서버로 쓰는 게 기본이에요). 꼭 필요하면 `TOOLKIT_CSP=off`로 끌 수 있어요.
+

@@ -45,6 +45,7 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import html
 import hashlib
 import ipaddress
@@ -778,7 +779,30 @@ NO_CACHE = {"Cache-Control": "no-cache"}
 KEEP = {"Cache-Control": "public, max-age=31536000, immutable"}
 if WEB_DIR and Path(WEB_DIR).is_dir():
     web = Path(WEB_DIR).resolve()
-    _page: dict = {"key": None, "html": "", "ver": {}}
+    _page: dict = {"key": None, "html": "", "ver": {}, "csp": ""}
+    # 보안 정책(CSP): 페이지는 이 서버에서 받은 것만 실행하고, 이 서버에만 데이터를 보낼 수 있어요.
+    # 라이브러리와 글꼴은 모두 vendor/에 있어서 바깥 주소가 필요 없어요. TOOLKIT_CSP=off로 끌 수 있어요.
+    CSP_ON = os.environ.get("TOOLKIT_CSP", "on").strip().lower() not in ("off", "0", "false", "no")
+
+    def csp_for(html: str) -> str:
+        # 페이지 안에 직접 적힌 스크립트는 내용의 지문(sha256)으로 허락해요. 내용이 바뀌면 지문도 다시 만들어요.
+        hashes = " ".join(f"'sha256-{base64.b64encode(hashlib.sha256(m.encode()).digest()).decode()}'"
+                          for m in re.findall(r"<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)</script>", html))
+        return "; ".join([
+            "default-src 'self'",
+            f"script-src 'self' 'wasm-unsafe-eval' {hashes}".strip(),
+            "style-src 'self' 'unsafe-inline'",
+            # 유튜브 받기에서 영상 미리보기 그림만 유튜브 그림 서버에서 받아요.
+            "img-src 'self' data: blob: https://i.ytimg.com https://*.ytimg.com",
+            "font-src 'self' data:",
+            "media-src 'self' blob:",
+            "worker-src 'self' blob:",
+            "connect-src 'self' blob: data:",
+            "object-src 'none'",
+            "base-uri 'self'",
+            "form-action 'self'",
+            "frame-ancestors 'self'",
+        ])
 
     def web_page() -> tuple[str, dict]:
         """index.html의 css·js·아이콘 주소에 판 번호를 붙여요. 파일이 바뀌면(배포) 다시 만들어요."""
@@ -790,7 +814,7 @@ if WEB_DIR and Path(WEB_DIR).is_dir():
             for n, v in ver.items():
                 html = re.sub(r'((?:href|src)=")' + re.escape(n) + r'(")', lambda m, n=n, v=v: f"{m.group(1)}{n}?v={v}{m.group(2)}", html)
             ver["index.html"] = hashlib.sha256(html.encode()).hexdigest()[:10]
-            _page.update(key=key, html=html, ver=ver)
+            _page.update(key=key, html=html, ver=ver, csp=csp_for(html))
         return _page["html"], _page["ver"]
 
     def unchanged(request: Request, tag: str) -> bool:
@@ -802,9 +826,10 @@ if WEB_DIR and Path(WEB_DIR).is_dir():
     def page_index(request: Request):
         html, ver = web_page()
         tag = f'"{ver["index.html"]}"'
+        sec = {"Content-Security-Policy": _page["csp"]} if CSP_ON else {}
         if unchanged(request, tag):
-            return Response(status_code=304, headers={**NO_CACHE, "ETag": tag})
-        return HTMLResponse(html, headers={**NO_CACHE, "ETag": tag})
+            return Response(status_code=304, headers={**NO_CACHE, **sec, "ETag": tag})
+        return HTMLResponse(html, headers={**NO_CACHE, **sec, "ETag": tag})
 
     # PDF 엔진(MuPDF) 같은 큰 파일은 판 번호가 붙은 폴더에 있어요. 판이 바뀌면 주소가 바뀌어서 오래 보관해도 돼요.
     VENDOR = {"mupdf-1.28.6": {"mupdf.js", "mupdf-wasm.js", "mupdf-wasm.wasm", "LICENSE"},
@@ -812,13 +837,18 @@ if WEB_DIR and Path(WEB_DIR).is_dir():
               "gifenc-1.0.3": {"gifenc.esm.js", "LICENSE"},
               "tesseract.js-7.0.0": {"tesseract.min.js", "worker.min.js", "LICENSE"},
               "tesseract.js-core-7.0.0": {"tesseract-core-lstm.wasm.js", "tesseract-core-simd-lstm.wasm.js", "tesseract-core-relaxedsimd-lstm.wasm.js", "LICENSE"},
-              "tessdata-4.0.0_best_int": {"kor.traineddata.gz", "eng.traineddata.gz", "LICENSE"}}
+              "tessdata-4.0.0_best_int": {"kor.traineddata.gz", "eng.traineddata.gz", "LICENSE"},
+              "pdfjs-3.11.174": {"pdf.min.js", "pdf.worker.min.js", "LICENSE"},
+              "pdf-lib-1.17.1": {"pdf-lib.min.js", "LICENSE"},
+              "qrcode-generator-1.4.4": {"qrcode.js", "LICENSE"}}
     # PDF.js가 한글처럼 글꼴이 박히지 않은 PDF를 그릴 때 쓰는 글자 지도(CMap)와 기본 글꼴. 폴더 안 파일을 모두 내줘요.
-    for pkg in ("pdfjs-cmaps-3.11.174", "pdfjs-fonts-3.11.174"):
+    # Pretendard 글꼴은 글자 묶음마다 파일이 나뉘어 있어서(필요한 묶음만 받아요) 폴더 안 파일을 모두 내줘요.
+    for pkg in ("pdfjs-cmaps-3.11.174", "pdfjs-fonts-3.11.174", "pretendard-1.3.9"):
         d = web / "vendor" / pkg
         VENDOR[pkg] = {f.name for f in d.iterdir() if f.is_file()} if d.is_dir() else set()
     VTYPE = {".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".wasm": "application/wasm", ".gz": "application/octet-stream",
-             ".bcmap": "application/octet-stream", ".pfb": "application/octet-stream", ".ttf": "font/ttf"}
+             ".bcmap": "application/octet-stream", ".pfb": "application/octet-stream", ".ttf": "font/ttf",
+             ".woff2": "font/woff2", ".css": "text/css; charset=utf-8"}
 
     @app.get("/vendor/{pkg}/{name}", include_in_schema=False)
     def vendor_file(request: Request, pkg: str, name: str):
