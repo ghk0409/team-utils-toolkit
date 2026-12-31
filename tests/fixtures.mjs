@@ -86,6 +86,30 @@ const hwpx = zip([
   ['Preview/PrvText.txt', '담당자 홍길동(010-1234-5678, hong@example.com)이\r\n']
 ]);
 fs.writeFileSync(path.join(OUT, 'pii.hwpx'), hwpx);
+// 문서 비교용 한글 문서 두 판(지어낸 공고문). 본문, 표, 머리말, 각주, 메모, 지운 글이 있어요.
+// 새 판에서 바꾼 것: 본문 날짜, 표의 금액, 머리말, 각주. 메모와 지운 글도 바꿨지만 비교하지 않아야 해요.
+function cmpHwpx(v) {
+  const n = v === 2;
+  const TBL = cells => `<hp:run charPrIDRef="0"><hp:tbl id="80" rowCnt="1" colCnt="${cells.length}"><hp:tr>${cells.map((c, i) => `<hp:tc>${SUB(P(R(c), 90 + i))}</hp:tc>`).join('')}</hp:tr></hp:tbl></hp:run>`;
+  const b = [
+    P('<hp:run charPrIDRef="0"><hp:ctrl><hp:header id="1" applyPageType="BOTH">' + SUB(P(R(n ? '2027년 시범 사업 공고 (수정)' : '2027년 시범 사업 공고'), 60)) + '</hp:header></hp:ctrl></hp:run>', 1),
+    P(R('제1조 목적 이 공고는 시범 사업 참여 기관을 모집하기 위한 것입니다.'), 2),
+    P(R(n ? '제2조 신청 기간 2027년 2월 10일부터 2월 28일까지입니다.' : '제2조 신청 기간 2027년 2월 1일부터 2월 28일까지입니다.'), 3),
+    P(TBL(['지원 금액', n ? '기관당 5천만 원' : '기관당 3천만 원', '지원 기간 12개월']), 4),
+    P('<hp:run charPrIDRef="0"><hp:t>제3조 제출 서류는 신청서와 계획서입니다.</hp:t><hp:ctrl><hp:footNote number="1" instId="7">' + SUB(P(R(n ? '계획서 양식은 누리집에서 받아요.' : '계획서 양식은 별지 1을 따라요.'), 61)) + '</hp:footNote></hp:ctrl></hp:run>', 5),
+    P('<hp:run charPrIDRef="0"><hp:ctrl><hp:fieldBegin id="50" type="MEMO" name="" editable="1" dirty="0" zorder="-1" fieldid="0">' + SUB(P(R(n ? '메모: 법무 검토 끝' : '메모: 법무 검토 필요'), 62)) + '</hp:fieldBegin></hp:ctrl><hp:t>제4조 문의는 담당 부서로 해 주세요.</hp:t></hp:run>', 6),
+    P(`<hp:run charPrIDRef="0"><hp:t>제5조 선정 결과는 개별 통보합니다.</hp:t><hp:deleteBegin Id="1" TcId="1"/><hp:t>${n ? ' 다른 지운 글' : ' 지운 글'}</hp:t><hp:deleteEnd Id="1" TcId="1" paraend="0"/></hp:run>`, 7)
+  ];
+  return zip([
+    ['mimetype', 'application/hwp+zip'],
+    ['version.xml', '<?xml version="1.0" encoding="UTF-8"?><hv:HCFVersion xmlns:hv="http://www.hancom.co.kr/hwpml/2011/version" major="5" minor="1"/>'],
+    ['Contents/content.hpf', `<?xml version="1.0" encoding="UTF-8"?><opf:package xmlns:opf="http://www.idpf.org/2007/opf/"><opf:metadata><opf:title>시범 사업 공고 ${v}판</opf:title></opf:metadata><opf:manifest><opf:item id="section0" href="Contents/section0.xml" media-type="application/xml"/></opf:manifest></opf:package>`],
+    ['Contents/section0.xml', `<?xml version="1.0" encoding="UTF-8"?><hs:sec ${NS}>${b.join('')}</hs:sec>`]
+  ]);
+}
+fs.writeFileSync(path.join(OUT, 'cmp_v1.hwpx'), cmpHwpx(1));
+fs.writeFileSync(path.join(OUT, 'cmp_v2.hwpx'), cmpHwpx(2));
+fs.writeFileSync(path.join(OUT, 'locked.hwpx'), (() => { const z = Buffer.from(cmpHwpx(1)); /* 목록의 첫 파일에 암호 표시(flag bit 0)를 켜요 */ const c = z.indexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02])); z.writeUInt16LE(z.readUInt16LE(c + 8) | 1, c + 8); return z; })());
 // 아주 작은 Word 문서(docx). 툴킷이 읽는 부분만 있어요.
 {
   const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"';
@@ -113,6 +137,23 @@ ${P('날짜 2026-12-29, 문서 번호 2026-1234-0001, 금액 1,500,000원')}
     ['docProps/core.xml', '<?xml version="1.0" encoding="UTF-8"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>홍길동 지원서</dc:title><dc:creator>홍길동</dc:creator><cp:lastModifiedBy>김담당</cp:lastModifiedBy></cp:coreProperties>']
   ]);
   fs.writeFileSync(path.join(OUT, 'pii.docx'), docx);
+  // 문서 비교: 한글 1판과 같은 내용의 Word 문서
+  const T = c => `<w:tc>${P(c)}</w:tc>`;
+  const cmpXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document ${W}><w:body>
+${P('제1조 목적 이 공고는 시범 사업 참여 기관을 모집하기 위한 것입니다.')}
+${P('제2조 신청 기간 2027년 2월 1일부터 2월 28일까지입니다.')}
+<w:tbl><w:tr>${T('지원 금액')}${T('기관당 3천만 원')}${T('지원 기간 12개월')}</w:tr></w:tbl>
+<w:p><w:r><w:t>제3조 제출 서류는 신청서와 계획서입니다.</w:t></w:r><w:r><w:footnoteReference w:id="1"/></w:r></w:p>
+${P('제4조 문의는 담당 부서로 해 주세요.')}
+${P('제5조 선정 결과는 개별 통보합니다.')}
+<w:sectPr><w:headerReference w:type="default" r:id="rIdH"/></w:sectPr></w:body></w:document>`;
+  fs.writeFileSync(path.join(OUT, 'cmp_v1.docx'), zip([
+    ['[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>'],
+    ['_rels/.rels', '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>'],
+    ['word/document.xml', cmpXml],
+    ['word/header1.xml', `<?xml version="1.0" encoding="UTF-8"?><w:hdr ${W}>${P('2027년 시범 사업 공고')}</w:hdr>`],
+    ['word/footnotes.xml', `<?xml version="1.0" encoding="UTF-8"?><w:footnotes ${W}><w:footnote w:id="1">${P('계획서 양식은 별지 1을 따라요.')}</w:footnote></w:footnotes>`]
+  ]));
 }
 fs.writeFileSync(path.join(OUT, 'old.doc'), Buffer.concat([Buffer.from('d0cf11e0a1b11ae1', 'hex'), Buffer.alloc(600)]));
 // 받지 않아야 하는 것: 예전 .hwp, 잠긴 문서, 서명 문서
