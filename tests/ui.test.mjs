@@ -430,6 +430,7 @@ try {
     await ph.evaluate(() => document.getElementById('mkPng').disabled = false); await ph.click('#mkPng'); await sleep(1500);
     ok(offNow && await lastFile(ph, /^도장_김나래\.png$/), '도장 만들기: 이름을 바꾸면 바로 버튼을 끄고, 눌러도 바뀐 이름으로 만들어요');
     // 서명 이름 적기: 한글과 영문 이름을 손글씨체 4가지로 보여 주고, 고른 글씨로 받아요
+    await pg.bringToFront();
     {
       await pg.evaluate(() => { location.hash = '#sign'; }); await sleep(300);
       if (!(await pg.$eval('#mkDlg', d => d.open))) { await pg.$eval(await pg.$eval('#sgMakeCard', e => e.hidden) ? '#sgMake' : '#sgMake2', b => b.click()); await sleep(300); }
@@ -450,6 +451,7 @@ try {
       await pg.evaluate(() => { location.hash = '#home'; }); await sleep(300);
       ok(await pg.$eval('#mkSigText', e => e.value === '') && !(await pg.$eval('#mkDlg', d => d.open)), '서명 이름 적기: 다른 화면으로 가면 적은 이름을 지워요');
     }
+    await ph.bringToFront();
     // 떠나면 지워요: 적은 이름, 그린 서명, 준비해 둔 그림
     await ph.click('#mkUse'); await sleep(600);
     await ph.evaluate(() => { location.hash = '#home'; }); await sleep(400);
