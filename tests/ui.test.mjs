@@ -396,6 +396,30 @@ try {
     const dim = f && { w: Buffer.from(f.bytes).readUInt32BE(16), h: Buffer.from(f.bytes).readUInt32BE(20) };
     ok(f && f.bytes[25] === 6 && dim.w > dim.h * 2, `서명 그리기: 서명을 둘러싼 만큼만 투명 PNG로 받아요 ${JSON.stringify(dim)}`);
     ok(/인감이나 인증된 전자서명을 대신하지 않아요/.test(await ph.$eval('#mkDlg', e => e.innerText)) && await ph.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), '도장 만들기: 인감·전자서명을 대신하지 않는다고 적고, 휴대폰 폭에 맞아요');
+    // 두 손가락: 서명하던 손가락의 선만 이어지고, 다른 손가락은 무시해요
+    await ph.click('#mkClear'); await sleep(100);
+    const b2 = await ph.$eval('#mkSigCv', e => { const r = e.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; });
+    const A = i => ({ x: b2.x + 30 + i * 20, y: b2.y + 60, id: 1 }), B = i => ({ x: b2.x + 40 + i * 5, y: b2.y + 170, id: 2 });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [A(0)] });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [A(0), B(0)] });
+    for (let i = 1; i < 10; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [A(i), B(i)] });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [A(9)] });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await sleep(200);
+    const two = await ph.evaluate(() => { const M = window.Seal._t.M; return { n: M.strokes.length, ys: M.strokes.flatMap(s => s.p.map(p => p[1])) }; });
+    ok(two.n === 1 && Math.max(...two.ys) - Math.min(...two.ys) < 0.05, `서명 그리기: 두 손가락이 닿아도 처음 손가락의 선만 이어져요 ${two.n} ${Math.min(...two.ys).toFixed(2)}~${Math.max(...two.ys).toFixed(2)}`);
+    // 이름을 바꾸고 바로 누르면 바뀐 이름의 도장을 받아요
+    await ph.click('#mkTabSeal'); await sleep(200);
+    await ph.$eval('#mkText', e => { e.value = '홍길동'; e.dispatchEvent(new Event('input')); }); await sleep(1500);
+    await ph.$eval('#mkText', e => { e.value = '김나래'; e.dispatchEvent(new Event('input')); });
+    const offNow = await ph.$eval('#mkPng', b => b.disabled);
+    await ph.evaluate(() => document.getElementById('mkPng').disabled = false); await ph.click('#mkPng'); await sleep(1500);
+    ok(offNow && await lastFile(ph, /^도장_김나래\.png$/), '도장 만들기: 이름을 바꾸면 바로 버튼을 끄고, 눌러도 바뀐 이름으로 만들어요');
+    // 떠나면 지워요: 적은 이름, 그린 서명, 준비해 둔 그림
+    await ph.click('#mkUse'); await sleep(600);
+    await ph.evaluate(() => { location.hash = '#home'; }); await sleep(400);
+    await ph.evaluate(() => { location.hash = '#sign'; }); await sleep(600);
+    const gone = await ph.evaluate(() => ({ text: document.getElementById('mkText').value, strokes: window.Seal._t.M.strokes.length, img: window.Sign._t.S.img, held: document.getElementById('sgHeld').hidden, open: document.getElementById('mkDlg').open }));
+    ok(gone.text === '' && gone.strokes === 0 && !gone.img && gone.held && !gone.open, `도장 만들기: 다른 화면으로 가면 적은 이름, 서명, 준비한 그림을 지워요 ${JSON.stringify(gone)}`);
     ok(!pg.log.outside.length && !ph.log.outside.length, '도장 만들기: 글꼴을 포함해 아무것도 밖에서 받거나 보내지 않아요');
   }
 

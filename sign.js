@@ -196,8 +196,15 @@
     say('sgMsg', SG.bytes ? '만든 그림을 넣었어요. 미리보기에서 끌어 자리를 잡아 주세요.' : '');
     ready();
   }
+  // 준비해 둔 도장·서명 그림을 잊어요(도장·서명 넣기를 떠날 때). 넣은 PDF와 받은 파일은 그대로예요.
+  function forget() {
+    if (S.img) URL.revokeObjectURL(S.img.url);
+    S.img = null; $('sgBoxImg').removeAttribute('src'); $('sgBox').hidden = true;
+    $('sgImgBar').hidden = true; $('sgImgDrop').hidden = false; $('sgImgName').textContent = $('sgImgMeta').textContent = '';
+    say('sgMsg', ''); ready();
+  }
   window.Sign = {
-    useMade,
+    useMade, forget,
     open: f => (/\.(png|jpe?g)$/i.test(f.name) || /^image\//.test(f.type)) ? takeImage(f) : SG.many([f]),
     show: () => { ready(); if (SG.bytes) draw(); },
     _t: { place, toPage, S }

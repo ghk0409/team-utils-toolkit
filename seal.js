@@ -99,7 +99,8 @@
     $('mkUse').disabled = $('mkPng').disabled = false;
   }
   let sealT;
-  const sealLater = () => { clearTimeout(sealT); sealT = setTimeout(drawSeal, 180); };
+  // 글자를 바꾸면 바로 버튼을 끄고(앞 이름의 도장을 받지 않게), 잠깐 뒤에 다시 그려요.
+  const sealLater = () => { clearTimeout(sealT); M.tok++; M.seal = null; $('mkUse').disabled = $('mkPng').disabled = true; sealT = setTimeout(drawSeal, 180); };
   $('mkText').addEventListener('input', sealLater);
   pills('mkShape', 'shape', drawSeal); pills('mkFont', 'font', drawSeal);
 
@@ -128,12 +129,15 @@
     }
     if (!target) $('mkUse').disabled = $('mkPng').disabled = !M.strokes.length;
   }
+  // 한 번에 한 손가락(포인터)만 따라가요. 서명하는 동안 손바닥이나 다른 손가락이 닿아도 무시해요.
+  let active = null;
   sig.addEventListener('pointerdown', e => {
-    e.preventDefault(); sig.setPointerCapture(e.pointerId);
+    e.preventDefault(); if (active !== null) return;
+    active = e.pointerId; sig.setPointerCapture(e.pointerId);
     const r = sig.getBoundingClientRect(), pt = ev => [(ev.clientX - r.left) / r.width, (ev.clientY - r.top) / r.height];
     const st = { ink: M.ink, pen: M.pen, p: [pt(e)] }; M.strokes.push(st); sigDraw();
-    const mv = ev => { for (const c of ev.getCoalescedEvents?.() || [ev]) st.p.push(pt(c)); sigDraw(); };
-    const up = () => { sig.removeEventListener('pointermove', mv); sig.removeEventListener('pointerup', up); sig.removeEventListener('pointercancel', up); };
+    const mv = ev => { if (ev.pointerId !== active) return; for (const c of ev.getCoalescedEvents?.() || [ev]) st.p.push(pt(c)); sigDraw(); };
+    const up = ev => { if (ev.pointerId !== active) return; active = null; sig.removeEventListener('pointermove', mv); sig.removeEventListener('pointerup', up); sig.removeEventListener('pointercancel', up); };
     sig.addEventListener('pointermove', mv); sig.addEventListener('pointerup', up); sig.addEventListener('pointercancel', up);
   });
   ['touchstart', 'touchmove'].forEach(t => sig.addEventListener(t, e => e.preventDefault(), { passive: false }));   // 서명하는 동안 화면이 움직이지 않게
@@ -165,6 +169,7 @@
   function open(t) { const d = $('mkDlg'); if (!d.open) d.showModal(); tab(t || M.tab); if ((t || M.tab) === 'seal') setTimeout(() => $('mkText').focus(), 50); }
   $('mkClose').addEventListener('click', () => $('mkDlg').close());
   async function made() {
+    if (M.tab === 'seal') { clearTimeout(sealT); if (!M.seal || M.seal.name !== $('mkText').value.replace(/\s+/g, '')) await drawSeal(); }
     const cv = M.tab === 'seal' ? (M.seal && $('mkSealCv')) : sigCanvas();
     if (!cv) { say('mkMsg', M.tab === 'seal' ? '먼저 도장에 넣을 글자를 적어 주세요.' : '먼저 서명을 그려 주세요.', 'err'); return null; }
     const blob = await new Promise((ok, no) => cv.toBlob(b => b ? ok(b) : no(new Error('그림을 만들지 못했어요.')), 'image/png'));
@@ -177,5 +182,15 @@
     catch (e) { say('mkMsg', e.message, 'err'); }
   });
   ['sgMake', 'sgMake2'].forEach(id => $(id).addEventListener('click', () => open()));
-  window.Seal = { open, _t: { grid, missing, rangesOf, M, drawSeal, sigCanvas } };
+  // 도장·서명 넣기를 떠나면 적은 글자, 그린 서명, 만든 도장을 지워요. 함께 쓰는 컴퓨터에서 다음 사람이 보지 않게요.
+  function clear() {
+    clearTimeout(sealT); M.tok++; M.strokes = []; M.seal = null; active = null;
+    $('mkText').value = ''; const g = $('mkSealCv').getContext('2d'); g.clearRect(0, 0, $('mkSealCv').width, $('mkSealCv').height);
+    sig.getContext('2d').clearRect(0, 0, sig.width, sig.height);
+    $('mkUse').disabled = $('mkPng').disabled = true; say('mkMsg', ''); say('mkSealNote', '');
+    if ($('mkDlg').open) $('mkDlg').close();
+  }
+  window.addEventListener('hashchange', () => { if (!/^#sign\b/.test(location.hash)) { clear(); window.Sign?.forget(); } });
+  window.addEventListener('pagehide', () => { clear(); window.Sign?.forget(); });
+  window.Seal = { open, clear, _t: { grid, missing, rangesOf, M, drawSeal, sigCanvas } };
 })();
