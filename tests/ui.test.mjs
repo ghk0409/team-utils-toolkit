@@ -194,6 +194,30 @@ try {
   ok(await pg.$$eval('#jump a.dim, #jump a[aria-disabled]', l => l.length) === 0, '첫 화면: 모두 지우면 알약이 다시 모두 눌려요');
   ok(await pg.$eval('#held', e => e.hidden), '첫 화면: 모두 지우면 올린 파일 칸이 사라져요');
 
+  // 의견 보내기: 서버에만 쌓이고, 올린 파일 이름은 보내지 않아요
+  {
+    const FB = path.join(OUT, 'fb', 'feedback.jsonl'), before = fs.existsSync(FB) ? fs.readFileSync(FB, 'utf8').split('\n').filter(Boolean).length : 0;
+    pg = await open('#home');
+    await (await pg.$('#homeFile')).uploadFile(path.join(OUT, 'pii.pdf')); await sleep(1500);
+    await pg.click('#fbOpen'); await sleep(300);
+    ok(await pg.$eval('#fbDlg', d => d.open) && /보낸 사람/.test(await pg.$eval('#fbDlg', d => d.textContent)) && await pg.$eval('#fbSend', b => b.disabled), '의견: 창이 열리고 보낸 사람이 남는다고 알려 줘요, 빈 글은 못 보내요');
+    await pg.type('#fbText', '시험 의견: 합치기가 좋아요');
+    ok(await pg.$eval('#fbCount', e => e.textContent) === '15 / 1000자' && await pg.$eval('#fbSend', b => !b.disabled), '의견: 글자 수를 세요');
+    // 서버에 닿지 않을 때
+    await pg.setRequestInterception(true);
+    const block = r => r.url().includes('/api/feedback') ? r.abort('connectionrefused') : r.continue(); pg.on('request', block);
+    await pg.click('#fbSend'); await waitText(pg, '#fbMsg', /닿지 않아/, 15000);
+    ok(/닿지 않아/.test(await pg.$eval('#fbMsg', e => e.textContent)) && await pg.$eval('#fbText', e => e.value) === '시험 의견: 합치기가 좋아요' && await pg.$eval('#fbDlg', d => d.open), '의견: 서버에 닿지 않으면 알려 주고 적은 글은 그대로 둬요');
+    pg.off('request', block); await pg.setRequestInterception(false);
+    pg.log.errors = pg.log.errors.filter(t => !/ERR_CONNECTION_REFUSED/.test(t));   // 일부러 끊은 요청이에요
+    await pg.click('#fbSend'); await sleep(1500);
+    const sent = !(await pg.$eval('#fbDlg', d => d.open));
+    if (fs.existsSync(path.dirname(FB))) {
+      const rows = fs.readFileSync(FB, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)), last = rows[rows.length - 1];
+      ok(sent && rows.length === before + 1 && last.text === '시험 의견: 합치기가 좋아요' && !JSON.stringify(last).includes('pii.pdf'), `의견: 서버에 쌓이고 올린 파일 이름은 들어가지 않아요 ${JSON.stringify(last)}`);
+    } else ok(sent || /설정되지 않았어요/.test(await pg.$eval('#fbMsg', e => e.textContent)), '의견: 보내기를 눌렀어요(이 서버는 의견 폴더가 없어요)');
+  }
+
   // 휴대폰 폭: 옆으로 밀리지 않아요.
   for (const h of ['', '#redact', '#stamp-mark', '#qr']) {
     const ph = await open(h, { w: 390, h: 844, touch: true });

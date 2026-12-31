@@ -19,6 +19,7 @@
     GET    /api/jobs/{id}       진행 상황
     GET    /api/jobs/{id}/file  다 되면 파일 받기
     DELETE /api/jobs/{id}       취소하고 지우기
+    POST   /api/feedback        의견 보내기 {text, page}. FEEDBACK_DIR/feedback.jsonl에만 쌓여요(읽는 API는 없어요).
 작업 번호는 추측할 수 없는 값이고, 작업 목록을 보는 길은 없어요. Access로 로그인한 사람이
 만든 작업은 그 사람만 볼 수 있어요. 받은 파일은 5분 뒤, 아무도 안 받은 파일은 JOB_TTL_MIN 뒤에 지워요.
 
@@ -34,6 +35,9 @@
     JOB_TTL_MIN            다 된 파일을 아무도 받지 않으면 지우기까지 걸리는 시간. 기본 30분.
     WEB_DIR                툴킷 페이지 파일(index.html 등)이 있는 폴더. 있으면 같은 주소에서 페이지도 내려줘요.
     LOG_DIR                접속 기록(access.log)을 남길 폴더. 비우면 화면(표준 출력)에만 남겨요.
+    FEEDBACK_DIR           의견(feedback.jsonl)을 쌓을 폴더. 비우면 LOG_DIR을 써요. 둘 다 비면 의견 보내기가 꺼져요.
+    FEEDBACK_MAX_CHARS     의견 한 개의 최대 글자 수. 기본 1000.
+    FEEDBACK_PER_HOUR      한 사람이 한 시간에 보낼 수 있는 의견 수. 기본 10.
     CF_ACCESS_TEAM_DOMAIN  Cloudflare Access 팀 도메인. 예: https://우리팀.cloudflareaccess.com
     CF_ACCESS_AUD          Access 애플리케이션의 AUD 태그
     CONVERT_URL            문서 변환기 주소. 예: http://converter:8790 (비우면 문서를 PDF로가 꺼져요)
@@ -97,6 +101,9 @@ RETRY_403 = int(os.getenv("RETRY_403", "1"))  # 403으로 거절되면 다시 �
 RETRY_WAIT = float(os.getenv("RETRY_WAIT_SEC", "3"))  # 다시 받기 전에 쉬는 시간
 WEB_DIR = os.getenv("WEB_DIR", "")
 LOG_DIR = os.getenv("LOG_DIR", "")
+FEEDBACK_DIR = os.getenv("FEEDBACK_DIR", "") or LOG_DIR
+FEEDBACK_MAX = int(os.getenv("FEEDBACK_MAX_CHARS", "1000"))
+FEEDBACK_PER_HOUR = int(os.getenv("FEEDBACK_PER_HOUR", "10"))
 ACCESS_TEAM = os.getenv("CF_ACCESS_TEAM_DOMAIN", "").strip().rstrip("/")
 if ACCESS_TEAM and not ACCESS_TEAM.startswith("http"):
     ACCESS_TEAM = f"https://{ACCESS_TEAM}" if "." in ACCESS_TEAM else f"https://{ACCESS_TEAM}.cloudflareaccess.com"
@@ -186,6 +193,7 @@ async def who_and_log(request: Request, call_next):
     claims = access_claims(request)
     email = (claims or {}).get("email") or ""
     request.state.user = email or None
+    request.state.ip = ip
     # 로그인 확인은 서버가 직접 검증한 Access 토큰(서명, 발급처, AUD, 만료)과
     # cloudflared에서 온 요청(TRUSTED_PROXIES)일 때만 인정해요. 이메일 헤더나 쿠키가 있다는 것만으로는 믿지 않아요.
     request.state.signed_in = bool(tunnel and claims)
@@ -240,6 +248,7 @@ def health(request: Request, x_toolkit_token: Optional[str] = Header(default=Non
 
     return {
         "signed_in": bool(getattr(request.state, "signed_in", False)),
+        "feedback": bool(FEEDBACK_DIR),
         "code_ok": code_ok(request, x_toolkit_token),
         "ok": True,
         "yt_dlp": __version__,
@@ -728,6 +737,59 @@ def job_view(job: Job) -> dict:
         "size": job.path.stat().st_size if job.path and job.path.exists() else None,
         "ahead": len(queued) if job.state == "queued" else 0,
     }
+
+
+# ---------- 의견 보내기 ----------
+# 팀원이 화면에서 남긴 의견을 이 서버의 FEEDBACK_DIR/feedback.jsonl에만 한 줄씩 쌓아요.
+# 읽는 API는 일부러 만들지 않았어요. 관리자가 서버 컴퓨터에서 server/read_feedback.py로 읽어요.
+# 보낸 사람은 서버가 확인한 Access 이메일(없으면 접속한 곳 IP)로 남기고, 화면에서 보낸 값은 믿지 않아요.
+class FeedbackReq(BaseModel):
+    text: str = Field(..., max_length=20000)
+    page: str = Field("", max_length=80)
+
+
+_fb_lock = threading.Lock()
+_fb_hits: dict[str, list[float]] = {}
+_CTRL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+
+
+@app.post("/api/feedback", status_code=201, dependencies=[Depends(check_token)])
+def send_feedback(req: FeedbackReq, request: Request):
+    if not FEEDBACK_DIR:
+        raise HTTPException(503, "이 서버는 의견을 받도록 설정되지 않았어요. 관리자에게 알려 주세요.")
+    text = _CTRL.sub("", req.text.replace("\r\n", "\n")).strip()
+    if len(text) < 2:
+        raise HTTPException(400, "의견을 두 글자 이상 적어 주세요.")
+    if len(text) > FEEDBACK_MAX:
+        raise HTTPException(400, f"의견은 {FEEDBACK_MAX}자까지 보낼 수 있어요. 지금은 {len(text)}자예요.")
+    # 어느 화면에서 보냈는지만 남겨요(#pdf-merge 같은 화면 이름). 그 밖의 값은 버려요.
+    page = req.page if re.fullmatch(r"#?[a-z0-9-]{0,40}", req.page or "") else ""
+    who = request.state.user or ""
+    key = who or f"ip:{getattr(request.state, 'ip', '-')}"
+    now = time.time()
+    with _fb_lock:
+        hits = [t for t in _fb_hits.get(key, []) if now - t < 3600]
+        if len(hits) >= FEEDBACK_PER_HOUR:
+            raise HTTPException(429, "의견을 짧은 사이에 많이 보내셨어요. 한 시간쯤 뒤에 다시 보내 주세요.")
+        hits.append(now)
+        _fb_hits[key] = hits
+        row = {
+            "at": datetime.now().astimezone().isoformat(timespec="seconds"),
+            "who": who or None,
+            "ip": None if who else getattr(request.state, "ip", None),
+            "via": "tunnel" if getattr(request.state, "signed_in", False) else "direct",
+            "page": page, "text": text,
+        }
+        d = Path(FEEDBACK_DIR)
+        d.mkdir(parents=True, exist_ok=True)
+        f = d / "feedback.jsonl"
+        try:
+            with open(f, "a", encoding="utf-8") as fh:
+                fh.write(json.dumps(row, ensure_ascii=False) + "\n")
+        except OSError:
+            hits.pop()
+            raise HTTPException(500, "의견을 저장하지 못했어요. 관리자에게 알려 주세요.")
+    return {"ok": True, "who": who or None}
 
 
 @app.post("/api/jobs", status_code=202, dependencies=[Depends(check_token)])

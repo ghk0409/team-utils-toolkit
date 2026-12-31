@@ -31,11 +31,13 @@ jobs:
       - name: 서버 띄우기 (보안 정책 켬)
         run: |
           cd server
-          WEB_DIR=.. nohup python -m uvicorn app:app --host 127.0.0.1 --port 8787 > ../server.log 2>&1 &
+          WEB_DIR=.. FEEDBACK_DIR=../tests/.out/fb nohup python -m uvicorn app:app --host 127.0.0.1 --port 8787 > ../server.log 2>&1 &
           for i in $(seq 40); do curl -sf -o /dev/null http://127.0.0.1:8787/ && exit 0; sleep 1; done
           cat ../server.log; exit 1
       - name: 점검용 파일 만들기 (지어낸 내용)
         run: node tests/fixtures.mjs
+      - name: 서버 점검 (의견 보내기)
+        run: python tests/server_test.py
       - name: 엔진 점검
         run: node tests/engine.test.mjs
       - name: 화면 점검

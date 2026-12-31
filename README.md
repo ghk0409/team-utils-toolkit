@@ -42,6 +42,7 @@ PDF와 사진 도구는 파일을 서버로 보내지 않아요. 파일이 서�
 - **Word 문서(DOCX) 가리기:** 한글 문서와 같은 방식이에요. 본문, 표, 글상자, 머리말·꼬리말, 각주·미주, 메모, 지운 글(변경 기록), 문서 정보(docProps)를 찾고, 링크 주소(관계 파일), 필드 코드, 그림 설명 같은 보이지 않는 곳도 바꿔요. "작성자 이름도 지우기"를 켜면 메모와 변경 기록에 붙은 이름은 "익명"으로 바꿔요. 미리보기 그림(docProps/thumbnail)은 빈 그림으로 바꿔요. 예전 .doc와 암호 걸린 문서, 전자 서명된 문서는 받지 않아요.
 - **찾기 규칙(pii.js):** 카드번호는 카드 검증 숫자(Luhn), 사업자등록번호는 국세청 검증 숫자가 맞을 때만 찾아요. 계좌번호는 은행에서 흔히 쓰는 모양(예: 123456-12-123456, 110-123-456789)이거나 바로 앞에 계좌·입금·은행 이름 같은 말이 있을 때만 찾아요. 붙여 쓴 계좌번호와 낯선 모양은 놓칠 수 있다고 화면에 적어 뒀어요.
 - **여러 파일 한 번에:** 쪽 번호·워터마크, 용량 줄이기, 개인정보 가리기는 파일을 여러 개(한 번에 50개까지) 넣을 수 있어요. 쪽 번호·워터마크와 용량 줄이기는 첫 파일로 미리 보고 같은 설정을 모든 파일에 써서 ZIP 하나로 받아요. 쪽이 모자라거나 열 수 없는 파일, 줄일 게 거의 없는 파일은 빼고 목록에 이유를 적어요. 가리기는 파일마다 열어 "직접 확인했어요"를 표시하고 가려야 모아지고, 확인하지 않은 파일은 ZIP에 넣지 않아요. PDF와 한글·Word 문서를 섞어 넣어도 되고, 낱말과 찾을 번호 종류는 같은 값을 써요.
+- **의견 보내기:** 위쪽 막대의 "의견"이나 맨 아래 링크로 팀원이 짧은 의견(1000자까지)을 남겨요. 의견은 팀 서버의 `server/logs/feedback.jsonl`에만 쌓이고, 읽는 화면이나 API는 없어요. 보낸 사람은 서버가 확인한 Access 이메일로 남고(로그인 없이 사내망으로 들어왔으면 IP), 화면에서 보낸 이름은 믿지 않아요. 적은 글과 화면 이름(`#pdf-merge` 같은 것)만 보내고, 올린 파일이나 파일 이름은 보내지 않아요. 한 사람이 한 시간에 10개까지 보낼 수 있어요.
 - MuPDF(약 10MB)는 자르기에서 지우기를 하거나 가리기를 받을 때만 받아요. Web Worker에서 돌아서 화면이 멈추지 않고, "멈추기"로 바로 끊을 수 있어요.
 
 ## 파일 구성
@@ -222,6 +223,16 @@ TOOLKIT_TOKEN=팀에서-정한-값 WEB_DIR=.. LOG_DIR=logs uvicorn app:app --hos
 pdf-lib (MIT), PDF.js (Apache-2.0)와 PDF.js의 Adobe CMap (BSD-3-Clause)·Foxit 글꼴 (BSD)·Liberation 글꼴 (OFL-1.1), qrcode-generator (MIT), Pretendard 글꼴 (OFL-1.1), MuPDF (AGPL-3.0), Mediabunny (MPL-2.0), gifenc (MIT), Tesseract.js (Apache-2.0), tessdata_best (Apache-2.0), yt-dlp (Unlicense), FFmpeg (LGPL/GPL), FastAPI (MIT), Pretendard (OFL).
 
 MuPDF는 [Artifex](https://artifex.com)의 AGPL-3.0 소프트웨어예요. `vendor/mupdf-1.28.6/`에 바꾸지 않은 그대로 들어 있고, 라이선스 전문은 같은 폴더의 `LICENSE`, 소스 코드는 <https://mupdf.com/releases>와 npm 패키지 `mupdf@1.28.6`에 있어요. MuPDF가 툴킷 페이지와 함께 사용자 브라우저로 내려가므로, 툴킷 화면의 오픈소스 고지에 이 저장소 주소를 적어 두었어요. 저장소를 비공개로 바꾸면 소스를 받을 다른 방법을 고지에 적어 주세요.
+
+## 의견 읽기
+
+맥미니(서버 컴퓨터)의 툴킷 폴더에서 이렇게 읽어요. 다른 팀원은 읽을 수 없어요.
+
+```
+python3 server/read_feedback.py            # 최근 30개
+python3 server/read_feedback.py --all      # 전부
+python3 server/read_feedback.py --since 2026-12-31
+```
 
 ## 점검
 
