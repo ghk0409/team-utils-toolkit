@@ -20,6 +20,7 @@
   <span class="grow"></span>
   <button class="tb carry" id="carry" type="button" hidden><span class="mini" id="carryMini"></span><span class="tl" id="carryTxt"></span></button>
   <button class="tb" id="allOpen" type="button" aria-haspopup="dialog"><span data-i="grid"></span><span class="tl">모든 도구</span><kbd>/</kbd></button>
+  <button class="tb" id="fbOpen" type="button" aria-haspopup="dialog"><span data-i="chat"></span><span class="tl">의견</span></button>
   <a class="tb" id="navFiles" href="#files"><span data-i="clock"></span><span class="tl">만든 파일</span><span class="n" id="filesN"></span></a>
   <a class="tb icon need-code" href="#settings" aria-label="서버 연결" title="서버 연결"><span data-i="server"></span></a>
  </div>
@@ -814,13 +815,24 @@
   <div class="act"><button type="button" class="btn ghost" id="pwCancel">열지 않기</button><button type="submit" class="btn pri" id="pwOk">열기</button></div>
  </form>
 </dialog>
+<dialog class="pwdlg fbdlg" id="fbDlg" aria-labelledby="fbTitle">
+ <form id="fbForm" method="dialog">
+  <h2 id="fbTitle"><span data-i="chat"></span>의견 보내기</h2>
+  <p class="lead">불편한 점이나 있었으면 하는 도구를 적어 주세요. 다음에 무엇을 고칠지 정할 때 봐요.</p>
+  <label class="fld"><span>의견</span><textarea class="in" id="fbText" rows="5" maxlength="1000" placeholder="예: 합치기에서 쪽 순서를 바꾸기 어려웠어요"></textarea></label>
+  <p class="fine fbcount" id="fbCount" aria-live="polite">0 / 1000자</p>
+  <p class="fine">의견은 팀 서버(맥미니)에만 저장되고 관리자만 읽어요. <b>툴킷 서버에는 보낸 사람(이름, 이메일, 접속한 곳)이 남지 않아요.</b> 답을 받고 싶으면 의견에 이름을 함께 적어 주세요. 지금 연 파일이나 그 이름은 보내지 않아요.</p>
+  <p class="msg" id="fbMsg" aria-live="assertive"></p>
+  <div class="act"><button type="button" class="btn ghost" id="fbCancel">닫기</button><button type="submit" class="btn pri" id="fbSend">보내기</button></div>
+ </form>
+</dialog>
 <dialog class="all" id="all" aria-label="모든 도구">
  <div class="allh"><span data-i="search"></span><label class="sr" for="q">할 일이나 도구 찾기</label><input id="q" type="search" placeholder="하고 싶은 일로 찾기, 예: 합치기, mp3" autocomplete="off"><button class="tb icon" id="allClose" type="button" aria-label="닫기"><span data-i="x"></span></button></div>
  <div class="allb" id="allBody"></div>
 </dialog>
 
 <div class="page"><footer class="foot">
-  <p><b>팀 유틸 툴킷</b>은 <a href="https://toolkit.weissflow.dev">팀 AI 툴킷</a>의 형제 도구예요.</p>
+  <p><b>팀 유틸 툴킷</b>은 <a href="https://toolkit.weissflow.dev">팀 AI 툴킷</a>의 형제 도구예요. 불편한 점은 <button type="button" class="linkbtn" id="fbFoot">의견 보내기</button>로 알려 주세요.</p>
   <details class="lic"><summary>오픈소스 고지</summary><p>pdf-lib (MIT), PDF.js (Apache-2.0)와 함께 둔 Adobe CMap (BSD-3-Clause), Foxit 글꼴 (BSD), Liberation 글꼴 (OFL-1.1), qrcode-generator (MIT, Kazuhiko Arase), Pretendard 글꼴 (OFL-1.1, Kil Hyung-jin), Mediabunny (MPL-2.0), gifenc (MIT), Tesseract.js와 Tesseract 한국어·영어 모델 (Apache-2.0), MuPDF (AGPL-3.0, Artifex, <a href="https://mupdf.com/releases" target="_blank" rel="noopener">소스 코드</a>), yt-dlp (Unlicense), FFmpeg (LGPL/GPL), LibreOffice (MPL-2.0), 나눔 글꼴과 Noto CJK (OFL), FastAPI (MIT), Pretendard (OFL).</p><p>팀 유틸 툴킷은 AGPL-3.0으로 공개돼 있어요. 전체 소스 코드는 <a href="https://github.com/ghk0409/team-utils-toolkit" target="_blank" rel="noopener">GitHub</a>에서 받을 수 있어요.</p></details>
 </footer></div>
 </main>

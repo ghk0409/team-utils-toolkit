@@ -54,7 +54,8 @@ const I = {
   stamp: sv('<path d="M9 3h6v4a3 3 0 0 1-1 2.2L13 11h5a2 2 0 0 1 2 2v3H4v-3a2 2 0 0 1 2-2h5l-1-1.8A3 3 0 0 1 9 7z"/><path d="M5 20h14"/>'),
   dl: sv('<path d="M12 4v11m0 0-4-4m4 4 4-4"/><path d="M5 19h14"/>'),
   eye: sv('<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'),
-  info: sv('<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>')
+  info: sv('<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>'),
+  chat: sv('<path d="M4 5h16v11H9l-5 4z"/><path d="M8 9.5h8M8 12.5h5"/>')
 };
 const fillIcons = (root = document) => root.querySelectorAll('[data-i]').forEach(e => { if (!e.firstChild) e.innerHTML = I[e.dataset.i] || ''; });
 
@@ -1494,6 +1495,33 @@ $('zoomClose').addEventListener('click', () => $('zoomDlg').close());
 $('zoomDlg').addEventListener('keydown', e => { if (e.key === 'ArrowLeft') { e.preventDefault(); zoomGo(-1); } if (e.key === 'ArrowRight') { e.preventDefault(); zoomGo(1); } });
 $('zoomDlg').addEventListener('click', e => { if (e.target === $('zoomDlg')) $('zoomDlg').close(); });
 $('zoomDlg').addEventListener('close', () => { ZM.tok++; $('zoomBox').replaceChildren(); ZM.from?.focus?.(); });
+/* ====================== 의견 보내기 ======================
+   팀 서버(맥미니)에만 쌓여요. 보내는 것은 적은 글과 지금 화면 이름(#pdf-merge 같은 것)뿐이에요.
+   올린 파일, 파일 이름, 만든 파일은 보내지 않아요. 서버는 누가 보냈는지 남기지 않아요. */
+{
+  const dlg = $('fbDlg'), txt = $('fbText'), MAX = 1000;
+  const count = () => { const n = txt.value.trim().length; $('fbCount').textContent = `${n} / ${MAX}자`; $('fbSend').disabled = n < 2 || n > MAX; };
+  const open = () => { say('fbMsg', ''); count(); if (!dlg.open) dlg.showModal(); setTimeout(() => txt.focus(), 30); };
+  $('fbOpen').addEventListener('click', open); $('fbFoot').addEventListener('click', open);
+  $('fbCancel').addEventListener('click', () => dlg.close());
+  txt.addEventListener('input', count);
+  $('fbForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const text = txt.value.trim(); if (text.length < 2) return;
+    const base = srvBase();
+    if (!base) { say('fbMsg', isArtifact() ? '미리보기 창에서는 의견을 보낼 수 없어요. 팀에서 쓰는 툴킷 주소에서 보내 주세요.' : '연결된 팀 서버가 없어서 보낼 수 없어요. 서버 연결 화면을 확인해 주세요.', 'err'); return; }
+    const btn = $('fbSend'); btn.disabled = true; say('fbMsg', '보내는 중이에요…');
+    try {
+      const r = await fetchT(base + '/api/feedback', { method: 'POST', headers: srvHeaders(true), body: JSON.stringify({ text, page: (location.hash || '#home').split('?')[0].slice(0, 40) }) }, 10000);
+      if (!r.ok) throw await apiErr(r);
+      txt.value = ''; count(); say('fbMsg', '');
+      dlg.close(); toast('의견을 보냈어요. 고마워요');
+    } catch (err) {
+      say('fbMsg', err.login || err.status ? err.message : err.name === 'AbortError' || err instanceof TypeError ? '팀 서버에 닿지 않아 보내지 못했어요. 적은 글은 그대로 있으니 잠시 뒤 다시 보내 주세요.' : err.message, 'err');
+    } finally { count(); }
+  });
+}
+
 window.TK = { fontTrouble, zoomPage, $, esc, kb, sleep, toast, say, saveFile, readBytes, wasUnlocked, isPdf, isImg, pdfjs, renderPage, dropZone, baseName, fillIcons, placeAll, loadAny, I, R, MIME, route, srvBase, srvHeaders, fetchT, isArtifact };
 route();
 requestAnimationFrame(placeAll);

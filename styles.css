@@ -1108,3 +1108,9 @@ dialog.zoomdlg::backdrop{background:rgba(20,18,14,.55)}
 .bq-err .bqnm span,.bq-bad .bqnm span{color:var(--critical)}
 .docbar label.btn.off{opacity:.45;pointer-events:none}
 .bq button:disabled{opacity:.45;cursor:not-allowed}
+
+/* 의견 보내기 */
+.fbdlg textarea.in{height:auto;min-height:120px;padding:10px 12px;resize:vertical;line-height:1.5}
+.fbdlg .fbcount{margin:6px 0 0;text-align:right}
+.fbdlg .msg:not(.err):not(.ok){color:var(--steel)}
+.foot .linkbtn{font:inherit;color:inherit;text-decoration:underline;background:none;border:0;padding:0;cursor:pointer}
