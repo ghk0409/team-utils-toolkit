@@ -127,7 +127,7 @@
   async function drawSeal() {
     const { name, chars } = sealChars(), cv = $('mkSealCv'), tok = ++M.tok;
     $('mkInEx').textContent = `(예: ${name || '홍길동'}인)`;
-    M.seal = null; $('mkUse').disabled = $('mkPng').disabled = true;
+    M.seal = null; if (M.tab === 'seal') $('mkUse').disabled = $('mkPng').disabled = true;
     cv.getContext('2d').clearRect(0, 0, cv.width, cv.height);
     if (!name) { say('mkSealNote', '도장에 넣을 이름을 적어 주세요.'); galleryBlank(); return; }
     if (chars.length > MAXCH) { say('mkSealNote', `도장 글자는 '인'까지 ${MAXCH}자까지 넣을 수 있어요.`, 'err'); galleryBlank(); return; }
@@ -145,7 +145,8 @@
     const L = paintSeal(cv, chars, M.shape, F, M.withIn);
     M.seal = { name, text };
     say('mkSealNote', L.note || '');
-    $('mkUse').disabled = $('mkPng').disabled = false;
+    // 글꼴을 받는 사이에 서명 탭으로 옮겼다면, 같이 쓰는 버튼은 서명 쪽에 맡겨요.
+    if (M.tab === 'seal') $('mkUse').disabled = $('mkPng').disabled = false;
   }
   function galleryShapes(chars, F) {
     $('mkShape').querySelectorAll('button').forEach(b => { const cv = b.querySelector('canvas'); if (F) paintSeal(cv, chars, b.dataset.v, F, M.withIn); else cv.getContext('2d').clearRect(0, 0, SIZE, SIZE); });
@@ -177,7 +178,7 @@
   }
   async function drawHands() {
     const text = sigText(), tok = ++M.htok;
-    M.sigOk = false; if (M.mode === 'type') $('mkUse').disabled = $('mkPng').disabled = true;
+    M.sigOk = false; if (M.mode === 'type' && M.tab === 'sig') $('mkUse').disabled = $('mkPng').disabled = true;
     const btns = [...$('mkHand').querySelectorAll('button')];
     if (!text) { btns.forEach(b => { const c = b.querySelector('canvas'); c.getContext('2d').clearRect(0, 0, c.width, c.height); b.disabled = false; b.querySelector('.why').textContent = ''; }); say('mkMsg', ''); return; }
     const checks = await Promise.all(HANDS.map(F => ready(F, text)));
@@ -194,7 +195,7 @@
     if (checks[cur].why) { const ok = HANDS.findIndex((F, i) => !checks[i].why); if (ok >= 0) { M.hand = HANDS[ok].id; pressed($('mkHand'), M.hand); } }
     M.sigOk = HANDS.some((F, i) => F.id === M.hand && !checks[i].why);
     if (!M.sigOk) say('mkMsg', '이 이름은 손글씨체로 쓸 수 없는 글자가 있어요. 각 글씨 아래의 이유를 확인해 주세요.', 'err'); else say('mkMsg', '');
-    if (M.mode === 'type') $('mkUse').disabled = $('mkPng').disabled = !M.sigOk;
+    if (M.mode === 'type' && M.tab === 'sig') $('mkUse').disabled = $('mkPng').disabled = !M.sigOk;
   }
   $('mkHand').innerHTML = HANDS.map(F => `<button type="button" data-v="${F.id}" aria-pressed="false"><canvas width="440" height="124" aria-hidden="true"></canvas><span>${F.name}</span><span class="why fine"></span></button>`).join('');
   pressed($('mkHand'), M.hand);

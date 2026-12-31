@@ -105,7 +105,7 @@
   }
   function ready() {
     const okScope = (() => { try { return targets().length > 0; } catch { return false; } })();
-    $('sgGo').disabled = !(SG.bytes && S.img && okScope);
+    if (!window.More.working($('sgGo'))) $('sgGo').disabled = !(SG.bytes && S.img && okScope);
     $('sgMain').hidden = !SG.bytes;
     $('sgMakeCard').hidden = !!SG.bytes;
     $('sgHeld').hidden = !(S.img && !SG.bytes);
@@ -186,7 +186,7 @@
     const out = await doc.save(), name = `${baseName(snap.name)}_도장.pdf`;
     await saveFile(name, out);
     say('sgMsg', `${name}로 받았어요. ${snap.list.length === 1 ? `${snap.list[0] + 1}쪽에` : `${snap.list.length}쪽에`} 넣었어요.`, 'ok');
-  }));
+  }, ready));
 
   // 도장·서명 만들기(seal.js)에서 만든 투명 PNG를 써요. PDF가 아직 없어도 기억해 뒀다가 PDF를 넣으면 놓아요.
   async function useMade(file) {

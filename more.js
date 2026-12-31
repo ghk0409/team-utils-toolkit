@@ -24,18 +24,22 @@
     document.querySelectorAll('.bq button[data-bq="open"], .bq button[data-bq="next"]').forEach(b => { b.disabled = L; });
   }
   const STOP = new Error('멈췄어요. 만들던 파일은 받지 않았어요.'); STOP.stop = true;
-  async function work(btn, msgId, fn) {
+  // recheck: 일을 마친 뒤 버튼을 다시 켤지 정하는 그 도구의 점검. 없으면 그냥 켜요.
+  // (예: 암호 걸기는 끝나면 칸을 비우니, 켜 두면 빈 칸인데 버튼만 켜져 있게 돼요.)
+  async function work(btn, msgId, fn, recheck) {
     if (busy) { if (busy.btn === btn) { busy.stop = true; btn.disabled = true; btn.textContent = '멈추는 중…'; } return; }
     const job = busy = { btn, stop: false }, label = btn.textContent;
     btn.textContent = '멈추기'; btn.classList.add('stopper'); lockFiles(true);
     const tick = async () => { await new Promise(r => setTimeout(r, 0)); if (job.stop) throw STOP; };
     try { await fn(tick); } catch (e) { say(msgId, e.message || String(e), e.stop ? '' : 'err'); }
-    finally { busy = null; lockFiles(false); btn.disabled = false; btn.classList.remove('stopper'); if (btn.textContent === '멈추기' || btn.textContent === '멈추는 중…') btn.textContent = label; }
+    finally { busy = null; lockFiles(false); btn.disabled = false; btn.classList.remove('stopper'); if (btn.textContent === '멈추기' || btn.textContent === '멈추는 중…') btn.textContent = label; recheck?.(); }
   }
 
   /* PDF 한 개를 받는 도구들이 같이 쓰는 모양: 놓는 곳, 파일 막대, 다른 파일 */
   // other: PDF가 아닌 파일을 이 화면이 따로 받을 때(가리기의 한글 문서). 받았으면 true를 돌려줘요.
   // multi: 여러 파일을 한 번에 받는 도구(쪽 번호·워터마크, 용량 줄이기, 가리기). 두 개 넘게 넣으면 줄(st.q)을 만들어요.
+  // 일하는 동안 이 버튼은 '멈추기'예요. 칸을 고쳐도 그 점검이 멈추기 버튼을 끄지 않게 해요.
+  const working = btn => busy?.btn === btn;
   function pdfSlot(key, onOpen, other, multi) {
     const st = { key, name: '', bytes: null, pages: 0, pdf: null, v: 0, q: null, file: null };
     async function open(f) {
@@ -219,7 +223,7 @@
       return `<div class="icrow"><span class="icth"${it.thumb ? ` style="background-image:url('${it.thumb}')"` : ''}></span><div class="nm"><b>${esc(it.name)}</b><span>${it.bad ? esc(it.bad) : `${it.w} × ${it.h}, ${kb(it.size)}${t && (t.w !== it.w || t.h !== it.h) ? ` → ${t.w} × ${t.h}` : ''}${it.out ? `, 바꾼 뒤 ${kb(it.out)}` : ''}`}</span></div><button class="circle sm" data-icx="${i}" aria-label="${esc(it.name)} 빼기"><span data-i="x"></span></button></div>`; }).join('');
     fillIcons($('icList'));
     const n = IC.items.filter(it => !it.bad).length;
-    $('icGo').textContent = n > 1 ? `${n}장 바꿔서 ZIP으로 받기` : '바꿔서 받기'; $('icGo').disabled = !n;
+    if (!working($('icGo'))) { $('icGo').textContent = n > 1 ? `${n}장 바꿔서 ZIP으로 받기` : '바꿔서 받기'; $('icGo').disabled = !n; }
     $('icQ').closest('.fld').hidden = !['jpg', 'webp'].includes(icFmt()) && !(icFmt() === 'same' && IC.items.some(it => /jpe?g|webp/i.test(it.file.type)));
     $('icPxF').hidden = icSize() !== 'custom';
     $('icBgNote').hidden = icFmt() !== 'jpg';
@@ -248,7 +252,7 @@
     else await saveFile('사진_바꿈.zip', PdfOps.zip(await Promise.all(out.map(async f => ({ name: f.name, bytes: new Uint8Array(await f.blob.arrayBuffer()) })))));
     icRender();
     say('icMsg', `${out.length}장을 바꿨어요. ${kb(before)} → ${kb(after)}. 위치 같은 사진 정보는 빠졌어요.`, 'ok');
-  }));
+  }, icRender));
 
   /* ====================== 쪽 번호, 워터마크 ======================
      한글이 깨지지 않게 글자를 그림으로 그려서 넣어요(글꼴을 파일에 넣지 않아도 돼요).
@@ -487,7 +491,7 @@
   function rdReady() {
     const n = [...RD.boxes.values()].reduce((s, l) => s + l.length, 0);
     $('rdCount').textContent = n ? `가린 곳 ${n}개, ${RD.boxes.size}쪽` : '아직 가린 곳이 없어요';
-    $('rdGo').disabled = !RP.bytes || !n || !$('rdCheck').checked;
+    if (!working($('rdGo'))) $('rdGo').disabled = !RP.bytes || !n || !$('rdCheck').checked;
     $('rdGoWhy').textContent = !RP.bytes ? '' : !n ? '가릴 곳을 칠하거나 찾아 주세요.' : !$('rdCheck').checked ? '모든 쪽을 확인했다고 표시하면 받을 수 있어요.' : '';
   }
   async function rdLayout() {
@@ -696,7 +700,7 @@
     if (await rdKeep(S.item, `${baseName(S.name)}_가림.pdf`, bytes, `${n}곳을 가렸어요`, 'rdMsg')) return;
     await saveFile(`${baseName(S.name)}_가림.pdf`, bytes);
     say('rdMsg', `${n}곳을 가렸어요. ${note}`, 'ok');
-  }));
+  }, rdReady));
 
   /* ====================== PDF 용량 줄이기 ====================== */
   const CP_LV = { light: { maxPx: 2400, quality: 85, t: '사진을 인쇄해도 괜찮을 만큼 남겨요. 줄어드는 폭은 작아요.' },
@@ -765,7 +769,7 @@
     $('lkPwNote').classList.toggle('err', !!bad);
     $('lkPw2Note').textContent = pw2 && !same ? '두 암호가 달라요.' : same ? '두 암호가 같아요.' : '';
     $('lkPw2Note').classList.toggle('err', !!(pw2 && !same)); $('lkPw2Note').classList.toggle('ok', !!same);
-    $('lkGo').disabled = !(LK.bytes && pw && !bad && same && $('lkOk').checked);
+    if (!working($('lkGo'))) $('lkGo').disabled = !(LK.bytes && pw && !bad && same && $('lkOk').checked);
   }
   ['lkPw', 'lkPw2'].forEach(id => $(id).addEventListener('input', lkCheck));
   $('lkForm').addEventListener('submit', e => { e.preventDefault(); if (!$('lkGo').disabled) $('lkGo').click(); });
@@ -810,12 +814,12 @@
     await saveFile(lkName(name), out);
     say('lkMsg', `${lkName(name)}로 받았어요. 다시 열어 보니 암호 없이는 열리지 않고, 넣은 암호로는 열려요. 암호는 파일과 다른 길(메신저, 전화)로 알려 주세요.`, 'ok');
     lkClear();
-  }));
+  }, lkCheck));
   lkCheck();
 
   /* ---------- app.js와 잇기 ---------- */
   window.More = {
-    flatten, work, muRun, rdKeep, rdItem, lockFiles, pdfSlot, busy: () => !!busy,
+    flatten, work, working, muRun, rdKeep, rdItem, lockFiles, pdfSlot, busy: () => !!busy,
     handles: href => href.split('-')[0] in MORE_HREF,
     async load(href, files) {
       const id = MORE_HREF[href.split('-')[0]], f = files[files.length - 1];

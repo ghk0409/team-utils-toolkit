@@ -62,7 +62,16 @@ const fillIcons = (root = document) => root.querySelectorAll('[data-i]').forEach
 /* ---------- toast ---------- */
 let toastT;
 function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('on'), 3200); }
-const say = (id, t, kind = '') => { const el = $(id); el.textContent = t || ''; el.className = 'msg grow ' + kind; };
+// 안내 글을 문장마다 .sen으로 감싸요. 한 줄에 다 안 들어가면 문장 단위로 다음 줄로 내려가요(styles.css "안내 글 줄바꿈").
+// 뒤쪽 찾기((?<=…))는 Safari 16.4 전에서 파일 전체를 못 읽게 하므로, 문장 끝 부호를 잡아 두고 다시 붙여요.
+const SEN = /([.?!…][)"'”’]?)\s+(?=\S)/;
+function sentences(el, t) {
+  const raw = String(t || '').trim().split(SEN), parts = [];
+  for (let i = 0; i < raw.length; i += 2) parts.push(raw[i] + (raw[i + 1] || ''));
+  if (parts.length < 2) { el.textContent = t || ''; return; }
+  el.replaceChildren(...parts.flatMap((p, i) => { const s = document.createElement('span'); s.className = 'sen'; s.textContent = p; return i ? [document.createTextNode(' '), s] : [s]; }));
+}
+const say = (id, t, kind = '') => { const el = $(id); sentences(el, t); el.className = 'msg grow ' + kind; };
 
 /* ---------- saving files ---------- */
 let dlNs;
@@ -1522,7 +1531,9 @@ $('zoomDlg').addEventListener('close', () => { ZM.tok++; $('zoomBox').replaceChi
   });
 }
 
-window.TK = { fontTrouble, zoomPage, $, esc, kb, sleep, toast, say, saveFile, readBytes, wasUnlocked, isPdf, isImg, pdfjs, renderPage, dropZone, baseName, fillIcons, placeAll, loadAny, I, R, MIME, route, srvBase, srvHeaders, fetchT, isArtifact };
+// 처음부터 화면에 적힌 안내 글도 같은 규칙으로 문장마다 감싸요(글만 있는 칸만).
+document.querySelectorAll('.fine, .lead, .lkwarn p, .callout > span, .s-note, .foot p').forEach(el => { if (el.childNodes.length && [...el.childNodes].every(n => n.nodeType === 3)) sentences(el, el.textContent.replace(/\s+/g, ' ').trim()); });
+window.TK = { sentences, fontTrouble, zoomPage, $, esc, kb, sleep, toast, say, saveFile, readBytes, wasUnlocked, isPdf, isImg, pdfjs, renderPage, dropZone, baseName, fillIcons, placeAll, loadAny, I, R, MIME, route, srvBase, srvHeaders, fetchT, isArtifact };
 route();
 requestAnimationFrame(placeAll);
 }
