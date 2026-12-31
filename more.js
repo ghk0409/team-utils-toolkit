@@ -5,7 +5,7 @@
   'use strict';
   const { $, esc, kb, toast, say, saveFile, readBytes, isPdf, dropZone, baseName, fillIcons, placeAll, loadAny, pdfjs, renderPage } = window.TK;
   const PdfOps = window.PdfOps;
-  const MORE_HREF = { '#pdf2img': 'pdf2img', '#imgconv': 'imgconv', '#stamp': 'stamp', '#qr': 'qr', '#redact': 'redact', '#compress': 'compress', '#clip': 'clip', '#ocr': 'ocr', '#convert': 'convert', '#compare': 'compare', '#table': 'table', '#hwpx': 'hwpx', '#lock': 'lock' };
+  const MORE_HREF = { '#pdf2img': 'pdf2img', '#imgconv': 'imgconv', '#stamp': 'stamp', '#qr': 'qr', '#redact': 'redact', '#compress': 'compress', '#clip': 'clip', '#ocr': 'ocr', '#convert': 'convert', '#compare': 'compare', '#table': 'table', '#hwpx': 'hwpx', '#lock': 'lock', '#sign': 'sign' };
   const MAX_PX = 16e6;                 // 브라우저가 그릴 수 있는 그림 한 장의 넉넉한 한계(가로×세로)
   const pressed = (box, v) => box.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === v)));
   const pick = (id, cb) => { const box = $(id); box.addEventListener('click', e => { const b = e.target.closest('button[data-v]'); if (!b) return; pressed(box, b.dataset.v); cb(b.dataset.v); placeAll?.(); }); return () => box.querySelector('[aria-pressed=true]')?.dataset.v; };
@@ -815,7 +815,7 @@
 
   /* ---------- app.js와 잇기 ---------- */
   window.More = {
-    flatten, work, muRun, rdKeep, rdItem, lockFiles,
+    flatten, work, muRun, rdKeep, rdItem, lockFiles, pdfSlot, busy: () => !!busy,
     handles: href => href.split('-')[0] in MORE_HREF,
     async load(href, files) {
       const id = MORE_HREF[href.split('-')[0]], f = files[files.length - 1];
@@ -824,6 +824,7 @@
       else if (id === 'redact') await RP.many(files.length > 1 ? files : [f]);
       else if (id === 'compress') await CP.many(files.length > 1 ? files : [f]);
       else if (id === 'lock') await LK.many(files.length > 1 ? files : [f]);
+      else if (id === 'sign') { for (const x of files) await window.Sign?.open(x); }
       else if (id === 'clip') await window.Clip?.open(f);
       else if (id === 'ocr') await window.Ocr?.open(f);
       else if (id === 'convert') await window.Conv?.open(files);
@@ -844,6 +845,7 @@
       if (view === 'compare') window.Cmp?.show();
       if (view === 'table') window.Tbl?.show();
       if (view === 'lock') lkCheck();
+      if (view === 'sign') window.Sign?.show();
       requestAnimationFrame(() => placeAll?.());
     }
   };

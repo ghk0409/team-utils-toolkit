@@ -74,13 +74,14 @@ window.TOOLKIT = {
         { name: 'QR 코드', lines: ['링크는', 'QR 코드로'], lead: '설문이나 행사 링크를 QR 코드로 만들어요. 넣은 링크는 이 브라우저 밖으로 나가지 않아요.', tags: ['PNG, SVG', '한글도 돼요'], act: 2 }
       ], views: ['pdf2img', 'imgconv', 'qr'] },
     { id: 'mark', name: '표시하기', color: '#8a6a43', ink: '#ffffff', lines: ['쪽마다 번호를', '찍고'], stage: 'mark',
-      lead: '쪽 번호와 워터마크를 넣고, 개인정보는 가리고, 한글 문서의 낱말은 골라서 바꿔요.', tags: ['PDF, HWPX', '브라우저 안'],
-      acts: [{ href: '#stamp', label: '이 파일에 표시하기', idle: '쪽 번호·워터마크 열기', takes: ['pdf'] }, { href: '#redact', label: '이 파일에서 가리기', idle: '개인정보 가리기 열기', takes: ['pdf', 'hwpx', 'office'], only: /\.(pdf|hwpx?|docx?)$/i }, { href: '#hwpx', label: '이 한글 문서 낱말 바꾸기', idle: '한글 낱말 바꾸기 열기', takes: ['hwpx'] }],
+      lead: '쪽 번호와 워터마크, 도장과 서명을 넣고, 개인정보는 가리고, 한글 문서의 낱말은 골라서 바꿔요.', tags: ['PDF, HWPX', '브라우저 안'],
+      acts: [{ href: '#stamp', label: '이 파일에 표시하기', idle: '쪽 번호·워터마크 열기', takes: ['pdf'] }, { href: '#redact', label: '이 파일에서 가리기', idle: '개인정보 가리기 열기', takes: ['pdf', 'hwpx', 'office'], only: /\.(pdf|hwpx?|docx?)$/i }, { href: '#hwpx', label: '이 한글 문서 낱말 바꾸기', idle: '한글 낱말 바꾸기 열기', takes: ['hwpx'] }, { href: '#sign', label: '이 파일에 도장 넣기', idle: '도장·서명 넣기 열기', takes: ['pdf'] }],
       steps: [
         { name: '쪽 번호·워터마크', lines: ['쪽마다 번호를', '찍고'], lead: '쪽 번호와 "대외비", "초안" 같은 워터마크를 한 번에 넣어요. 한글도 깨지지 않아요.', tags: ['쪽 번호', '워터마크', '누운 쪽도 바르게'], act: 0 },
         { name: '개인정보 가리기', lines: ['보이면 안 될 곳은', '까맣게'], lead: 'PDF, 한글(HWPX), Word(DOCX) 문서에서 이름, 연락처, 주민번호, 계좌·카드번호를 가리고, 가린 글자는 파일에서 지워요. 나머지 글자는 그대로 검색돼요.', tags: ['PDF, HWPX, DOCX', '찾아서 가리기', '원문 안 남김'], act: 1 },
-        { name: '한글 낱말 바꾸기', lines: ['한글 문서 속 낱말은', '골라서 바꾸고'], lead: '한글 문서(hwpx)에서 낱말이 나온 곳을 앞뒤 글과 함께 모두 보여 줘요. 바꿀 곳만 골라 새 파일로 받고, 원본은 그대로 둬요.', tags: ['HWPX', '표·머리말·각주까지', '남은 곳 확인'], act: 2 }
-      ], views: ['stamp', 'redact', 'hwpx'] },
+        { name: '한글 낱말 바꾸기', lines: ['한글 문서 속 낱말은', '골라서 바꾸고'], lead: '한글 문서(hwpx)에서 낱말이 나온 곳을 앞뒤 글과 함께 모두 보여 줘요. 바꿀 곳만 골라 새 파일로 받고, 원본은 그대로 둬요.', tags: ['HWPX', '표·머리말·각주까지', '남은 곳 확인'], act: 2 },
+        { name: '도장·서명', lines: ['도장과 서명은', '그 자리에'], lead: '가진 도장이나 서명 그림을 PDF의 원하는 자리에 끌어다 놓고 크기를 맞춰요. 흰 바탕은 지울 수 있어요.', tags: ['PNG, JPG', '끌어서 놓기', '브라우저 안'], act: 3 }
+      ], views: ['stamp', 'redact', 'hwpx', 'sign'] },
     { id: 'yt', name: '소리·영상 받기', color: '#ff9500', ink: '#1d1d1f', lines: ['영상에서', '소리만 쏙'], stage: 'yt',
       lead: '유튜브 주소로 MP3나 MP4, 자막을 받고, 받은 파일에서 필요한 장면만 잘라요.', tags: ['유튜브', '자르기·GIF'], note: '연구·분석용 사내 전용이에요. 받은 파일은 밖에 다시 올리지 말아 주세요.',
       acts: [{ href: '#youtube-audio', label: '이 영상에서 소리 받기', idle: '소리 받기 열기', takes: ['yt'] }, { href: '#youtube-video', label: '이 영상 그대로 받기', idle: '영상 받기 열기', takes: ['yt'] }, { href: '#youtube-subs', label: '이 영상 자막 받기', idle: '자막 받기 열기', takes: ['yt'] }, { href: '#clip', label: '이 파일 자르기', idle: '자르기·GIF 열기', takes: ['media'] }],
@@ -108,6 +109,8 @@ window.TOOLKIT = {
       desc: '"대외비", "초안" 같은 워터마크와 쪽 번호를 한 번에 넣어요.',
       subs: [['num', '쪽 번호', '아래나 위에 1, 2, 3', '쪽 번호 넣기', 'pdf'], ['mark', '워터마크', '대외비, 초안 같은 글자', '워터마크 넣기', 'pdf']],
       keys: 'pdf watermark page number stamp 워터마크 쪽번호 페이지번호 대외비 초안 도장' },
+    { id: 'sign', cat: 'doc', icon: 'stamp', name: '도장·서명 넣기', takes: 'pdf', where: 'browser', status: 'ready',
+      desc: '도장이나 서명 그림(PNG, JPG)을 PDF의 원하는 자리에 끌어다 놓아요. 그림을 얹는 것이라 인증된 전자서명은 아니에요.', keys: 'sign signature seal stamp 도장 서명 사인 인감 직인 날인 이미지 그림 넣기' },
     { id: 'redact', cat: 'doc', icon: 'shield', name: '개인정보 가리기', takes: 'pdf', also: ['hwpx', 'office'], where: 'browser', status: 'ready',
       desc: 'PDF, 한글(HWPX), Word(DOCX)에서 이름·연락처·주민번호·계좌·카드번호를 가리고, 가린 글자를 파일에서 지워 원문이 남지 않게 해요.', keys: 'pdf hwpx hwp 한글 한컴 word docx 워드 redact 마스킹 가리기 지우기 개인정보 주민번호 전화번호 계좌번호 카드번호 사업자등록번호 검은 칠 비식별' },
     { id: 'compare', cat: 'doc', icon: 'doc', name: '문서 비교', takes: 'pdf', also: ['office', 'hwpx'], where: 'browser', status: 'ready',

@@ -41,7 +41,7 @@ export async function page(b, { w = 1280, h = 900, touch = false } = {}) {
 // 화면에서 받은 마지막 파일(만든 파일 목록)을 바이트로 가져와요.
 export async function lastFile(pg, re) {
   const x = await pg.evaluate(async src => {
-    const r = window.TK.R.filter(r => new RegExp(src).test(r.name)).pop(); if (!r) return null;
+    const r = window.TK.R.find(r => new RegExp(src).test(r.name)); if (!r) return null;   // R은 새 파일이 앞에 와요
     const a = new Uint8Array(await r.blob.arrayBuffer()); let s = '';
     for (let i = 0; i < a.length; i += 32768) s += String.fromCharCode(...a.subarray(i, i + 32768));
     return { name: r.name, b: btoa(s) };

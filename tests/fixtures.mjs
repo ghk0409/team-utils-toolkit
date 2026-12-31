@@ -164,4 +164,20 @@ fs.writeFileSync(path.join(OUT, 'old.hwp'), Buffer.concat([Buffer.from('d0cf11e0
   const d = mupdf.Document.openDocument(fs.readFileSync(path.join(OUT, 'pii.pdf')), 'application/pdf').asPDF();
   fs.writeFileSync(path.join(OUT, 'enc_old.pdf'), d.saveToBuffer('encrypt=aes-256,user-password=old-pass-1,owner-password=old-pass-1,permissions=-1').asUint8Array().slice());
 }
+// 도장 그림: 흰 바탕에 빨간 동그라미(바탕 있는 PNG)와 투명 바탕 PNG. 지어낸 도형이에요.
+{
+  const zlib = await import('zlib');
+  const crcT = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+  const crc = b => { let c = 0xffffffff; for (const x of b) c = crcT[(c ^ x) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+  const chunk = (t, d) => { const len = Buffer.alloc(4); len.writeUInt32BE(d.length); const td = Buffer.concat([Buffer.from(t, 'latin1'), d]); const c = Buffer.alloc(4); c.writeUInt32BE(crc(td)); return Buffer.concat([len, td, c]); };
+  const png = (w, h, px) => {
+    const raw = Buffer.alloc((w * 4 + 1) * h);
+    for (let y = 0; y < h; y++) { raw[y * (w * 4 + 1)] = 0; for (let x = 0; x < w; x++) { const p = px(x, y), o = y * (w * 4 + 1) + 1 + x * 4; raw[o] = p[0]; raw[o + 1] = p[1]; raw[o + 2] = p[2]; raw[o + 3] = p[3]; } }
+    const ih = Buffer.alloc(13); ih.writeUInt32BE(w, 0); ih.writeUInt32BE(h, 4); ih[8] = 8; ih[9] = 6;
+    return Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), chunk('IHDR', ih), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
+  };
+  const ring = (x, y, w) => { const d = Math.hypot(x - w / 2, y - w / 2); return d < w / 2 - 4 && d > w / 2 - 22; };
+  fs.writeFileSync(path.join(OUT, 'seal_white.png'), png(200, 200, (x, y) => ring(x, y, 200) || (Math.abs(x - 100) < 10 && Math.abs(y - 100) < 50) ? [220, 20, 30, 255] : [255, 255, 255, 255]));
+  fs.writeFileSync(path.join(OUT, 'seal_clear.png'), png(300, 150, (x, y) => (y > 60 && y < 90 && x > 20 && x < 280) || (x > 135 && x < 165 && y > 20 && y < 130) ? [20, 40, 200, 255] : [0, 0, 0, 0]));
+}
 console.log('fixtures:', fs.readdirSync(OUT).join(', '));
