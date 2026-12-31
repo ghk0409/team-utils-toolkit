@@ -41,6 +41,21 @@ function zip(files) {
   end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(files.length, 8); end.writeUInt16LE(files.length, 10); end.writeUInt32LE(cdLen, 12); end.writeUInt32LE(off, 16);
   return Buffer.concat([...parts.map(p => Buffer.from(p)), ...cds.map(p => Buffer.from(p)), end]);
 }
+// 사진이 든 PDF(용량 줄이기 점검용): 무늬와 잡티가 섞인 PNG 한 장
+{
+  const zlib = await import('zlib');
+  const W = 2000, H = 1400, raw = Buffer.alloc((W * 3 + 1) * H);
+  let seed = 7; const rnd = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+  for (let y = 0; y < H; y++) { const o = y * (W * 3 + 1); raw[o] = 0;
+    for (let x = 0; x < W; x++) { const k = o + 1 + x * 3, n = rnd() * 40;
+      raw[k] = 120 + 80 * Math.sin(x / 90) + n; raw[k + 1] = 120 + 80 * Math.cos(y / 70) + n; raw[k + 2] = 140 + 60 * Math.sin((x + y) / 120) + n; } }
+  const chunk = (t, d) => { const b = Buffer.alloc(12 + d.length); b.writeUInt32BE(d.length, 0); b.write(t, 4, 'latin1'); d.copy(b, 8); b.writeUInt32BE(crc32(Buffer.concat([Buffer.from(t, 'latin1'), d])), 8 + d.length); return b; };
+  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(W, 0); ihdr.writeUInt32BE(H, 4); ihdr[8] = 8; ihdr[9] = 2;
+  const png = Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
+  const d = await PDFDocument.create(), img = await d.embedPng(png), p = d.addPage([595, 842]);
+  p.drawImage(img, { x: 40, y: 200, width: 515, height: 360 });
+  fs.writeFileSync(path.join(OUT, 'photo.pdf'), await d.save());
+}
 const LS = '<hp:linesegarray><hp:lineseg textpos="0" vertpos="0" vertsize="1000" textheight="1000" baseline="850" spacing="600" horzpos="0" horzsize="42520" flags="393216"/></hp:linesegarray>';
 const P = (inner, id) => `<hp:p id="${id}" paraPrIDRef="0" styleIDRef="0" pageBreak="0" columnBreak="0" merged="0">${inner}${LS}</hp:p>`;
 const R = t => `<hp:run charPrIDRef="0"><hp:t>${t}</hp:t></hp:run>`;

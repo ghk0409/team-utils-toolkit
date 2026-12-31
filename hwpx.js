@@ -835,7 +835,8 @@
         $('rxReport').innerHTML = rows.join(''); show('rxReport', true); say('rxMsg', '받지 않았어요. 아래 내용을 확인해 주세요.', 'err'); return;
       }
       const name = `${baseName(X.name)}_가림.${X.word ? 'docx' : 'hwpx'}`;
-      await saveFile(name, new Blob([r.bytes], { type: X.word ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' : 'application/hwp+zip' }));
+      const kept1 = await window.More?.rdKeep?.(name, r.bytes, `${r.places}곳을 가렸어요`, 'rxMsg');
+      if (!kept1) await saveFile(name, new Blob([r.bytes], { type: X.word ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' : 'application/hwp+zip' }));
       rows.push(`<li class="ok">문서 글 <b>${r.places}곳</b>을 ■로 바꿨어요${r.cleared ? `. 작성자 이름 ${r.cleared}곳도 지웠어요` : ''}.</li>`);
       if (r.scrubbed) rows.push(`<li class="ok">링크 주소, 책갈피 이름처럼 보이지 않는 곳의 같은 글자 <b>${r.scrubbed}곳</b>도 ■로 바꿨어요.</li>`);
       rows.push(`<li class="ok">저장한 파일을 다시 열어 찾아보니 가리기로 한 글이 남지 않았어요${kept.length ? `. 뺀 곳 ${kept.length}곳은 그대로예요` : ''}.</li>`);
@@ -843,7 +844,7 @@
       if (r.previewImage) rows.push(`<li>파일 탐색기의 미리보기 그림은 빈 그림으로 바꿨어요. ${X.word ? 'Word' : '한글'}에서 한 번 저장하면 다시 생겨요.</li>`);
       rows.push(`<li>${c.bin + c.ole ? `그림이나 개체 ${c.bin + c.ole}개 속 글자는 확인하지 못했어요.` : '그림 속 글자는 확인하지 못해요.'} ${X.word ? 'Word' : '한글'}에서 열어 가린 곳의 줄 나눔이 괜찮은지도 봐 주세요.</li>`);
       $('rxReport').innerHTML = rows.join(''); show('rxReport', true);
-      say('rxMsg', `${name}을(를) 받았어요.`, 'ok');
+      if (!kept1) say('rxMsg', `${name}을(를) 받았어요.`, 'ok');
     } catch (e) {
       console.error(e); say('rxMsg', '가리지 못했어요. 파일이 이 도구가 모르는 모양일 수 있어요. 원본은 그대로예요.', 'err');
     } finally { rxReady(); }

@@ -487,16 +487,17 @@
   <div class="acts"><span class="badge ok"><span data-i="lock"></span>브라우저에서 처리</span></div>
  </div>
   <label class="drop" id="cpDrop">
-   <input type="file" id="cpFile" accept="application/pdf,.pdf">
+   <input type="file" id="cpFile" accept="application/pdf,.pdf" multiple>
    <span class="dico" data-i="upload"></span>
-   <b>PDF 한 개를 놓거나 골라 주세요</b>
-   <span class="dsub">파일은 이 브라우저 밖으로 나가지 않아요</span>
+   <b>PDF를 놓거나 골라 주세요</b>
+   <span class="dsub">여러 개를 한 번에 넣으면 같은 정도로 줄여 ZIP으로 받아요. 파일은 이 브라우저 밖으로 나가지 않아요</span>
   </label>
   <div class="card docbar" id="cpBar" hidden>
    <span class="ficon" data-i="doc"></span>
    <div class="nm"><b id="cpName"></b><span id="cpMeta"></span></div>
-   <label class="btn ghost sm">다른 파일<input type="file" id="cpSwap" accept="application/pdf,.pdf"></label>
+   <label class="btn ghost sm">다른 파일<input type="file" id="cpSwap" accept="application/pdf,.pdf" multiple></label>
   </div>
+  <div class="card bq" id="cpBatch" hidden aria-live="polite"></div>
   <div class="card pad" id="cpMain" hidden>
    <h3>얼마나 줄일까요</h3>
    <div class="pills" id="cpLv" role="group" aria-label="줄이는 정도" style="margin-top:14px"><button type="button" data-v="light">조금</button><button type="button" data-v="mid" aria-pressed="true">보통</button><button type="button" data-v="strong">많이</button></div>
@@ -585,16 +586,17 @@
   <a href="#stamp-mark" data-s="mark" role="tab">워터마크</a>
  </div>
   <label class="drop" id="smDrop">
-   <input type="file" id="smFile" accept="application/pdf,.pdf">
+   <input type="file" id="smFile" accept="application/pdf,.pdf" multiple>
    <span class="dico" data-i="upload"></span>
-   <b>PDF 한 개를 놓거나 골라 주세요</b>
-   <span class="dsub">미리보기에서 받을 모양 그대로 보여 드려요</span>
+   <b>PDF를 놓거나 골라 주세요</b>
+   <span class="dsub">미리보기에서 받을 모양 그대로 보여 드려요. 여러 개를 넣으면 같은 설정으로 넣어 ZIP으로 받아요</span>
   </label>
   <div class="card docbar" id="smBar" hidden>
    <span class="ficon" data-i="doc"></span>
    <div class="nm"><b id="smName"></b><span id="smMeta"></span></div>
-   <label class="btn ghost sm">다른 파일<input type="file" id="smSwap" accept="application/pdf,.pdf"></label>
+   <label class="btn ghost sm">다른 파일<input type="file" id="smSwap" accept="application/pdf,.pdf" multiple></label>
   </div>
+  <div class="card bq" id="smBatch" hidden aria-live="polite"></div>
   <div class="duo" id="smMain" hidden>
    <div class="pvcard"><div class="pv" id="smPv"><canvas id="smCv"></canvas><div class="smrot" id="smRot" hidden><i class="smr-line"><button type="button" class="smr-knob" id="smKnob" role="slider" aria-label="워터마크 방향: 끌거나 화살표 키로 돌려요" aria-valuemin="-180" aria-valuemax="180" aria-valuenow="45" aria-valuetext="45도"></button></i><b class="smr-v" id="smRotV">45°</b></div></div>
     <div class="pnav"><button class="circle" id="smPrev" aria-label="이전 쪽"><span data-i="left"></span></button><span id="smPno">-</span><button class="circle" id="smNext" aria-label="다음 쪽"><span data-i="right"></span></button></div></div>
@@ -664,16 +666,17 @@
   <div class="acts"><span class="badge ok"><span data-i="lock"></span>브라우저에서 처리</span></div>
  </div>
   <label class="drop" id="rdDrop">
-   <input type="file" id="rdFile" accept="application/pdf,.pdf,.hwpx,.hwp,.docx,.doc">
+   <input type="file" id="rdFile" accept="application/pdf,.pdf,.hwpx,.hwp,.docx,.doc" multiple>
    <span class="dico" data-i="upload"></span>
    <b>가릴 PDF, 한글(HWPX), Word(DOCX) 문서를 놓거나 골라 주세요</b>
-   <span class="dsub">낱말과 번호를 찾아서 가리고, 직접 골라 더할 수도 있어요</span>
+   <span class="dsub">낱말과 번호를 찾아서 가리고, 직접 골라 더할 수도 있어요. 여러 개를 넣으면 하나씩 확인하고 ZIP으로 받아요</span>
   </label>
   <div class="card docbar" id="rdBar" hidden>
    <span class="ficon" data-i="doc"></span>
    <div class="nm"><b id="rdName"></b><span id="rdMeta"></span></div>
-   <label class="btn ghost sm">다른 파일<input type="file" id="rdSwap" accept="application/pdf,.pdf,.hwpx,.hwp,.docx,.doc"></label>
+   <label class="btn ghost sm">다른 파일<input type="file" id="rdSwap" accept="application/pdf,.pdf,.hwpx,.hwp,.docx,.doc" multiple></label>
   </div>
+  <div class="card bq" id="rdBatch" hidden aria-live="polite"></div>
   <div class="rdgrid" id="rdMain" hidden>
    <div>
     <p class="fine rdhow">쪽 위를 끌어서 가릴 곳을 칠해요. 칠한 곳을 누르면 빠져요.</p>
